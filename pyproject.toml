@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "caf-dataset-creation"
+version = "0.1.0"
+description = "Converting public forecasting datasets into context-retrieval and deviation-cause retrieval tasks"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+# One source root: src/.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["utils*", "dataset_creation*"]

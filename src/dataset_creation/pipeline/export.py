@@ -1,0 +1,17 @@
+"""Stage export: write the release under ``data/<dataset>/``. NOT IMPLEMENTED.
+
+    task1/queries.jsonl     {"id", "question", "background", "t0", "answer", "answer_type"}
+    task1/qrels.txt         TREC: qid 0 docid rel
+    task2/cases.jsonl       {"id", "question", "t0", "t1", "reference", "answer", "deviation",
+                             "causes": [{"id", "text"}], "distractor_causes": [...]}
+    task2/qrels_causes.txt  qid cause_id docid rel
+    task2/qrels.txt         TREC: qid 0 docid rel  (G_c)
+    corpus/                 document ids, dates and rebuild metadata (no copyrighted text)
+    stats.json              from build/funnel.json
+"""
+
+from dataset_creation.pipeline.funnel import StageResult
+
+
+def run(ctx) -> StageResult:
+    raise NotImplementedError("stage export is not implemented yet")

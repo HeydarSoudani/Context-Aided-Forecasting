@@ -1,0 +1,32 @@
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints
+
+# Environments and secrets
+.env
+.venv/
+venv/
+
+# Data (rebuilt by the pipeline; source releases keep their own licences)
+/data/
+/data_raw/
+*.tmp
+
+# Not ours to redistribute: papers and the student's thesis drafts
+/research
+
+# Logs
+script_logging/
+*.log

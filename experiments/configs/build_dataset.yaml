@@ -1,0 +1,45 @@
+# ============================================================================
+# Default config of experiments/dataset_creation/build_dataset.py
+# ============================================================================
+# --dataset and --stage are CLI flags and are not listed here.
+# Precedence (lowest -> highest): defaults  <  datasets.<name>  <  --set key=value
+#   python experiments/dataset_creation/build_dataset.py --dataset openforesight \
+#       --stage corpus --set corpus.buffer_days=3
+# Use another file with --config path/to/other.yaml
+# A section named like a stage is recorded with that stage in build/funnel.json.
+# ============================================================================
+
+defaults:
+  # ── LLM of every LLM step (utils/llm.py, litellm; OpenRouter: OPENROUTER_API_KEY)
+  llm:
+    model: null            # e.g. openrouter/<provider>/<model>; must be set before an LLM stage
+    temperature: 0.0
+    max_retries: 3
+
+  # ── reference: y_hat extraction and verification ─────────────────────────────
+  reference:
+    verify: true           # second LLM pass: does the quote state the value?
+    min_surprise: null     # numeric outcomes: minimum |y - y_hat| (relative); null = any difference
+
+  # ── corpus: the per-case pre-T0 corpus D_c ──────────────────────────────────
+  corpus:
+    name: forecast_news    # module of src/dataset_creation/corpora/
+    window_days: 365       # candidates from T0 - window_days ...
+    buffer_days: 2         # ... up to T0 - buffer_days (availability = max(published, crawled))
+    leakage_max_score: 1   # leakage judge 0-4: drop pages above this
+
+  # ── causes ──────────────────────────────────────────────────────────────────
+  causes:
+    min_causes: 1          # knowable-at-T0 causes a case needs
+
+  # ── relevance ───────────────────────────────────────────────────────────────
+  relevance:
+    judges: []             # two LLM judges (model names); both must say relevant
+    blind: true            # judges never see y or y_hat
+
+datasets:
+  openforesight:
+    # aljazeera2026Q1: the 330 questions FutureSim evaluates on;
+    # futureSim2026Q2/Q3: subsets of aljazeera2026Q2/Q3 with cross-question leakage removed.
+    # Also: test, validation, skysports2025, aljazeeraLate2025, aljazeera2026Q2/Q3 (train: not yet).
+    splits: [aljazeera2026Q1, futureSim2026Q2, futureSim2026Q3]
