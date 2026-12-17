@@ -27,7 +27,7 @@ bash scripts/experiments/run_build_dataset_cpu.sh   # on Slurm: edit the setting
 | Stage | What it does | LLM | Status |
 |---|---|---|---|
 | `source` | brings the release into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases: no question, an answer that does not fit its type, no resolution date, question date after T1, duplicates. A case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | no | done (all four datasets) |
-| `corpus` (1) | adds the dataset's documents to the merged corpus as one part; measures how many cases the corpus covers | no | stub |
+| `corpus` (1) | builds the merged corpus, one JSONL file of whole documents shared by all datasets (their own documents + forecast-news articles chosen by topic, time and language); records each case's coverage | no | done (not run yet) |
 | `reference` (2) | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
 | `causes` (3) | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
 | `relevance` (4) | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
@@ -81,7 +81,32 @@ The loader does not interpret: it sets no T0 and does not say whether a document
 
 ### The merged corpus
 
-The corpus is shared by all datasets and built in parts under `data_build/corpus/`: one part per dataset (its `source/documents.jsonl`), and one per external corpus of `src/dataset_creation/corpora/`. Stage `corpus` for a dataset replaces only that dataset's part, so rebuilding one dataset does not rebuild the corpus. A document without an availability date is kept but never enters a pre-T0 pool, unless it is `available_by_design`.
+The corpus is one file shared by all datasets, `data_build/corpus/corpus.jsonl`, one row per whole document (no chunking, no index):
+
+| Key | Meaning |
+|---|---|
+| `id` | `<part>/<local id>`, the id the cases refer to |
+| `title`, `content` | `content` is the whole text |
+| `date` | availability date = max(published, crawled); `null` when undated |
+| `url` | |
+| `part` | the dataset, or `forecast_news` |
+| `available_by_design` | undated, but the dataset declares it available at forecast time (Dr-CiK) |
+
+It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`. Next to it, `selected.jsonl` lists the forecast-news documents selected for each case, and `manifest.json` the counts per part, the duplicates and the inputs. Stage `corpus` rebuilds all three whenever an input changed, for all datasets at once, then writes each case's coverage to `meta.coverage`.
+
+forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the corpus. It is chosen **by topic, time and language only** (`src/dataset_creation/corpora/selection.py`), one month at a time: per case whose window `[T1 - corpus.window_before_days, T1 + corpus.window_after_days]` overlaps the month, the `corpus.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers), plus as many random English articles of the same days as background. English = fastText lid.176 P ≥ `corpus.english_min_prob`; articles under `corpus.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
+
+```bash
+source scripts/_activate.sh                                   # puts src/ on PYTHONPATH
+python -m dataset_creation.corpora.forecast_news days         # the days needed, and what is already here
+python -m dataset_creation.corpora.forecast_news download     # to CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/ (resumable)
+python -m dataset_creation.corpora.forecast_news months       # the months to select from: done / stale / missing
+python -m dataset_creation.corpora.forecast_news select --month 2025-03   # one month (pilot)
+bash scripts/experiments/run_select_forecast_news.sh          # every month not done: a Slurm array
+python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
+```
+
+A month's selection is tied to the cases and options it used: when the cases change (rerun of `source`, e.g. after the WorldReasoner rehydration), `months` shows it as stale and stage `corpus` refuses to build until it is selected again (`--set corpus.require_full_selection=false` builds from the done months, for a pilot).
 
 ## Files
 
@@ -89,7 +114,8 @@ The corpus is shared by all datasets and built in parts under `data_build/corpus
 data_raw/<dataset>/                       the release's data files; never written by the pipeline
 data_build/<dataset>/<stage>/             cases.jsonl, documents.jsonl, sample.jsonl
 data_build/<dataset>/funnel.json          counts and metrics of all stages
-data_build/corpus/<part>/                 the merged corpus
+data_build/corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
+data_build/corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
 ```
@@ -127,7 +153,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. `experiments/dataset_creation/rehydrate_worldreasoner.py` fetches the pages (Wayback captures, then the live page) and keeps a span only when its hash matches; rerun stage `source` afterwards. On the first 87 key-event articles, 81 were recovered, with a median of 89% of the authors' text. `meta.rehydration` holds the verdict and coverage per document.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. `experiments/dataset_creation/rehydrate_worldreasoner.py` fetches the pages (Wayback captures, then the live page) and keeps a span only when its hash matches; rerun stage `source` afterwards. `bash scripts/experiments/run_rehydrate_worldreasoner.sh` does it all as a Slurm job on `staging` (internet): a lookup in our forecast-news download, then the supporting articles, then the ~10k pool articles (~9 h), each with retry passes over the failed and partly recovered ones (more captures, URL variants), then stage `source`. Attempts only add verified spans, and the job resumes where it stopped. On the first 87 key-event articles, 81 were recovered, with a median of 89% of the authors' text. `meta.rehydration` holds the verdict and coverage per document.
 - **88 Polymarket questions ship without question text**, context, criteria or options. `rehydrate_worldreasoner.py --markets` fetches the original wording from Polymarket's public API (72 single markets by market id, 16 multi-outcome events by event id); `source` then fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch, `source` removes them.
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.

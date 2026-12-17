@@ -1,10 +1,12 @@
 """The merged corpus and the external corpora that feed it.
 
-    store.py            the merged corpus: parts, dates, lookup and search
-    forecast_news.py    external corpus (HF shash42/forecast-news)
+    store.py            the merged corpus: one JSONL file, data_build/corpus/corpus.jsonl
+    forecast_news.py    external corpus (HF shash42/forecast-news): download, and the CLI
+    selection.py        which forecast-news articles enter it: topic, time, English
+    language.py         fastText language identification
 
 Each dataset adds its own documents as a part (its ``source/documents.jsonl``); each module of
-``EXTERNAL`` adds one more. Everything lives under CAF_CORPUS_ROOT.
+``EXTERNAL`` adds one more. Downloads live under CAF_CORPUS_ROOT; the corpus under CAF_BUILD_ROOT.
 """
 
 import importlib

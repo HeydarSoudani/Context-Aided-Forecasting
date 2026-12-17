@@ -21,10 +21,21 @@ defaults:
     sample_size: 50
     seed: 0
 
-  # ── corpus (stage 1): this dataset's part of the merged corpus, and coverage ─
+  # ── corpus (stage 1): the merged corpus (data_build/corpus/corpus.jsonl), and coverage ─
   corpus:
-    external: [forecast_news]   # modules of src/dataset_creation/corpora/ to add as parts
-    coverage_days: 365          # coverage = dated documents in the N days before T1
+    external: [forecast_news]   # external corpora added after the datasets' own documents
+    select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
+    window_before_days: 365     # a case's window: [T1 - before, T1 + after]; forecast-news days to
+    window_after_days: 30       #   download, articles to select, and the span of coverage
+    require_full_selection: true   # false: build from the months selected so far (pilot)
+    rebuild: false              # true: rebuild corpus.jsonl even if no input changed
+    # forecast-news selection (corpora/selection.py); read from `defaults` only, shared by all datasets
+    per_case_per_month: 100     # best BM25 articles a case keeps per month of its window
+    background: true            # plus as many random English articles of the same days
+    english_min_prob: 0.8       # fastText lid.176 P(English)
+    min_words: 50               # shorter articles never enter
+    score_words: 400            # words of an article (after its title) that BM25 scores
+    seed: 0                     # background sample
 
   # ── reference (stage 2): y_hat, T0, y != y_hat ──────────────────────────────
   reference:
@@ -59,4 +70,6 @@ datasets:
 
   worldreasoner: {}
 
-  drcik: {}
+  drcik:
+    corpus:
+      select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window

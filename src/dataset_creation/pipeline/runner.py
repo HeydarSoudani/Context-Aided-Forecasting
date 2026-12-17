@@ -35,14 +35,14 @@ def resolve_stages(stage: str) -> list[str]:
     return [stage]
 
 
-def run(dataset: str, stages: list[str], cfg: dict, limit: int | None = None) -> None:
+def run(dataset: str, stages: list[str], cfg: dict, limit: int | None = None, config=None) -> None:
     paths = DatasetPaths(dataset)
     source = registry.source(dataset)
     order = list(registry.STAGES)
     for name in stages:
         i = order.index(name)
         ctx = StageContext(dataset=dataset, stage=name, previous=order[i - 1] if i else None,
-                           cfg=cfg, paths=paths, source=source, limit=limit)
+                           cfg=cfg, paths=paths, source=source, limit=limit, config=config)
         module = registry.stage(dataset, name)
         log.info("[%s] stage %s (%s)", dataset, name, module.__name__)
         result = module.run(ctx)

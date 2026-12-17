@@ -3,13 +3,24 @@
 import hashlib
 import html
 import re
+from datetime import date
 from pathlib import Path
 
 
 def day(value) -> str | None:
-    """The date part (YYYY-MM-DD) of a timestamp, or None when it is missing or not a date."""
-    s = "" if value is None else str(value).strip()
-    return s[:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s[:10]) else None
+    """The date part (YYYY-MM-DD) of a timestamp, or None when it is missing or not a date.
+
+    Placeholders such as ``9999-12-31`` (WorldReasoner's "no date") and impossible calendar
+    dates count as missing: years outside 1900..2100 are never real publication dates here.
+    """
+    s = "" if value is None else str(value).strip()[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        return None
+    try:
+        parsed = date.fromisoformat(s)
+    except ValueError:
+        return None
+    return s if 1900 <= parsed.year <= 2100 else None
 
 
 def short_hash(text: str, n: int = 12) -> str:

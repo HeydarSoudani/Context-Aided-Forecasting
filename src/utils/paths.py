@@ -38,7 +38,7 @@ RAW_ROOT = _root("CAF_RAW_ROOT", REPO_ROOT / "data_raw")
 BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
 DATA_ROOT = _root("CAF_DATA_ROOT", REPO_ROOT / "data")
 CORPUS_ROOT = _root("CAF_CORPUS_ROOT", RAW_ROOT / "corpora")
-MERGED_CORPUS = BUILD_ROOT / "corpus"    # the merged corpus, one folder per part
+MERGED_CORPUS = BUILD_ROOT / "corpus"    # the merged corpus (corpus.jsonl) and the forecast-news selection
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"
 
 

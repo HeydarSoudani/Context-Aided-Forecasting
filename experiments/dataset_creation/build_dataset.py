@@ -63,7 +63,8 @@ def main() -> None:
     stages = runner.resolve_stages(args.stage)
     overrides = parse_overrides(args.overrides)
     for dataset in datasets:
-        runner.run(dataset, stages, load_config(args.config, dataset, overrides), limit=args.limit)
+        runner.run(dataset, stages, load_config(args.config, dataset, overrides), limit=args.limit,
+                   config=args.config)
 
 
 if __name__ == "__main__":
