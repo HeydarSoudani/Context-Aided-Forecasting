@@ -1,5 +1,20 @@
-"""Access to dated corpora (one module each), used by stages reference and corpus.
+"""The merged corpus and the external corpora that feed it.
 
-Planned: ``forecast_news`` (HF shash42/forecast-news: CC-News, 2016-08..2026-09,
-daily partitions, Apache-2.0; FutureSim's corpus). Corpora live under CAF_CORPUS_ROOT.
+    store.py            the merged corpus: parts, dates, lookup and search
+    forecast_news.py    external corpus (HF shash42/forecast-news)
+
+Each dataset adds its own documents as a part (its ``source/documents.jsonl``); each module of
+``EXTERNAL`` adds one more. Everything lives under CAF_CORPUS_ROOT.
 """
+
+import importlib
+from types import ModuleType
+
+EXTERNAL = ("forecast_news",)
+
+
+def external(name: str) -> ModuleType:
+    """A module with ``INFO``, ``download(cfg)`` and ``documents(cfg) -> Iterable[Doc]``."""
+    if name not in EXTERNAL:
+        raise ValueError(f"unknown external corpus {name!r}; expected one of {list(EXTERNAL)}")
+    return importlib.import_module(f"{__package__}.{name}")

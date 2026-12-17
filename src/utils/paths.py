@@ -1,11 +1,12 @@
 """Where data is read and written.
 
-Three roots, each overridable by an environment variable (a value already in the
+Four roots, each overridable by an environment variable (a value already in the
 environment wins; else the project-root ``.env``; else the default):
 
-    CAF_RAW_ROOT     source downloads and per-stage build files   (default: <repo>/data_raw)
-    CAF_DATA_ROOT    the built datasets (task1/, task2/)          (default: <repo>/data)
-    CAF_CORPUS_ROOT  large dated corpora, e.g. forecast-news      (default: <raw root>/corpora)
+    CAF_RAW_ROOT     source downloads; the pipeline never writes here   (default: <repo>/data_raw)
+    CAF_BUILD_ROOT   the output of every stage, and the merged corpus   (default: <repo>/data_build)
+    CAF_DATA_ROOT    the released datasets (task1/, task2/)             (default: <repo>/data)
+    CAF_CORPUS_ROOT  external corpora, e.g. forecast-news               (default: <raw root>/corpora)
 """
 
 import os
@@ -34,8 +35,10 @@ def _root(var: str, default: Path) -> Path:
 
 
 RAW_ROOT = _root("CAF_RAW_ROOT", REPO_ROOT / "data_raw")
+BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
 DATA_ROOT = _root("CAF_DATA_ROOT", REPO_ROOT / "data")
 CORPUS_ROOT = _root("CAF_CORPUS_ROOT", RAW_ROOT / "corpora")
+MERGED_CORPUS = BUILD_ROOT / "corpus"    # the merged corpus, one folder per part
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"
 
 
@@ -46,21 +49,23 @@ class DatasetPaths:
     name: str
 
     @property
-    def raw(self) -> Path:
-        return RAW_ROOT / self.name
-
-    @property
-    def download(self) -> Path:
-        """The source release as downloaded."""
-        return self.raw / "download"
-
-    @property
     def build(self) -> Path:
-        """One JSONL file per pipeline stage, plus funnel.json."""
-        return self.raw / "build"
+        """data_build/<dataset>/: one folder per stage, plus funnel.json."""
+        return BUILD_ROOT / self.name
+
+    def stage_dir(self, stage: str) -> Path:
+        return self.build / stage
 
     def stage_file(self, stage: str) -> Path:
-        return self.build / f"{stage}.jsonl"
+        """The cases a stage wrote."""
+        return self.stage_dir(stage) / "cases.jsonl"
+
+    def docs_file(self, stage: str = "source") -> Path:
+        """The documents a stage wrote (stage source: the dataset's own documents)."""
+        return self.stage_dir(stage) / "documents.jsonl"
+
+    def sample_file(self, stage: str) -> Path:
+        return self.stage_dir(stage) / "sample.jsonl"
 
     @property
     def out(self) -> Path:

@@ -7,7 +7,10 @@
     task2/qrels_causes.txt  qid cause_id docid rel
     task2/qrels.txt         TREC: qid 0 docid rel  (G_c)
     corpus/                 document ids, dates and rebuild metadata (no copyrighted text)
-    stats.json              from build/funnel.json
+    stats.json              from data_build/<dataset>/funnel.json
+
+Task 1 takes every case of the build file; Task 2 the cases with ``task2_excluded``
+unset. Task-1 qrels are the dataset's own supporting documents (``docs``, role supporting).
 """
 
 from dataset_creation.pipeline.funnel import StageResult

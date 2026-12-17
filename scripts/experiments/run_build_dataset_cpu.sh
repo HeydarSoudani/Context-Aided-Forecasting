@@ -14,10 +14,10 @@
 SCRIPT=$(realpath "$0")
 [[ -f scripts/_activate.sh ]] || cd "$(dirname "$SCRIPT")/../.." || exit 1
 
-DATASET=openforesight             # openforesight | ...
-STAGE=all                         # source | prepare | reference | corpus | causes | relevance | leakage | export | all | from:to
+DATASET=openforesight             # openforesight | reform | worldreasoner | drcik | all
+STAGE=all                         # source | corpus | reference | causes | relevance | filter | export | all | from:to
 LIMIT=                            # empty = all cases; else at most N per stage
-SETS=()                           # config overrides, e.g. (corpus.buffer_days=3 llm.temperature=0)
+SETS=()                           # config overrides, e.g. (relevance.buffer_days=3 llm.temperature=0)
 
 if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging

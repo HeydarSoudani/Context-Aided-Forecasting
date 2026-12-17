@@ -1,8 +1,8 @@
 """YAML configs: a ``defaults`` section, deep-merged with the section of one dataset.
 
-    defaults:   {llm: {...}, corpus: {...}}
+    defaults:   {llm: {...}, relevance: {...}}
     datasets:
-      openforesight: {splits: [...], corpus: {buffer_days: 3}}
+      openforesight: {splits: [...], relevance: {buffer_days: 3}}
 
 Precedence (lowest -> highest): defaults < datasets.<name> < explicit overrides.
 """

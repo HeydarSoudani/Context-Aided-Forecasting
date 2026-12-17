@@ -5,61 +5,139 @@
 ## Running
 
 ```bash
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage all
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage corpus:relevance --limit 20
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage corpus --set corpus.buffer_days=3
+python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source
+python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage reference --limit 50
+python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage relevance --set relevance.buffer_days=3
+python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
+python experiments/dataset_creation/build_dataset.py --dataset openforesight --report
 bash scripts/experiments/run_build_dataset_cpu.sh   # on Slurm: edit the settings at its top
 ```
 
 | Flag | Meaning |
 |---|---|
-| `--dataset` | a dataset of `registry.DATASETS` |
+| `--dataset` | a dataset of `registry.DATASETS`, or `all` for each of them in turn |
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
 | `--set key=value` | override a value of `experiments/configs/build_dataset.yaml` (repeatable; YAML-parsed) |
 | `--config` | another config file |
 | `--limit N` | at most N input cases per stage (debugging) |
+| `--report` | print the funnel of the dataset and run nothing |
 
 ## Stages
 
-| # | Stage | What it does | LLM | Status |
-|---|---|---|---|---|
-| 1 | `source` | downloads the release if missing; maps every record to a `Case` (no filtering) | no | done (openforesight) |
-| 2 | `prepare` | rule-based filters: question and answer present, T1 parseable, question date ≤ T1, duplicates | no | done |
-| 3 | `reference` | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, and keeps cases with y ≠ ŷ | yes | stub |
-| 4 | `corpus` | builds D_c: availability = max(published, crawled) < T0 − buffer; a leakage judge (0–4) removes pages that reveal the outcome | yes | stub |
-| 5 | `causes` | extracts the causes of y ≠ ŷ from post-T0 documents as developments; causes not knowable at T0 become distractors | yes | stub |
-| 6 | `relevance` | grades r(d, k) blind with two judges and sets G_c; for Task 1, grades r(d, question) | yes | stub |
-| 7 | `leakage` | closed-book outcome and cause probes, plus an entity-masked variant; flags cases and drops none | yes | stub |
-| 8 | `export` | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
+| Stage | What it does | LLM | Status |
+|---|---|---|---|
+| `source` | brings the release into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases: no question, an answer that does not fit its type, no resolution date, question date after T1, duplicates. A case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | no | done (all four datasets) |
+| `corpus` (1) | adds the dataset's documents to the merged corpus as one part; measures how many cases the corpus covers | no | stub |
+| `reference` (2) | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
+| `causes` (3) | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
+| `relevance` (4) | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
+| `filter` (5) | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
+| `export` | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
-Task 1 needs only stages 1, 2, 4, 6 and 8. A case without a verified ŷ still serves Task 1.
+Each stage's spec is the docstring of its module in `src/dataset_creation/pipeline/`: its steps, its exclusion reasons, its metrics and what its sample shows. A dataset overrides a stage by placing a module of the same name in `src/dataset_creation/datasets/<name>/`; that module can import the shared one and extend it.
 
-Each stage's spec is the docstring of its module in `src/dataset_creation/pipeline/`. A dataset overrides a stage by placing a module of the same name in `src/dataset_creation/datasets/<name>/`; that module can import the shared one and extend it.
+### A case never leaves Task 1
+
+Only `source` removes cases: a record that fails its checks is valid for neither task, and goes to `source/removed.jsonl` with the reason. From `corpus` on, a stage writes every case it read. A case that cannot continue to Task 2 gets `task2_excluded = "<stage>/<reason>"` and stays in the file as a Task-1 case. The next stage works on the cases where that field is unset.
+
+### What every stage leaves behind
+
+Everything a stage writes goes to `data_build/<dataset>/`; `data_raw/` is only read.
+
+| File | Content |
+|---|---|
+| `<stage>/cases.jsonl` | one `Case` per line (`src/dataset_creation/schema.py`) |
+| `<stage>/documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
+| `source/removed.jsonl` | the cases `source` removed, each with its reason |
+| `<stage>/sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`) |
+| `funnel.json` | per stage: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics and config |
+
+`--report` prints the funnel as a table. A stage module can define `sample_view(case)` to show only what a reader has to check.
+
+### The unified format (stage `source`)
+
+A case holds the dataset's own fields under our keys, and refers to its documents by id. The document texts are in `documents.jsonl`, each once, because cases share documents.
+
+| Case key | Meaning |
+|---|---|
+| `case_id`, `dataset`, `split` | `<dataset>/<split>/<source id>` |
+| `question`, `background`, `resolution_criteria` | empty when the dataset has none |
+| `answer`, `answer_type`, `options` | y; the type is one of `binary`, `mcq`, `entity`, `numeric`, `range`, `timeframe`, `time_series`, `text` |
+| `question_start`, `t1` | the dataset's own question date and resolution date |
+| `docs` | `{doc_id, role, note}`: the role the dataset gives the document (`outcome`, `supporting`, `distractor`, `unlabelled`) and its own finer label |
+| `intermediate` | the dataset's reasoning: causal graphs, events, evidence statements, candidate causes |
+| `derived` | the fields we built, which the dataset did not give |
+| `meta` | other dataset fields |
+
+| Document key | Meaning |
+|---|---|
+| `doc_id` | `<dataset>/<local id>` |
+| `text`, `title`, `url`, `source` | `text` is empty when the release gives none |
+| `published`, `crawled` | dates; availability = the later of the two |
+| `synthetic` | generated text, not a real publication |
+| `available_by_design` | undated, but the dataset declares it available at forecast time |
+
+The loader does not interpret: it sets no T0 and does not say whether a document is before or after it. The remaining case keys (`t0`, `reference`, `causes`, ...) are filled by later stages.
+
+### The merged corpus
+
+The corpus is shared by all datasets and built in parts under `data_build/corpus/`: one part per dataset (its `source/documents.jsonl`), and one per external corpus of `src/dataset_creation/corpora/`. Stage `corpus` for a dataset replaces only that dataset's part, so rebuilding one dataset does not rebuild the corpus. A document without an availability date is kept but never enters a pre-T0 pool, unless it is `available_by_design`.
 
 ## Files
 
 ```
-data_raw/<dataset>/download/          the release as downloaded
-data_raw/<dataset>/build/<stage>.jsonl    one Case per line (src/dataset_creation/schema.py)
-data_raw/<dataset>/build/funnel.json      per stage: n_in, n_out, drops by reason, the stage's config
+data_raw/<dataset>/                       the release's data files; never written by the pipeline
+data_build/<dataset>/<stage>/             cases.jsonl, documents.jsonl, sample.jsonl
+data_build/<dataset>/funnel.json          counts and metrics of all stages
+data_build/corpus/<part>/                 the merged corpus
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
 ```
 
 ## Adding a source dataset
 
-1. Create `src/dataset_creation/datasets/<name>/source.py` with `INFO`, `download(paths, cfg)` and `load(paths, cfg) -> list[Case]`.
+1. Create `src/dataset_creation/datasets/<name>/source.py` with `INFO`, `download(paths, cfg)` and `load(paths, cfg) -> (list[Case], list[Doc])`.
 2. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 3. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-4. Optionally, override stages (for example `prepare.py` with extra checks).
+4. Optionally, add checks (a `CHECKS` list in `source.py`) or override a later stage with a module of its name.
 
 ## Dataset notes
 
+What each release gives, checked on 2026-12-17. The numbers are in `data_build/<dataset>/funnel.json` under `source.metrics`.
+
 ### openforesight
 
-Default splits: `aljazeera2026Q1` (330 questions, FutureSim's evaluation set), `futureSim2026Q2` (378) and `futureSim2026Q3` (252), 960 cases in total. `prepare` drops none of them. What the release gives us, checked on 2026-12-16:
+Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (378) and `futureSim2026Q3` (252): 960 cases, 945 documents.
 
-- **Answers are entity strings** (names, places, teams). The deviation is categorical: the outcome differs from the expected entity.
-- **There is no ŷ.** The `reference` stage has to find an attested expectation, for example a bookmaker favourite or a "frontrunner" reported in pre-T0 news. Many questions may have none.
-- **The source article reports the outcome.** It is published at or after resolution, so it is kept as a post-T0 document for the `causes` stage and never enters D_c.
-- **Most splits have no retrieved context.** Only the `test` split carries retrieved articles in `prompt`. For the 2026 splits, D_c comes from forecast-news (HF `shash42/forecast-news`), the corpus FutureSim uses.
+- **Answers are entity strings** (names, places, teams). The deviation is categorical.
+- **There is no ŷ.** Stage `reference` has to find an attested expectation, for example a bookmaker favourite.
+- **The only document is the source article**, which reports the outcome (role `outcome`). Pre-outcome documents come from forecast-news (HF `shash42/forecast-news`), the corpus FutureSim uses.
+
+### reform
+
+300 finance questions, 4,062 documents. All cases have a question, an answer, a question date and a resolution date.
+
+- **Answers** are a range label against pre-registered boundaries (190) or yes/no (110).
+- **Split `test` (100)** has two sets of dated search snippets per question, `e0` and `e1`, collected before the forecast cutoff (role `unlabelled`, note `e0`, `e1` or `e0+e1`).
+- **Split `memory` (200)** has a hindsight causal graph per question in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
+- **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
+- **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
+
+### worldreasoner
+
+274 questions, 10,977 documents, hindsight events and causal links for every question.
+
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. `experiments/dataset_creation/rehydrate_worldreasoner.py` fetches the pages (Wayback captures, then the live page) and keeps a span only when its hash matches; rerun stage `source` afterwards. On the first 87 key-event articles, 81 were recovered, with a median of 89% of the authors' text. `meta.rehydration` holds the verdict and coverage per document.
+- **88 Polymarket questions ship without question text**, context, criteria or options. `rehydrate_worldreasoner.py --markets` fetches the original wording from Polymarket's public API (72 single markets by market id, 16 multi-outcome events by event id); `source` then fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch, `source` removes them.
+- **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
+- **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
+- The release's manifest says `REDUCED_DRAFT_NOT_CLEARED_FOR_PUBLICATION`.
+
+### drcik
+
+279 time-series tasks, 10,342 documents (3,367 `supporting`, 6,975 `distractor`, with the distractor subtype in `note`).
+
+- **No question in words.** It is written from a fixed template (`derived = ["question"]`).
+- **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and marked `task2_excluded = "source/no_answer"`: their documents and roles are usable, but Task 2 needs the outcome.
+- **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
+- `intermediate.gt_evidence` lists the statements a forecaster has to find.

@@ -1,14 +1,21 @@
-"""Stage corpus: the per-case corpus D_c of documents available at T0. NOT IMPLEMENTED.
+"""Stage corpus (stage 1): this dataset's part of the merged corpus, and its coverage. NOT IMPLEMENTED.
 
-  1. Candidates: documents of the dated corpus (``corpora/``) on the case's topic,
-     from ``corpus.window_days`` before T0 up to T0.
-  2. Date rule: availability = max(published, crawled) < T0 - ``corpus.buffer_days``;
-     a page crawled after T0 is dropped even if its declared date is earlier.
-  3. Leakage judge (LLM, 0-4, sidebars and related-article boilerplate stripped first):
-     drop pages scoring above ``corpus.leakage_max_score`` (they disclose the outcome
-     or a cause). Count what it removes.
+The merged corpus (``corpora/store.py``) is shared by all datasets and built in parts:
+one part per dataset (its own documents) and one per external corpus (``corpora/``).
+Running this stage for a dataset adds or replaces only that dataset's part, and adds
+an external part of ``corpus.external`` only if it is missing.
 
-Writes ``pre_t0_doc_ids``; document texts stay in the corpus store.
+  1. Part: the dataset's documents (``source/documents.jsonl``, ids ``<dataset>/<local id>``).
+  2. Dates: availability = max(published, crawled). A document without one is kept and
+     marked undated: it never enters a pre-T0 pool unless ``available_by_design``, and
+     can feed stage causes only if it reports the outcome.
+  3. Duplicates across parts (same URL, else same normalised text) are linked, not deleted.
+  4. Coverage: per case, the dated documents on its topic in the ``corpus.coverage_days``
+     before T1 (T0 is not known yet).
+
+Excludes: none for now (a case without coverage is counted, not excluded).
+Metrics: documents per part; dated share and date range per part; duplicates linked;
+cases with coverage, and documents per case (quartiles).
 """
 
 from dataset_creation.pipeline.funnel import StageResult

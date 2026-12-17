@@ -16,21 +16,22 @@ src/
 ├── dataset_creation/        the conversion pipeline
 │   ├── registry.py          source datasets (DATASETS) and stage order (STAGES)
 │   ├── schema.py            Case, Doc, Reference, Cause: the record every stage reads and writes
-│   ├── pipeline/            the shared stages + runner and funnel
+│   ├── pipeline/            the shared stages + runner, funnel and sample
 │   ├── datasets/<name>/     one package per source dataset (source.py; optional per-stage overrides)
-│   ├── corpora/             access to dated corpora (forecast-news, ...)
+│   ├── corpora/             the merged corpus (store.py) and the external corpora that feed it
 │   └── prompts/             the prompts of the LLM steps
 └── utils/                   paths, JSON(L) I/O, YAML configs, the LLM call
 experiments/
 ├── dataset_creation/        build_dataset.py (the CLI) and its README
 └── configs/                 build_dataset.yaml
 scripts/                     _activate.sh, build_venv.sh, Slurm wrappers (scripts/experiments/)
-data_raw/                    source releases as downloaded (<dataset>/download/) and build files (<dataset>/build/)
-data/                        the built datasets (<dataset>/task1/, <dataset>/task2/)
+data_raw/                    source downloads (<dataset>/); the pipeline never writes here
+data_build/                  the output of every stage (<dataset>/<stage>/) and the merged corpus (corpus/)
+data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
-`data/`, `data_raw/`, `research/papers/` and `research/thesis/` are not tracked by git.
+`data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
 ## Installation
 
@@ -43,23 +44,29 @@ cp .env.example .env                # paths and OPENROUTER_API_KEY
 `build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The data roots are set in `src/utils/paths.py`:
 
 - `CAF_RAW_ROOT` defaults to `data_raw/`.
+- `CAF_BUILD_ROOT` defaults to `data_build/`.
 - `CAF_DATA_ROOT` defaults to `data/`.
-- `CAF_CORPUS_ROOT` (the large dated corpora) defaults to `data_raw/corpora/`.
+- `CAF_CORPUS_ROOT` (external corpora such as forecast-news) defaults to `data_raw/corpora/`.
 
 A value in the environment wins over `.env`, and `.env` wins over the default.
 
 ## Building a dataset
 
 ```bash
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source:prepare
+python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source
 ```
 
 The stages, the files they write and the current status are described in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).
 
 ## Source datasets
 
-| Dataset | Source | Licence | Status |
-|---|---|---|---|
-| `openforesight` | HF `nikhilchandak/OpenForesight`, the FutureSim question set | MIT | source, prepare |
+Stage `source` brings all four into one format. Counts are from the run of 2026-12-17.
 
-Candidates already downloaded to `data_raw/` and not yet wired in: `reform`, `worldreasoner`, `dr-cik`, `semeval2026-task12`. See `research/reports/`.
+| Dataset | Source | Cases | Documents | What it lacks |
+|---|---|---|---|---|
+| `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
+| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,196 with text | ŷ; article text for the hindsight evidence |
+| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, text only once rehydrated | article text (fetched by `rehydrate_worldreasoner.py`); question text for 88 Polymarket questions (fetched by `rehydrate_worldreasoner.py --markets`) |
+| `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/dr-cik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
+
+The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

@@ -1,7 +1,8 @@
 """The source datasets and the stage modules that run on them.
 
 A source dataset is a package under ``datasets/`` listed in ``DATASETS``. It must have
-``source.py`` (``download(paths, cfg)``, ``load(paths, cfg) -> list[Case]``, ``INFO``).
+``source.py`` with ``INFO``, ``download(paths, cfg)`` and
+``load(paths, cfg) -> (list[Case], list[Doc])``: the cases and the documents they refer to.
 Stage source always runs ``pipeline/source.py``, which calls that loader.
 For any other stage it may have a module of the same name with ``run(ctx)``; without
 one, the shared module of ``pipeline/`` runs. A dataset module can import the shared
@@ -11,10 +12,17 @@ one and extend it.
 import importlib
 from types import ModuleType
 
-DATASETS = ("openforesight",)
+DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
 
 # Run order. Each stage reads the previous stage's build file and writes its own.
-STAGES = ("source", "prepare", "reference", "corpus", "causes", "relevance", "leakage", "export")
+#   source            the dataset in our format, invalid records removed
+#   corpus            stage 1: this dataset's part of the merged corpus + coverage
+#   reference         stage 2: y_hat, T0, y != y_hat
+#   causes            stage 3: causes of the deviation, from post-T0 material
+#   relevance         stage 4: pre-T0 documents per cause
+#   filter            stage 5: difficulty rules (designed once we have data)
+#   export            the Task-1 and Task-2 releases
+STAGES = ("source", "corpus", "reference", "causes", "relevance", "filter", "export")
 
 
 def _check(dataset: str) -> None:
