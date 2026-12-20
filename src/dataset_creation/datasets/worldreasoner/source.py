@@ -10,6 +10,13 @@
   rehydration/*manifest.jsonl.gz    every article of a question's pool (URL, date, text hashes)
   rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
+Stage source runs, for this dataset:
+  download   the gated HF release into data_raw/worldreasoner/ (needs an HF login with access);
+  complete   what the release withholds (``complete`` below; config datasets.worldreasoner.source.complete):
+             the Polymarket questions' wording, then the article text (``rehydrate.py``), within
+             ``max_hours``; resumable, so the next run continues where it stopped;
+  load       the cases and documents, with the text recovered so far.
+
 What the release gives us (checked 2026-12-17):
   - NO article text: only URLs, dates and hashes. ``rehydrate.py`` fetches the pages and
     keeps the spans the release's hashes verify; a document has text only once that has
@@ -43,7 +50,105 @@ ANSWER_TYPE = {"binary": "binary", "mcq": "mcq", "quantity": "numeric", "timefra
 
 
 def download(paths: DatasetPaths, cfg: dict) -> None:
-    require(RAW / "benchmark" / "questions.json", "the release is gated: download it from HF to data_raw/worldreasoner/")
+    """The release, from its gated HF repo (accept its terms on HF and log in: ``hf auth login``)."""
+    if (RAW / "benchmark" / "questions.json").is_file():
+        return
+    from huggingface_hub import snapshot_download
+
+    try:
+        snapshot_download(INFO["hf_repo"], repo_type="dataset", local_dir=RAW)
+    except Exception as e:
+        raise RuntimeError(f"worldreasoner: could not download {INFO['hf_repo']} ({type(e).__name__}: {e}). It is "
+                           "gated: accept its terms on huggingface.co and log in with `hf auth login`, or place "
+                           "the release in data_raw/worldreasoner/") from e
+    require(RAW / "benchmark" / "questions.json", f"{INFO['hf_repo']} has changed its layout")
+
+
+# What ``complete`` does unless the config's datasets.worldreasoner.source.complete says otherwise.
+COMPLETE = {
+    "enabled": True,
+    "markets": True,           # the wording of the 88 Polymarket questions (minutes)
+    "articles": "all",         # rehydrate: none | supporting | all (supporting + the pools)
+    "forecast_news": True,     # first look the articles up in our forecast-news download (no network)
+    "workers": 4,
+    "interval": 0.7,           # seconds between two Wayback requests, across workers
+    "retry_passes": 3,         # per role, after every first pass; stop when a pass gains nothing
+    "partial_below": 90.0,     # retries also redo articles recovered under this % of their text
+    "max_attempts": 4,         # web attempts per article at most
+    "live": True,              # also try the live page
+    "max_hours": 24,           # time budget of the article steps; null = none
+}
+
+
+def complete(paths: DatasetPaths, cfg: dict, limit: int | None = None) -> dict:
+    """Fill in what the release withholds; returns the step's metrics (for the funnel).
+
+    Order: Polymarket questions; forecast-news lookup; first pass over the supporting
+    articles, then the pools; retry passes over the supporting articles, then the pools.
+    Every step skips what is done, so a run after a complete one takes seconds. Without
+    internet (compute nodes) only the forecast-news lookup runs. When ``max_hours`` runs out,
+    the step stops and stage source loads what it has; ``finished`` is then false.
+    """
+    import time
+
+    from utils.progress import say
+
+    opts = {**COMPLETE, **(((cfg.get("source") or {}).get("complete")) or {})}
+    if not opts["enabled"]:
+        return {"enabled": False}
+    if opts["articles"] not in ("none", "supporting", "all"):
+        raise ValueError(f"source.complete.articles: {opts['articles']!r} (none | supporting | all)")
+    start = time.monotonic()
+    deadline = start + 3600 * opts["max_hours"] if opts["max_hours"] else None
+    out: dict = {"enabled": True, "network": rehydrate.online()}
+    if not out["network"]:
+        say("[worldreasoner complete] no internet here: only the forecast-news lookup runs (use the staging partition)")
+    cases, _ = load(paths, cfg)
+    cases = cases[:limit] if limit else cases
+
+    if opts["markets"] and out["network"]:
+        say("[worldreasoner complete] Polymarket questions")
+        out["markets"] = rehydrate.fetch_markets([c.meta["qid"] for c in cases if c.meta.get("origin") == "polymarket"])
+
+    by_role: dict[str, list[str]] = {"supporting": [], "unlabelled": []}
+    for c in cases:
+        for ref in c.docs:
+            if ref.role in by_role:
+                by_role[ref.role].append(ref.doc_id.split("/", 1)[1])
+    by_role = {r: list(dict.fromkeys(ids)) for r, ids in by_role.items()}
+    roles = [] if opts["articles"] == "none" else ["supporting"] if opts["articles"] == "supporting" else ["supporting", "unlabelled"]
+    finished = True
+    if roles and opts["forecast_news"]:
+        out["forecast_news"] = rehydrate.from_forecast_news([a for r in roles for a in by_role[r]])
+    if roles and out["network"]:
+        common = dict(workers=opts["workers"], interval=opts["interval"], live=opts["live"], deadline=deadline,
+                      partial_below=opts["partial_below"], max_attempts=opts["max_attempts"])
+        passes = out["passes"] = []
+        for role in roles:
+            r = rehydrate.run(by_role[role], max_captures=4, label=f"worldreasoner {role}/first pass", **common)
+            passes.append({"role": role, "pass": "first", **r})
+            finished &= not r["out_of_time"]
+        for role in roles:
+            for n in range(1, opts["retry_passes"] + 1):
+                if deadline is not None and time.monotonic() > deadline:
+                    finished = False
+                    break
+                r = rehydrate.run(by_role[role], retry=True, max_captures=12, label=f"worldreasoner {role}/retry {n}", **common)
+                passes.append({"role": role, "pass": f"retry {n}", **r})
+                finished &= not r["out_of_time"]
+                if not r["todo"] or not r["improved"]:
+                    break
+    elif roles:
+        finished = False
+    out["finished"] = finished
+    out["hours"] = round((time.monotonic() - start) / 3600, 2)
+    out["articles"] = {r: rehydrate.report(by_role[r]) for r in by_role}
+    everyone = list(dict.fromkeys(a for ids in by_role.values() for a in ids))   # an article can have both roles
+    out["articles"]["all"] = rehydrate.report(everyone)
+    say(f"[worldreasoner complete] {'finished' if finished else 'NOT finished (run stage source again to continue)'} "
+        f"in {out['hours']} h: {out['articles']['all']['recovered']}/{len(everyone)} articles have text "
+        f"(supporting {out['articles']['supporting']['recovered']}/{len(by_role['supporting'])})")
+    return out
 
 
 def _decode(value):

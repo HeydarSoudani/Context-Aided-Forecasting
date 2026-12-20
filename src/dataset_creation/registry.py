@@ -2,7 +2,9 @@
 
 A source dataset is a package under ``datasets/`` listed in ``DATASETS``. It must have
 ``source.py`` with ``INFO``, ``download(paths, cfg)`` and
-``load(paths, cfg) -> (list[Case], list[Doc])``: the cases and the documents they refer to.
+``load(paths, cfg) -> (list[Case], list[Doc])``: the cases and the documents they refer to;
+and may have ``complete(paths, cfg, limit) -> dict``, run between them, to fill in what the
+release withholds (resumable; its metrics go to the funnel).
 Stage source always runs ``pipeline/source.py``, which calls that loader.
 For any other stage it may have a module of the same name with ``run(ctx)``; without
 one, the shared module of ``pipeline/`` runs. A dataset module can import the shared

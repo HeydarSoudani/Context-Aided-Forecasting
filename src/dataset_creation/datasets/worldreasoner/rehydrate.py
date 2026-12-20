@@ -47,10 +47,14 @@ import logging
 import re
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from dataset_creation.datasets.web import (BROWSER_AGENT, USER_AGENT, Throttle, fetch, get, online,  # noqa: F401
+                                           original_url, url_variants)
+from dataset_creation.datasets.web import cdx as _cdx
+from dataset_creation.datasets.web import order as _order
 from utils.io import append_jsonl, iter_jsonl
 from utils.paths import RAW_ROOT
 
@@ -58,7 +62,6 @@ log = logging.getLogger(__name__)
 
 RAW = RAW_ROOT / "worldreasoner"
 OUT = RAW / "rehydrated"
-USER_AGENT = "Mozilla/5.0 (compatible; dataset-rehydration; research use)"
 RECOVERED = ("exact", "span_recovered")
 
 # ── the release's normalisation (article-normalizer-v5) ─────────────────────────────
@@ -167,115 +170,7 @@ def verify(markdown: str, manifest: dict, spans: list[dict], have: dict[int, str
     return ""
 
 
-# ── fetching ────────────────────────────────────────────────────────────────────────
-class Throttle:
-    """At most one request per ``interval`` seconds across threads (the Wayback Machine asks for this)."""
-
-    def __init__(self, interval: float):
-        self.interval, self.lock, self.next = interval, threading.Lock(), 0.0
-
-    def wait(self) -> None:
-        with self.lock:
-            now = time.monotonic()
-            delay = max(0.0, self.next - now)
-            self.next = max(now, self.next) + self.interval
-        if delay:
-            time.sleep(delay)
-
-
-def fetch(session, url: str, throttle: Throttle | None, timeout: int = 40, tries: int = 4, **kw):
-    """(response or None, status): ``ok``; ``gone`` (403/404/410/451: final); ``error`` (timeouts,
-    rate limits, server errors after every try: worth trying again later)."""
-    import requests
-
-    for attempt in range(tries):
-        if throttle:
-            throttle.wait()
-        try:
-            r = session.get(url, timeout=timeout, **kw)
-        except requests.RequestException:
-            r = None
-        if r is not None and r.status_code == 200:
-            return r, "ok"
-        if r is not None and r.status_code in (403, 404, 410, 451):
-            return None, "gone"
-        if attempt + 1 < tries:
-            time.sleep(min(120, 5 * 2 ** attempt))
-    return None, "error"
-
-
-def get(session, url: str, throttle: Throttle | None, timeout: int = 40, tries: int = 4, **kw):
-    """GET with retries on rate limits and server errors; None when it keeps failing."""
-    return fetch(session, url, throttle, timeout, tries, **kw)[0]
-
-
-_ARCHIVED = re.compile(r"^https?://web\.archive\.org/web/(\d{14})(?:id_)?/(.+)$")
-
-
-def original_url(url: str) -> tuple[str, str | None]:
-    """Some release URLs are already Wayback URLs: (the page's own URL, that capture's timestamp)."""
-    m = _ARCHIVED.match(url)
-    return (m.group(2), m.group(1)) if m else (url, None)
-
-
-def url_variants(url: str, extended: bool = False) -> list[str]:
-    """The URL, then without its query string: tracking parameters hide a page from the Wayback index.
-
-    ``extended`` adds the forms a page is often archived under: the other trailing slash, the
-    AMP page (``/amp``) and the mobile host (``m.``). Scheme and ``www.`` need no variant:
-    the Wayback index ignores them.
-    """
-    bare = url.split("#", 1)[0].split("?", 1)[0]
-    out = [url] if bare == url else [url, bare]
-    if extended:
-        from urllib.parse import urlsplit, urlunsplit
-
-        p = urlsplit(bare)
-        path = p.path.rstrip("/")
-        host = p.netloc.removeprefix("www.")
-        for variant in (urlunsplit((p.scheme, p.netloc, path if p.path.endswith("/") else path + "/", "", "")),
-                        urlunsplit((p.scheme, p.netloc, path + "/amp", "", "")) if path and not path.endswith("/amp") else None,
-                        urlunsplit((p.scheme, "m." + host, p.path, "", "")) if host and not host.startswith("m.") else None):
-            if variant and variant not in out:
-                out.append(variant)
-    return out
-
-
-def _cdx(session, throttle: Throttle, url: str, tries: int = 4) -> tuple[list[str], bool]:
-    """(capture timestamps, oldest first; whether the index answered)."""
-    r, status = fetch(session, "http://web.archive.org/cdx/search/cdx", throttle, tries=tries,
-                      params={"url": url, "output": "json", "fl": "timestamp,digest", "filter": "statuscode:200",
-                              "collapse": "digest", "limit": "500"})
-    if r is None:
-        return [], status == "gone"
-    try:
-        return [x[0] for x in r.json()[1:]], True
-    except ValueError:
-        return [], False
-
-
-def _order(rows: list[str], published: str | None, limit: int, spread: bool) -> list[str]:
-    """Captures to try: nearest the publication date first, alternating after / before it; with
-    ``spread``, half of them nearest and half evenly spread over the rest of the archive's history.
-    The latest capture is always added."""
-    day0 = (published or "").replace("-", "")[:8] or rows[-1][:8]
-    after = [t for t in rows if t[:8] >= day0]
-    before = [t for t in rows if t[:8] < day0][::-1]
-    near = []
-    for pair in zip(after, before):
-        near.extend(pair)
-    near += after[len(before):] + before[len(after):]
-    if not spread or len(near) <= limit:
-        picked = near[:limit]
-    else:
-        picked = near[:limit // 2]
-        chosen = set(picked)
-        rest = [t for t in rows if t not in chosen]
-        n = limit - len(picked)
-        picked += [rest[round(i * (len(rest) - 1) / max(1, n - 1))] for i in range(n)] if rest else []
-    return list(dict.fromkeys([*picked, rows[-1]]))
-
-
+# ── fetching (the shared pieces are in datasets/web.py) ──────────────────────────────
 def captures(session, throttle: Throttle, url: str, published: str | None, pin: dict | None,
              limit: int, extended: bool = False, status=None) -> tuple[list[tuple[str, str]], str, bool]:
     """Wayback captures to try, best first, as (timestamp, url); how they were found; and whether
@@ -320,9 +215,6 @@ def captures(session, throttle: Throttle, url: str, published: str | None, pin: 
                 how.append("available")
                 break
     return found[:limit + 2], "+".join(how) or "none", lookup_error
-
-
-BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 
 def coverage_pct(spans: list[dict], have: dict[int, str]) -> float:
@@ -472,7 +364,10 @@ def _record(entry: dict, have: dict[int, str], lock: threading.Lock) -> None:
 # ── source 1: our own forecast-news download (no network) ───────────────────────────
 def from_forecast_news(article_ids: list[str]) -> dict:
     """Look the articles up by URL in the downloaded forecast-news days and verify their spans
-    against its text (title + content). Only articles that gain spans are logged."""
+    against its text (title + content). Only articles that gain spans are logged.
+
+    Which articles were looked up against which days is kept in ``forecast_news_lookup.json``:
+    an article already looked up against the same days is not looked up again."""
     import pyarrow.parquet as pq
 
     from dataset_creation.corpora import forecast_news
@@ -480,9 +375,14 @@ def from_forecast_news(article_ids: list[str]) -> dict:
 
     manifest, spans, _ = load_release()
     latest, last = _latest_articles(), last_verdicts()
+    days = forecast_news.local_days()
+    days_sig = f"{len(days)}:{days[0] if days else ''}:{days[-1] if days else ''}"
+    memo_path = OUT / "forecast_news_lookup.json"
+    memo = json.loads(memo_path.read_text()) if memo_path.is_file() else {}
+    seen = set(memo.get("articles", [])) if memo.get("days") == days_sig else set()
     wanted: dict[str, list[str]] = defaultdict(list)
     for a in dict.fromkeys(article_ids):
-        if a not in manifest or a not in spans:
+        if a not in manifest or a not in spans or a in seen:
             continue
         if last.get(a, {}).get("verdict") == "exact" or last.get(a, {}).get("char_coverage_pct", 0) >= 100:
             continue
@@ -493,7 +393,10 @@ def from_forecast_news(article_ids: list[str]) -> dict:
                 wanted[k].append(a)
     from utils.progress import StepBar, say
 
-    days = forecast_news.local_days()
+    looked_up = {a for v in wanted.values() for a in v}
+    if not looked_up:
+        say(f"[forecast-news lookup] nothing new: every article was looked up against these {len(days)} days")
+        return {"articles_looked_up": 0}
     say(f"[forecast-news lookup] {len({a for v in wanted.values() for a in v})} articles "
         f"({len(wanted)} URL forms), {len(days)} days to scan")
     lock, counts = threading.Lock(), defaultdict(int)
@@ -525,6 +428,8 @@ def from_forecast_news(article_ids: list[str]) -> dict:
         bar.note = f"URL matches {counts['url_matches']}, articles improved {counts['improved']}"
         bar.update()
     bar.close()
+    OUT.mkdir(parents=True, exist_ok=True)
+    memo_path.write_text(json.dumps({"days": days_sig, "articles": sorted(seen | looked_up)}))
     return {"articles_looked_up": len({a for v in wanted.values() for a in v}), **counts}
 
 
@@ -534,14 +439,16 @@ FAILED = ("lookup_failed", "no_capture", "mismatch")
 
 def run(article_ids: list[str], workers: int = 4, interval: float = 0.7, retry: bool = False,
         max_captures: int = 4, live: bool = True, partial_below: float = 90.0, max_attempts: int = 4,
-        extended: bool | None = None, label: str = "rehydrate") -> dict:
+        extended: bool | None = None, label: str = "rehydrate", deadline: float | None = None) -> dict:
     """One pass over the given articles.
 
     First pass (``retry`` false): the articles never tried on the web, unless already complete.
     Retry pass: the articles whose last attempt failed (``FAILED``) or recovered under
     ``partial_below`` % of the text, with fewer than ``max_attempts`` web attempts. A retry
     uses the extended search (more captures, URL variants, more patience) unless ``extended``
-    says otherwise. Every attempt starts from the spans already recovered and only adds."""
+    says otherwise. Every attempt starts from the spans already recovered and only adds.
+    ``deadline`` (a ``time.monotonic()`` value): articles not started by then are left for the
+    next run (``out_of_time`` in the result)."""
     import requests
 
     extended = retry if extended is None else extended
@@ -575,7 +482,9 @@ def run(article_ids: list[str], workers: int = 4, interval: float = 0.7, retry: 
     slots = iter(range(workers))
     bars = WorkerBars(len(todo), label, workers, quiet_report=300)
 
-    def work(a: str) -> dict:
+    def work(a: str) -> dict | None:
+        if deadline is not None and time.monotonic() > deadline:
+            return None
         if not hasattr(local, "session"):
             local.session = requests.Session()
             local.session.headers["User-Agent"] = USER_AGENT
@@ -593,17 +502,35 @@ def run(article_ids: list[str], workers: int = 4, interval: float = 0.7, retry: 
         return entry
 
     counts: dict[str, int] = defaultdict(int)
-    improved = 0
+    improved = out_of_time = 0
     try:
         with ThreadPoolExecutor(workers) as pool:
             for future in as_completed([pool.submit(work, a) for a in todo]):
                 entry = future.result()
+                if entry is None:
+                    out_of_time += 1
+                    continue
                 counts[entry["verdict"]] += 1
                 improved += entry["new_spans"] > 0
     finally:
         bars.close()
-    say(f"[{label}] pass done: {len(todo)} articles, {dict(counts)}, improved {improved}")
-    return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "improved": improved}
+    say(f"[{label}] pass done: {len(todo) - out_of_time} articles, {dict(counts)}, improved {improved}"
+        + (f"; {out_of_time} left for the next run (time budget)" if out_of_time else ""))
+    return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "improved": improved,
+            "out_of_time": out_of_time}
+
+
+def report(article_ids: list[str]) -> dict:
+    """How far the rehydration of these articles is: verdicts, recovered, coverage bands."""
+    done = last_verdicts()
+    mine = [done[a] for a in article_ids if a in done]
+    cov = sorted(e["char_coverage_pct"] for e in mine if e["verdict"] in RECOVERED)
+    return {"articles": len(article_ids), "tried": len(mine),
+            "verdicts": dict(sorted(Counter(e["verdict"] for e in mine).items(), key=lambda kv: -kv[1])),
+            "recovered": len(cov), "recovered_pct": round(100 * len(cov) / len(article_ids), 1) if article_ids else None,
+            "median_coverage_pct_of_recovered": cov[len(cov) // 2] if cov else None,
+            "recovered_coverage": {"100": sum(c >= 99.9 for c in cov), "90-100": sum(90 <= c < 99.9 for c in cov),
+                                   "50-90": sum(50 <= c < 90 for c in cov), "<50": sum(c < 50 for c in cov)}}
 
 
 # ── Polymarket question text ────────────────────────────────────────────────────────
@@ -678,3 +605,39 @@ def fetch_markets(question_ids: list[str], interval: float = 0.5) -> dict:
         append_jsonl(OUT / "markets.jsonl", {"question_id": qid, **{k: market.get(k) for k in MARKET_FIELDS}})
         counts["fetched"] += 1
     return dict(counts)
+
+
+def article_roles() -> dict[str, str]:
+    """article id -> its role in WorldReasoner's cases (supporting / unlabelled), from stage source."""
+    from utils.paths import DatasetPaths
+
+    paths, roles = DatasetPaths("worldreasoner"), {}
+    rows = list(iter_jsonl(paths.stage_file("source")))
+    removed = paths.stage_dir("source") / "removed.jsonl"
+    if removed.is_file():
+        rows += [r["case"] for r in iter_jsonl(removed)]
+    for case in rows:
+        for ref in case["docs"]:
+            roles.setdefault(ref["doc_id"].split("/", 1)[1], ref["role"])
+    return roles
+
+
+def main() -> None:
+    """The state of the rehydration, readable while stage source runs (e.g. from a login node).
+
+    python -m dataset_creation.datasets.worldreasoner.rehydrate --report [--role supporting]
+    The rehydration itself runs inside stage source (datasets.worldreasoner.source.complete)."""
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="python -m dataset_creation.datasets.worldreasoner.rehydrate",
+                                 description=main.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--report", action="store_true", required=True, help="print the state of the rehydration")
+    ap.add_argument("--role", default="all", choices=["supporting", "unlabelled", "all"])
+    args = ap.parse_args()
+    roles = article_roles()
+    ids = [a for a, r in roles.items() if args.role == "all" or r == args.role]
+    print(json.dumps({"role": args.role, **report(ids), "polymarket_questions_fetched": len(markets())}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

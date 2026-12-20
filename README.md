@@ -66,7 +66,7 @@ Stage `source` brings all four into one format. Counts are from the run of 2026-
 |---|---|---|---|---|
 | `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
 | `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,196 with text | ŷ; article text for the hindsight evidence |
-| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, text only once rehydrated | article text (fetched by `rehydrate_worldreasoner.py`); question text for 88 Polymarket questions (fetched by `rehydrate_worldreasoner.py --markets`) |
+| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, text only once rehydrated | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/dr-cik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

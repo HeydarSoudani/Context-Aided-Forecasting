@@ -15,12 +15,23 @@ What the release gives us (checked 2026-12-17):
     from the reference stage;
   - the resolution document (an SEC filing or a data series page) is named with its URL but
     has no text: role "outcome".
+
+Stage source runs, for this dataset:
+  download   nothing: the release is placed by hand (no public download known);
+  complete   the text of the documents named by URL only (``recover.py``; config
+             datasets.reform.source.complete): the SEC filings and the memory split's evidence.
+             FRED series pages stay without text (``skip_hosts``) and the test split's snippets
+             stay as they are. Resumable, within ``max_hours``;
+  load       the cases and documents, with the text recovered so far (``meta.recovery``:
+             verdict, method, capture, title match).
 """
 
 import json
+import os
 import sqlite3
 
 from dataset_creation.datasets.common import day, require, strip_html, yes_no
+from dataset_creation.datasets.reform import recover
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 from utils.paths import RAW_ROOT, DatasetPaths
@@ -31,7 +42,88 @@ EVIDENCE_SETS = ("e0", "e1")
 
 
 def download(paths: DatasetPaths, cfg: dict) -> None:
-    require(RAW / "questions", "place the ReFoRM release's data/ folder in data_raw/reform/")
+    """The release has no public download we know of: it is placed by hand."""
+    require(RAW / "questions", "the ReFoRM release has no automatic download: place its data/ folder "
+                               "(questions/, dags/, evidence/, memory_bank/) and LICENSE in data_raw/reform/")
+
+
+# What ``complete`` does unless the config's datasets.reform.source.complete says otherwise.
+COMPLETE = {
+    "enabled": True,
+    "skip_hosts": ["fred.stlouisfed.org"],   # data series pages: no text to recover
+    "hard_hosts": ["linkedin.com", "statista.com", "haver.com", "ycharts.com"],   # one web attempt only
+    "forecast_news": True,     # first look the documents up in our forecast-news download (no network)
+    "fn_days_before": 3,       # ... on the days [published - before, published + after]
+    "fn_days_after": 14,
+    "sec_user_agent": None,    # contact user agent for sec.gov ("Name email"); else CAF_SEC_USER_AGENT;
+                               # unset: filings come from Wayback captures
+    "workers": 4,
+    "interval": 0.7,           # seconds between two Wayback requests, across workers
+    "max_captures": 3,         # Wayback captures per document (three times as many on a retry)
+    "live": True,              # also try the live page
+    "retry_passes": 2,         # after the first pass; stop when a pass recovers nothing
+    "max_attempts": 3,         # web attempts per document at most
+    "min_words": 80,           # an accepted page has at least this many words ...
+    "min_title_match": 0.6,    # ... and this share of the document title's words (when it has a title)
+    "max_hours": 4,            # time budget; null = none
+}
+
+
+def complete(paths: DatasetPaths, cfg: dict, limit: int | None = None) -> dict:
+    """Recover the text of the documents named by URL only; returns the step's metrics (for the funnel).
+
+    Order: forecast-news lookup (no network); a first pass over every document; retry passes over
+    the failed ones. Every step skips what is done, so a run after a complete one takes seconds.
+    Without internet only the forecast-news lookup runs and ``finished`` is false."""
+    import time
+
+    from utils.progress import say
+
+    opts = {**COMPLETE, **(((cfg.get("source") or {}).get("complete")) or {})}
+    if not opts["enabled"]:
+        return {"enabled": False}
+    start = time.monotonic()
+    deadline = start + 3600 * opts["max_hours"] if opts["max_hours"] else None
+    cases, docs = load(paths, cfg)
+    cases = cases[:limit] if limit else cases
+    role = {}
+    for c in cases:
+        for ref in c.docs:
+            role.setdefault(ref.doc_id, ref.role)
+    todo, left = recover.targets([d for d in docs if d.doc_id in role], opts["skip_hosts"])
+    todo += [d for d in docs if d.doc_id in recover.recovered() and d.doc_id in role]   # for the report
+    todo = list({d.doc_id: d for d in todo}.values())
+    out: dict = {"enabled": True, "network": recover.web.online(), "documents": len(todo), "left_out": dict(left),
+                 "sec": "sec.gov" if (opts["sec_user_agent"] or os.environ.get("CAF_SEC_USER_AGENT")) else "wayback"}
+    say(f"[reform complete] {len(todo)} documents to recover; left out {dict(left)}; filings from {out['sec']}")
+    finished = True
+    if opts["forecast_news"]:
+        out["forecast_news"] = recover.from_forecast_news(todo, opts)
+    if out["network"]:
+        passes = out["passes"] = [{"pass": "first", **recover.run(todo, opts, label="reform first pass", deadline=deadline)}]
+        finished &= not passes[-1]["out_of_time"]
+        for n in range(1, opts["retry_passes"] + 1):
+            if deadline is not None and time.monotonic() > deadline:
+                finished = False
+                break
+            r = recover.run(todo, opts, retry=True, label=f"reform retry {n}", deadline=deadline)
+            passes.append({"pass": f"retry {n}", **r})
+            finished &= not r["out_of_time"]
+            if not r["todo"] or not r["verdicts"].get(recover.ACCEPTED):
+                break
+    else:
+        say("[reform complete] no internet here: only the forecast-news lookup ran (use the staging partition)")
+        finished = False
+    out["finished"] = finished
+    out["hours"] = round((time.monotonic() - start) / 3600, 2)
+    groups = {"outcome": [d.doc_id for d in todo if role[d.doc_id] == "outcome"],
+              "evidence": [d.doc_id for d in todo if role[d.doc_id] != "outcome"]}
+    out["recovered"] = {g: recover.report(ids) for g, ids in groups.items()}
+    out["recovered"]["all"] = recover.report([d.doc_id for d in todo])
+    say(f"[reform complete] {'finished' if finished else 'NOT finished (run stage source again to continue)'} "
+        f"in {out['hours']} h: {out['recovered']['all']['recovered']}/{len(todo)} documents have text "
+        f"(outcome {out['recovered']['outcome']['recovered']}/{len(groups['outcome'])})")
+    return out
 
 
 def _snippets(qid: str, docs: dict[str, Doc]) -> list[DocRef]:
@@ -117,4 +209,20 @@ def load(paths: DatasetPaths, cfg: dict) -> tuple[list[Case], list[Doc]]:
                 meta={"qid": q["id"], "difficulty": q.get("difficulty"), "question_type_raw": q["question_type"],
                       "finance": finance},
             ))
+    _merge_recovered(docs)
     return cases, list(docs.values())
+
+
+def _merge_recovered(docs: dict[str, Doc]) -> None:
+    """The text ``complete`` recovered, and the last verdict of every document it tried."""
+    texts = recover.recovered()
+    for doc_id, entry in recover.last_verdicts().items():
+        doc = docs.get(doc_id)
+        if doc is None:
+            continue
+        found = texts.get(doc_id)
+        if found is not None:
+            doc.text = found["text"]
+        doc.meta["recovery"] = {"verdict": recover.ACCEPTED if found else entry["verdict"],
+                                **({k: found.get(k) for k in ("method", "capture", "title_match", "page_title")}
+                                   if found else {})}

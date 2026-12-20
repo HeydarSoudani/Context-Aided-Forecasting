@@ -2,9 +2,7 @@
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
 # --dataset and --stage are CLI flags and are not listed here.
-# Precedence (lowest -> highest): defaults  <  datasets.<name>  <  --set key=value
-#   python experiments/dataset_creation/build_dataset.py --dataset openforesight \
-#       --stage relevance --set relevance.buffer_days=3
+# Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<dataset>/funnel.json.
 # ============================================================================
@@ -67,8 +65,39 @@ datasets:
 
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
+    # stage source recovers the text of the documents the release names by URL only
+    # (datasets/reform/recover.py; defaults in datasets/reform/source.py, COMPLETE). FRED series
+    # pages stay without text; the test split's snippets stay as they are. Resumable; needs
+    # internet: the staging partition.
+    source:
+      complete:
+        enabled: true
+        skip_hosts: [fred.stlouisfed.org]
+        sec_user_agent: null   # "Name email" for sec.gov (or CAF_SEC_USER_AGENT in .env); null: filings from Wayback
+        workers: 4
+        interval: 0.7          # seconds between two Wayback requests, across workers
+        retry_passes: 1
+        max_attempts: 3        # web attempts per document (hard hosts: 1)
+        min_words: 80          # accept a page with at least this many words ...
+        min_title_match: 0.6   # ... and this share of the title's words
+        max_hours: 4
 
-  worldreasoner: {}
+  worldreasoner:
+    # stage source fills in what the release withholds (datasets/worldreasoner/source.py, COMPLETE);
+    # resumable: a run continues where the last one stopped. Needs internet: the staging partition.
+    source:
+      complete:
+        enabled: true
+        markets: true          # the wording of the 88 Polymarket questions
+        articles: all          # rehydrate: none | supporting | all
+        forecast_news: true    # first look articles up in the forecast-news download (no network)
+        workers: 4
+        interval: 0.7          # seconds between two Wayback requests, across workers
+        retry_passes: 3        # per role, after the first passes; stop when one gains nothing
+        partial_below: 90      # retries also redo articles recovered under this % of their text
+        max_attempts: 4        # web attempts per article at most
+        live: true             # also try the live page
+        max_hours: 24          # then stop and load what is there (funnel: complete.finished = false)
 
   drcik:
     corpus:

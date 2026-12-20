@@ -11,7 +11,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from dataset_creation import registry
 from utils.io import read_json, write_json
 from utils.paths import DatasetPaths
 
@@ -43,22 +42,3 @@ def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict)
     }
     write_json(path, funnel)
     return funnel[stage]
-
-
-def format_report(paths: DatasetPaths) -> str:
-    """The funnel of one dataset as a table, stages in run order."""
-    path = paths.build / "funnel.json"
-    if not path.is_file():
-        return f"{paths.name}: no stage has run yet"
-    funnel = read_json(path)
-    lines = [f"{paths.name}",
-             f"  {'stage':<10} {'cases':>7} {'task 2':>7}  removed / excluded"]
-    for name in registry.STAGES:
-        s = funnel.get(name)
-        if s is None:
-            lines.append(f"  {name:<10} {'-':>7} {'-':>7}")
-            continue
-        reasons = {**s["removed"], **s["excluded"]}
-        why = ", ".join(f"{k}={v}" for k, v in reasons.items()) or "none"
-        lines.append(f"  {name:<10} {s['n_out']:>7} {s['task2_out']:>7}  {why}")
-    return "\n".join(lines)

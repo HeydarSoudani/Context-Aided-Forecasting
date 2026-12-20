@@ -7,9 +7,7 @@
 ```bash
 python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source
 python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage reference --limit 50
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage relevance --set relevance.buffer_days=3
 python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --report
 bash scripts/experiments/run_build_dataset_cpu.sh   # on Slurm: edit the settings at its top
 ```
 
@@ -17,16 +15,14 @@ bash scripts/experiments/run_build_dataset_cpu.sh   # on Slurm: edit the setting
 |---|---|
 | `--dataset` | a dataset of `registry.DATASETS`, or `all` for each of them in turn |
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--set key=value` | override a value of `experiments/configs/build_dataset.yaml` (repeatable; YAML-parsed) |
-| `--config` | another config file |
+| `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
 | `--limit N` | at most N input cases per stage (debugging) |
-| `--report` | print the funnel of the dataset and run nothing |
 
 ## Stages
 
 | Stage | What it does | LLM | Status |
 |---|---|---|---|
-| `source` | brings the release into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases: no question, an answer that does not fit its type, no resolution date, question date after T1, duplicates. A case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | no | done (all four datasets) |
+| `source` | downloads the release (where it has a hub), fills in what it withholds (WorldReasoner: article text, Polymarket wording), brings it into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases: no question, an answer that does not fit its type, no resolution date, question date after T1, duplicates. A case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | no | done (all four datasets) |
 | `corpus` (1) | builds the merged corpus, one JSONL file of whole documents shared by all datasets (their own documents + forecast-news articles chosen by topic, time and language); records each case's coverage | no | done (not run yet) |
 | `reference` (2) | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
 | `causes` (3) | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
@@ -52,7 +48,7 @@ Everything a stage writes goes to `data_build/<dataset>/`; `data_raw/` is only r
 | `<stage>/sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`) |
 | `funnel.json` | per stage: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics and config |
 
-`--report` prints the funnel as a table. A stage module can define `sample_view(case)` to show only what a reader has to check.
+A stage module can define `sample_view(case)` to show only what a reader has to check.
 
 ### The unified format (stage `source`)
 
@@ -106,7 +102,7 @@ bash scripts/experiments/run_select_forecast_news.sh          # every month not 
 python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
 ```
 
-A month's selection is tied to the cases and options it used: when the cases change (rerun of `source`, e.g. after the WorldReasoner rehydration), `months` shows it as stale and stage `corpus` refuses to build until it is selected again (`--set corpus.require_full_selection=false` builds from the done months, for a pilot).
+A month's selection is tied to the cases and options it used: when the cases change (rerun of `source`, e.g. after the WorldReasoner rehydration), `months` shows it as stale and stage `corpus` refuses to build until it is selected again (`corpus.require_full_selection: false` in the config builds from the done months, for a pilot).
 
 ## Files
 
@@ -148,13 +144,14 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **Split `memory` (200)** has a hindsight causal graph per question in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
 - **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
 - **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
+- **Text recovery.** Stage `source` recovers the text of the documents named by URL only (`src/dataset_creation/datasets/reform/recover.py`, config `datasets.reform.source.complete`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. Resumable, with a time budget, so run it on `staging`. `python -m dataset_creation.datasets.reform.recover --report` shows the state. `meta.recovery` holds the verdict, method and capture per document.
 
 ### worldreasoner
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. `experiments/dataset_creation/rehydrate_worldreasoner.py` fetches the pages (Wayback captures, then the live page) and keeps a span only when its hash matches; rerun stage `source` afterwards. `bash scripts/experiments/run_rehydrate_worldreasoner.sh` does it all as a Slurm job on `staging` (internet): a lookup in our forecast-news download, then the supporting articles, then the ~10k pool articles (~9 h), each with retry passes over the failed and partly recovered ones (more captures, URL variants), then stage `source`. Attempts only add verified spans, and the job resumes where it stopped. On the first 87 key-event articles, 81 were recovered, with a median of 89% of the authors' text. `meta.rehydration` holds the verdict and coverage per document.
-- **88 Polymarket questions ship without question text**, context, criteria or options. `rehydrate_worldreasoner.py --markets` fetches the original wording from Polymarket's public API (72 single markets by market id, 16 multi-outcome events by event id); `source` then fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch, `source` removes them.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Stage `source` fetches it itself (`src/dataset_creation/datasets/worldreasoner/rehydrate.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed and partly recovered ones (more captures, URL variants). Attempts only add verified spans and resume where the last run stopped; `datasets.worldreasoner.source.complete` in the config sets what runs and the time budget (`max_hours: 24`), after which the stage loads what it has and the funnel says `complete.finished: false` (run the stage again to continue). It needs internet: on Snellius run it on `staging` (`run_build_dataset_cpu.sh` with `PARTITION=staging TIME=26:00:00`). `python -m dataset_creation.datasets.worldreasoner.rehydrate --report` shows the state at any time. As of 2026-12-19, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.rehydration` holds the verdict and coverage per document.
+- **88 Polymarket questions ship without question text**, context, criteria or options. Stage `source` fetches the original wording from Polymarket's public API (72 single markets by market id, 16 multi-outcome events by event id); `source` then fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet), `source` removes them.
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
 - The release's manifest says `REDUCED_DRAFT_NOT_CLEARED_FOR_PUBLICATION`.

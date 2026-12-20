@@ -1,5 +1,12 @@
-"""Stage source: one format for every dataset, and the validity checks.
+"""Stage source: the release, completed, in one format for every dataset, and the validity checks.
 
+One command does it all, per dataset or for ``--dataset all``; each step skips what is done:
+  0. Download (``download``): the release into data_raw/<dataset>/, from its hub when it has
+     one (openforesight, worldreasoner, drcik); else it says what to place where (reform).
+  0b. Complete (``complete``, if the dataset has one): fill in what the release withholds, e.g.
+     WorldReasoner's article text and Polymarket wording (``datasets.<name>.source.complete`` in
+     the config; resumable, time-budgeted). Its metrics go to the funnel under ``complete``;
+     ``complete.finished`` false means: run stage source again to continue.
   1. Load: the loader of the dataset (``datasets/<name>/source.py``) maps the release's
      own keys to ours. It records and does not interpret: no T0, no pre- or post-T0
      label. A field the dataset lacks stays empty; the only fields built here are
@@ -75,6 +82,8 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
 
 def run(ctx) -> StageResult:
     ctx.source.download(ctx.paths, ctx.cfg)
+    complete = getattr(ctx.source, "complete", None)
+    completed = complete(ctx.paths, ctx.cfg, limit=ctx.limit) if complete else None
     cases, docs = ctx.source.load(ctx.paths, ctx.cfg)
     docs = list(docs)
     if ctx.limit is not None:
@@ -91,4 +100,6 @@ def run(ctx) -> StageResult:
     ctx.write_documents(docs)
     m = metrics(cases, docs, ctx.source.INFO)
     m["removed_by_split"] = dict(Counter(c.split for c, _ in removed))
+    if completed is not None:
+        m["complete"] = completed
     return ctx.result(cases, kept, removed=Counter(reason for _, reason in removed), metrics=m)
