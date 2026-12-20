@@ -1,9 +1,9 @@
 """Runs stages of ``registry.STAGES`` in order.
 
 ``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
-dataset (``run(ctx)``). After each stage, in data_build/<dataset>/: its cases in
-<stage>/cases.jsonl, a sample to read by hand in <stage>/sample.jsonl, and its counts and
-metrics in funnel.json.
+dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: its cases in
+cases.jsonl, a sample to read by hand in sample.jsonl, and its counts, metrics and config in
+funnel.json. A ``--limit`` run writes the same files under data_build/_limit/.
 """
 
 import traceback
@@ -14,7 +14,7 @@ from dataset_creation import registry
 from dataset_creation.pipeline import console, sample
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
-from utils.paths import DatasetPaths
+from utils.paths import BUILD_ROOT, LIMIT_ROOT, DatasetPaths
 from utils.yaml_config import load_config
 
 
@@ -42,12 +42,14 @@ def context(dataset: str, stage: str, config: Path, limit: int | None = None) ->
     order = list(registry.STAGES)
     i = order.index(stage)
     return StageContext(dataset=dataset, stage=stage, previous=order[i - 1] if i else None,
-                        cfg=load_config(config, dataset), paths=DatasetPaths(dataset), limit=limit, config=config)
+                        cfg=load_config(config, dataset), limit=limit,
+                        paths=DatasetPaths(dataset, BUILD_ROOT if limit is None else LIMIT_ROOT))
 
 
 def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
     """The stage's funnel entry and its sample; returns the entry."""
-    summary = record(ctx.paths, ctx.stage, result, ctx.cfg.get(ctx.stage, {}))
+    used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
+    summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.limit)
     summary["sample"] = sample.write(ctx, view)
     return summary
 
@@ -59,7 +61,6 @@ class Run:
 
     stage: str
     config: Path
-    limit: int | None
     contexts: dict[str, StageContext]
     failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
     summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
@@ -93,7 +94,7 @@ def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int |
     ``datasets`` are those of the per-dataset stages; the shared stages always take all."""
     for name in stages:
         if name in registry.SHARED:
-            shared = Run(name, config, limit, {d: context(d, name, config, limit) for d in registry.DATASETS})
+            shared = Run(name, config, {d: context(d, name, config, limit) for d in registry.DATASETS})
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
@@ -102,6 +103,6 @@ def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int |
         console.say(f"{name}")
         for dataset in datasets:
             ctx = context(dataset, name, config, limit)
-            module = registry.stage(name, dataset)
+            module = registry.stage(name)
             console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
     return {}

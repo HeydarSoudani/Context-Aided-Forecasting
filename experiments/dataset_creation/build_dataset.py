@@ -10,8 +10,10 @@ Stages (in order): source, corpus, reference, causes, relevance, filter, export.
 
 source and corpus run on all datasets at once (the forecast-news download and the merged corpus
 are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
-Every stage writes, per dataset, data_build/<dataset>/<stage>/cases.jsonl, a sample to read by
-hand (sample.jsonl), and its counts and metrics to data_build/<dataset>/funnel.json.
+data_build/ has one folder per stage, numbered in run order (0_source, 1_corpus, 2_reference, ...).
+Every stage writes there, per dataset, data_build/<n>_<stage>/<dataset>/cases.jsonl, a sample to
+read by hand (sample.jsonl), and its counts, metrics and config (funnel.json). A --limit run
+writes the same files under data_build/_limit/ and leaves the real output alone.
 See experiments/dataset_creation/README.md.
 """
 
@@ -36,7 +38,7 @@ def main() -> None:
     # ── Data -───────────────────────────────────────────────────────────────
     ap.add_argument("--dataset", choices=[*registry.DATASETS, "all"], help="for the stages after corpus: a source dataset, or 'all' (source and corpus always take all)")
     # ── Shared ──────────────────────────────────────────────────────────────
-    ap.add_argument("--limit", type=int, default=None, help="at most N cases per dataset and stage (debugging)")
+    ap.add_argument("--limit", type=int, default=None, help="at most N cases per dataset and stage (debugging); written to data_build/_limit/")
     ap.add_argument("--quiet", action="store_true", help="only the step and result lines and the closing table")
     args = ap.parse_args()
 
@@ -66,14 +68,14 @@ if __name__ == "__main__":
 
 #   Stage source (all datasets; needs internet: on Snellius, bash scripts/experiments/run_build_dataset_cpu.sh)
 #   Steps: 1 download, 2 load, 3 forecast-news, 4 complete, 5 check, 6 write
-#   Output, in data_build/<dataset>/:
-#     source/cases.jsonl        the valid cases, one Case per line
-#     source/removed.jsonl      the removed cases, each with its reason
-#     source/documents.jsonl    the documents of all loaded cases, each once
-#     source/sample.jsonl       50 cases to read by hand
-#     funnel.json               the "source" entry: counts, removals, metrics, config
+#   Output, in data_build/0_source/<dataset>/:
+#     cases.jsonl        the valid cases, one Case per line
+#     removed.jsonl      the removed cases, each with its reason
+#     documents.jsonl    the documents of all loaded cases, each once
+#     sample.jsonl       50 cases to read by hand
+#     funnel.json        counts, removals, metrics, and the config the stage ran with
 #   Also: the releases in data_raw/<dataset>/, the forecast-news days in data_raw/corpora/forecast-news/,
-#   and what step complete recovered in data_raw/worldreasoner/rehydrated/ and data_raw/reform/recovered/
+#   and what step complete recovered in data_raw/<dataset>/recovered/ (worldreasoner, reform)
 
 #   python experiments/dataset_creation/build_dataset.py --stage source
 #   python experiments/dataset_creation/build_dataset.py --stage source --quiet
@@ -81,8 +83,8 @@ if __name__ == "__main__":
 
 #   Stage corpus (all datasets; no internet needed)
 #   Steps: 1 select, 2 build, 3 coverage
-#   Output: data_build/corpus/ (corpus.jsonl, selected.jsonl, manifest.json, selection/) and
-#   data_build/<dataset>/corpus/cases.jsonl
+#   Output: data_build/1_corpus/ (corpus.jsonl, selected.jsonl, manifest.json, selection/) and
+#   data_build/1_corpus/<dataset>/ (cases.jsonl, sample.jsonl, funnel.json)
 
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
 

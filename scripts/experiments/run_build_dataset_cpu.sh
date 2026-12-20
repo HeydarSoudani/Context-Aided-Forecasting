@@ -16,8 +16,10 @@
 # Everything runs on the staging partition: it has internet (stage source needs it) and it is the CPU
 # partition this account can submit to. Time, CPUs and memory follow from the stage (override PARTITION,
 # TIME, CPUS or MEM the same way):
-#   source   26 h   16 CPUs  32 GB   downloads, and fetches what the releases withhold; resumable, so a
-#                                    run that hits a time budget is simply run again
+#   source   26 h   16 CPUs  32 GB   downloads, and fetches what the releases withhold. The fetching stops
+#                                    30 minutes before the job's time limit (or after source.max_hours of
+#                                    the config), so the stage's files are always written; it is
+#                                    resumable: a run that stopped there is simply run again
 #   corpus    4 h   32 CPUs  84 GB   corpus.workers months of forecast-news in memory at once
 #   later    12 h   16 CPUs  32 GB
 # A run that includes source and corpus (STAGE=all, source:corpus) gets the larger of each.
@@ -30,7 +32,7 @@ SCRIPT=$(realpath "$0")
 
 STAGE=${STAGE-source}                      # source | corpus | reference | causes | relevance | filter | export | all | from:to
 DATASET=${DATASET-}                        # for the stages after corpus: openforesight | reform | worldreasoner | drcik | all
-LIMIT=${LIMIT-}                            # empty = all cases; else at most N per dataset and stage
+LIMIT=${LIMIT-}                            # empty = all cases; else at most N per dataset and stage, written to data_build/_limit/
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
 
@@ -51,7 +53,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG" "$SCRIPT" "$@"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1

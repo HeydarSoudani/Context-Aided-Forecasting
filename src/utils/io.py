@@ -13,10 +13,6 @@ def iter_jsonl(path: Path) -> Iterator[dict]:
                 yield json.loads(line)
 
 
-def read_jsonl(path: Path) -> list[dict]:
-    return list(iter_jsonl(path))
-
-
 def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -47,3 +43,11 @@ def write_json(path: Path, obj: Any) -> None:
         json.dump(obj, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, path)
+
+
+def file_signature(path: Path) -> list | None:
+    """[modification time, size] of a file, to tell whether it changed; None when it is missing."""
+    if not path.is_file():
+        return None
+    st = path.stat()
+    return [int(st.st_mtime), st.st_size]

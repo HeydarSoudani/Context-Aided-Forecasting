@@ -15,36 +15,25 @@ test cases while still giving their documents. Such a case is kept and taken out
 Task 2 (``task2_excluded = "source/no_answer"``), which needs y to compare with ŷ.
 
 Not required: a question date (stage reference sets T0) or documents (they can come
-from the merged corpus). A dataset adds its own checks with a ``CHECKS`` list in its
-package (``datasets/<name>/__init__.py``).
+from the merged corpus).
 """
 
 import json
 import re
-from datetime import date
 from typing import Callable
 
-from dataset_creation import registry
+from dataset_creation.datasets.common import day
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import Case
 
-Check = Callable[[Case, dict], str | None]
+Check = Callable[[Case], str | None]
 
 
-def parse_date(s: str | None) -> date | None:
-    if not s:
-        return None
-    try:
-        return date.fromisoformat(s[:10])
-    except ValueError:
-        return None
-
-
-def has_question(case: Case, cfg: dict) -> str | None:
+def has_question(case: Case) -> str | None:
     return None if case.question.strip() else "no_question"
 
 
-def answer_fits_type(case: Case, cfg: dict) -> str | None:
+def answer_fits_type(case: Case) -> str | None:
     t, a = case.answer_type, case.answer.strip()
     if not a:  # withheld: the case is kept, see the module docstring
         return None
@@ -66,12 +55,12 @@ def answer_fits_type(case: Case, cfg: dict) -> str | None:
     return None
 
 
-def has_resolution_date(case: Case, cfg: dict) -> str | None:
-    return None if parse_date(case.t1) else "no_resolution_date"
+def has_resolution_date(case: Case) -> str | None:
+    return None if day(case.t1) else "no_resolution_date"
 
 
-def start_not_after_resolution(case: Case, cfg: dict) -> str | None:
-    start, t1 = parse_date(case.question_start), parse_date(case.t1)
+def start_not_after_resolution(case: Case) -> str | None:
+    start, t1 = day(case.question_start), day(case.t1)
     if start and t1 and start > t1:
         return "question_start_after_t1"
     return None
@@ -85,12 +74,11 @@ def _key(case: Case) -> tuple[str, str]:
     return norm(case.question), norm(case.answer)
 
 
-def split_valid(cases: list[Case], cfg: dict, extra: list[Check] | None = None) -> tuple[list[Case], list[tuple[Case, str]]]:
+def split_valid(cases: list[Case]) -> tuple[list[Case], list[tuple[Case, str]]]:
     """(the valid cases, the removed ones with their reason)."""
-    checks = CHECKS + list(extra or [])
     kept, removed, seen = [], [], set()
     for case in cases:
-        reason = next((r for chk in checks if (r := chk(case, cfg))), None)
+        reason = next((r for chk in CHECKS if (r := chk(case))), None)
         if reason is None and _key(case) in seen:
             reason = "duplicate"
         if reason:
@@ -103,7 +91,7 @@ def split_valid(cases: list[Case], cfg: dict, extra: list[Check] | None = None) 
 
 def run(ctx: StageContext, cases: list[Case]) -> tuple[list[Case], list[tuple[Case, str]]]:
     """(the valid cases, the removed ones with their reason); a kept case without an answer leaves Task 2."""
-    kept, removed = split_valid(cases, ctx.cfg, getattr(registry.dataset(ctx.dataset), "CHECKS", None))
+    kept, removed = split_valid(cases)
     for case in kept:
         if not case.answer.strip():
             ctx.exclude(case, "no_answer")

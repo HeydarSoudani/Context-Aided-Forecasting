@@ -10,11 +10,16 @@ Six steps, each over every dataset before the next begins; each skips what is al
   6. write           cases, documents, removed cases, sample, funnel              (write.py)
 
 Every download and fetch of the pipeline is here: run this stage on a node with internet (on
-Snellius the ``staging`` partition). Without internet, steps 3 and 4 fetch nothing and say so;
-the stage still writes what it has.
+Snellius the ``staging`` partition). The services are checked one by one (huggingface.co, the
+Wayback Machine): a step whose service does not answer fetches nothing and says so, and the stage
+still writes what it has. Step 4 has one time budget for all datasets, which leaves time for
+steps 5 and 6 inside a Slurm job (``complete.py``).
 
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. This is the only stage that removes cases.
+
+Files, per dataset, in data_build/0_source/<dataset>/ (``write.py``); a ``--limit`` run writes
+them under data_build/_limit/ and leaves the real output alone.
 """
 
 from collections import Counter
@@ -38,6 +43,7 @@ class Loaded:
     kept: list[Case] = field(default_factory=list)
     removed: list[tuple[Case, str]] = field(default_factory=list)
     metrics: dict = field(default_factory=dict)   # of steps 3 and 4, for the funnel
+    config: dict = field(default_factory=dict)    # what steps 3 and 4 ran with, for the funnel
 
 
 def run_all(run) -> None:
@@ -57,23 +63,21 @@ def run_all(run) -> None:
     run.each("load", load_one)
 
     online = web.online()
-    steps.start("forecast-news", "" if online else "(no internet here)")
+    steps.start("forecast-news", str(online))
     needed = {ctx.dataset: forecast_news.days_of(data[ctx.dataset].cases, ctx.cfg) for ctx in run.active()}
-    try:
-        fn_metrics, text = forecast_news.run(needed, online)
-        for dataset, m in fn_metrics.items():
-            data[dataset].metrics["forecast_news"] = m
-        console.line("all datasets", text)
-    except Exception as e:   # the corpus is shared: without it no dataset can go on
-        for ctx in run.active():
-            run.failed[ctx.dataset] = f"forecast-news: {type(e).__name__}: {e}"
-        console.line("all datasets", f"FAILED: {type(e).__name__}: {e}")
+    fn_metrics, text = forecast_news.run(needed, online.hub)
+    for ctx in run.active():
+        data[ctx.dataset].metrics["forecast_news"] = fn_metrics.get(ctx.dataset)
+        data[ctx.dataset].config["forecast_news"] = forecast_news.window(ctx.cfg)
+    console.line("all datasets", text)
 
-    steps.start("complete")
+    budget = complete.budget(next(iter(run.contexts.values())).cfg)
+    steps.start("complete", " ".join(filter(None, [str(online), f"time budget {budget.hours:g} h" if budget.hours is not None else ""])))
 
     def complete_one(ctx) -> str:
         d = data[ctx.dataset]
-        d.metrics["complete"], text = complete.run(ctx, d.cases, d.docs, online)
+        d.metrics["complete"], d.config["complete"], text = complete.run(ctx, d.cases, d.docs, online, budget)
+        d.config["max_hours"] = budget.hours
         return text
     run.each("complete", complete_one)
 
@@ -92,7 +96,7 @@ def run_all(run) -> None:
 
     def write_one(ctx) -> str:
         d = data[ctx.dataset]
-        summary = run.finish(ctx, write.run(ctx, d.cases, d.docs, d.kept, d.removed, d.metrics))
+        summary = run.finish(ctx, write.run(ctx, d.cases, d.docs, d.kept, d.removed, d.metrics, d.config))
         return f"{ctx.paths.stage_dir('source')}  (sample of {summary['sample']})"
     run.each("write", write_one)
 

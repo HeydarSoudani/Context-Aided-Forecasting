@@ -5,7 +5,7 @@ Three steps:
 
   1. select     the forecast-news articles that enter the corpus, by topic, time and language,
                 one month at a time; only the months not done for the current cases   (select.py)
-  2. build      data_build/corpus/corpus.jsonl: every dataset's documents with text, then the
+  2. build      data_build/1_corpus/corpus.jsonl: every dataset's documents with text, then the
                 selection; rebuilt only when an input changed (a dataset's source files, a
                 month of the selection) or ``corpus.rebuild`` is set                   (build.py)
   3. coverage   per case, the documents the corpus holds in its window                 (coverage.py)

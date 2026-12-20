@@ -10,20 +10,21 @@ authors kept. ``fetch`` gets the pages again and keeps a span only when its hash
   3. a first pass over the supporting articles, then over the pools: the capture the authors
      pinned, else Wayback captures of the URL nearest the publication date (CDX index; the
      availability API when the index has none), last the live page (a browser's user agent);
-  4. retry passes over the articles that failed (``lookup_failed``: the index or a capture kept
-     failing, ``no_capture``, ``mismatch``) or were recovered under ``partial_below`` % of their
-     text, with the extended search: more captures spread over the archive's history, URL
-     variants (trailing slash, AMP, mobile host), more patience. A retry pass that gains nothing
-     ends the retries of its role.
+  4. retry passes with the extended search (more captures spread over the archive's history, URL
+     variants: trailing slash, AMP, mobile host; more patience) over the articles that failed
+     (``lookup_failed``: the index or a capture kept failing, ``no_capture``, ``mismatch``), up to
+     ``max_attempts`` web attempts each. An article recovered under ``partial_below`` % of its
+     text is retried ``partial_retries`` times only: such a retry costs as much as any other and
+     almost never adds a span. A retry pass that gains nothing ends the retries of its role.
 
 Attempts add up: each starts from the spans earlier attempts verified, and only adds. Results go
-to data_raw/worldreasoner/rehydrated/: ``articles.jsonl`` (article id, recovered text and the
+to data_raw/worldreasoner/recovered/: ``articles.jsonl`` (article id, recovered text and the
 verified spans by index; the last entry of an article holds all it has) and ``log.jsonl`` (one
 line per attempt: verdict, coverage so far, spans gained, sources tried). Both are appended, so
 a run can be stopped and resumed, and a run after a complete one takes seconds.
 
 ``apply`` puts what was recovered so far into the loaded cases and documents
-(``meta.rehydration``: verdict and coverage), whether or not ``fetch`` ran.
+(``meta.recovery``: verdict and coverage), whether or not ``fetch`` ran.
 """
 
 import gzip
@@ -33,12 +34,10 @@ from collections import Counter, defaultdict
 from dataset_creation.datasets.worldreasoner import OUT, RAW, polymarket
 from dataset_creation.datasets.worldreasoner.spans import coverage_pct, prior_spans, try_page, verify
 from dataset_creation.pipeline import console
+from dataset_creation.recovery import lookup, web
 from dataset_creation.recovery.passes import Budget, run_pass
 from dataset_creation.recovery.state import Store
-from dataset_creation.recovery import lookup, web
-from dataset_creation.recovery.web import BROWSER_AGENT, Throttle, original_url, url_variants
-from dataset_creation.recovery.web import cdx as _cdx
-from dataset_creation.recovery.web import order as _order
+from dataset_creation.recovery.web import BROWSER_AGENT, Throttle, original_url
 from dataset_creation.schema import Case, Doc
 from utils.io import iter_jsonl
 
@@ -51,10 +50,10 @@ DEFAULTS = {
     "workers": 4,
     "interval": 0.7,           # seconds between two Wayback requests, across workers
     "retry_passes": 3,         # per role, after every first pass; stop when a pass gains nothing
-    "partial_below": 90.0,     # retries also redo articles recovered under this % of their text
     "max_attempts": 4,         # web attempts per article at most
+    "partial_below": 90.0,     # an article recovered under this % of its text is "partial" ...
+    "partial_retries": 1,      # ... and gets this many retries (they rarely gain anything); failed ones get all
     "live": True,              # also try the live page
-    "max_hours": 24,           # time budget; null = none
 }
 RECOVERED = ("exact", "span_recovered")
 FAILED = ("lookup_failed", "no_capture", "mismatch")
@@ -62,52 +61,6 @@ STORE = Store(OUT, "article_id")
 
 
 # ── one article: captures, then the live page ───────────────────────────────────────
-def captures(session, throttle: Throttle, url: str, published: str | None, pin: dict | None,
-             limit: int, extended: bool = False, status=None) -> tuple[list[tuple[str, str]], str, bool]:
-    """Wayback captures to try, best first, as (timestamp, url); how they were found; and whether
-    a lookup failed (the index did not answer), so that "no capture" may not be final."""
-    url, embedded = original_url(url)
-    found, how, lookup_error = [], [], False
-    for stamp, name in ((embedded, "url"), ((pin or {}).get("timestamp"), "pin")):
-        if stamp and (stamp, url) not in found:
-            found.append((stamp, url))
-            how.append(name)
-    tries = 6 if extended else 4
-    any_rows = False
-    variants = url_variants(url, extended)
-    for k, variant in enumerate(variants, 1):
-        if status:
-            status(f"index lookup {k}/{len(variants)}")
-        rows, answered = _cdx(session, throttle, variant, tries)
-        lookup_error |= not answered
-        if rows:
-            any_rows = True
-            how.append("cdx" if variant == url else "cdx_variant")
-            stamps = {t for t, _ in found}   # one capture often answers for several URL forms
-            for t in _order(rows, published, limit, spread=extended):
-                if t not in stamps:
-                    found.append((t, variant))
-                    stamps.add(t)
-            if not extended:
-                break
-    if not any_rows:
-        target = (published or "").replace("-", "")[:8]
-        for variant in url_variants(url, extended):
-            r, fetched = web.fetch(session, "http://archive.org/wayback/available", throttle, tries=tries,
-                               params={"url": variant, "timestamp": target})
-            lookup_error |= fetched == "error"
-            try:
-                closest = (r.json().get("archived_snapshots") or {}).get("closest") if r is not None else None
-            except ValueError:
-                closest, lookup_error = None, True
-            if closest and closest.get("available"):
-                if (closest["timestamp"], variant) not in found:
-                    found.append((closest["timestamp"], variant))
-                how.append("available")
-                break
-    return found[:limit + 2], "+".join(how) or "none", lookup_error
-
-
 def fetch_one(session, throttle: Throttle, manifest: dict, spans: list[dict], pin: dict | None,
                   max_captures: int = 4, live: bool = True, have: dict[int, str] | None = None,
                   extended: bool = False, status=None) -> tuple[dict, dict[int, str]]:
@@ -119,9 +72,9 @@ def fetch_one(session, throttle: Throttle, manifest: dict, spans: list[dict], pi
     ``no_capture`` (no capture found), ``mismatch`` (captures fetched, no span matched)."""
     have = dict(have or {})
     start, tried, verdict = len(have), [], ""
-    stamps, how, transient = captures(session, throttle, manifest["url"], manifest.get("published_date"), pin,
-                                      max_captures, extended, status)
-    sources = [(f"wayback:{t}", f"http://web.archive.org/web/{t}id_/{u}", throttle) for t, u in stamps]
+    stamps, how, transient = web.find_captures(session, throttle, manifest["url"], manifest.get("published_date"),
+                                               max_captures, extended, pinned=(pin or {}).get("timestamp"), status=status)
+    sources = [(f"wayback:{t}", web.capture_url(t, u), throttle) for t, u in stamps]
     if live:
         sources.append(("live", original_url(manifest["url"])[0], None))
     for k, (name, target, th) in enumerate(sources, 1):
@@ -169,18 +122,6 @@ def load_release() -> tuple[dict, dict, dict]:
     return manifest, spans, pins
 
 
-def _latest_articles() -> dict[str, dict]:
-    """article id -> its last articles.jsonl entry. Entries written before spans were stored are
-    merged (their texts joined), since a later one may hold fewer spans than an earlier one."""
-    out: dict[str, dict] = {}
-    for r in STORE.article_rows():
-        old = out.get(r["article_id"])
-        if "spans" not in r and old is not None and "spans" not in old:
-            r = {"article_id": r["article_id"], "text": old["text"] + "\n\n" + r["text"]}
-        out[r["article_id"]] = r
-    return out
-
-
 def _record(entry: dict, have: dict[int, str]) -> None:
     """The attempt, and the article's spans so far when it gained any."""
     STORE.record(entry, {"article_id": entry["article_id"], "text": "\n\n".join(have[i] for i in sorted(have)),
@@ -198,7 +139,7 @@ def from_forecast_news(article_ids: list[str], release: tuple[dict, dict, dict])
     from dataset_creation.corpora import forecast_news
 
     manifest, spans, _ = release
-    latest, last = _latest_articles(), STORE.last()
+    latest, last = STORE.articles(), STORE.last()
     days = forecast_news.local_days()
     signature = f"{len(days)}:{days[0] if days else ''}:{days[-1] if days else ''}"
     memo = lookup.Memo(OUT / "forecast_news_lookup.json", "articles")
@@ -218,7 +159,7 @@ def from_forecast_news(article_ids: list[str], release: tuple[dict, dict, dict])
 
     def on_match(a: str, row: dict, day: str) -> None:
         counts["url_matches"] += 1
-        have = prior_spans(latest.get(a), spans[a])
+        have = prior_spans(latest.get(a))
         start, verdict = len(have), ""
         for text in (f"# {row['title'] or ''}\n\n{row['content'] or ''}", row["content"] or ""):
             verdict = verify(text, manifest[a], spans[a], have) or verdict
@@ -241,10 +182,12 @@ def from_forecast_news(article_ids: list[str], release: tuple[dict, dict, dict])
 def one_pass(article_ids: list[str], opts: dict, release: tuple[dict, dict, dict], *, retry: bool, label: str,
              budget: Budget) -> dict:
     """First pass (``retry`` false): the articles never tried on the web, unless already complete.
-    Retry pass: those whose last attempt failed (``FAILED``) or recovered under ``partial_below`` %
-    of the text, with fewer than ``max_attempts`` web attempts, with the extended search."""
+    Retry pass, with the extended search: those whose last attempt failed (``FAILED``), with fewer
+    than ``max_attempts`` web attempts; and those recovered under ``partial_below`` % of the
+    text, with fewer than ``partial_retries`` retries so far."""
     manifest, spans, pins = release
-    last, attempts, latest = STORE.last(), STORE.web_attempts(), _latest_articles()
+    last, attempts, latest = STORE.last(), STORE.web_attempts(), STORE.articles()
+    retries = STORE.web_attempts(extended=True)
     todo, skipped = [], defaultdict(int)
     for a in dict.fromkeys(article_ids):
         e = last.get(a)
@@ -261,10 +204,14 @@ def one_pass(article_ids: list[str], opts: dict, release: tuple[dict, dict, dict
             skipped["never_tried"] += 1
         elif attempts[a] >= opts["max_attempts"]:
             skipped["max_attempts"] += 1
-        elif e["verdict"] in FAILED or e["char_coverage_pct"] < opts["partial_below"]:
+        elif e["verdict"] in FAILED:
             todo.append(a)
-        else:
+        elif e["char_coverage_pct"] >= opts["partial_below"]:
             skipped["good_enough"] += 1
+        elif retries.get(a, 0) >= opts["partial_retries"]:
+            skipped["partial_retried"] += 1
+        else:
+            todo.append(a)
     console.detail(f"{label}: {len(todo)} articles to do; skipped {dict(skipped)}")
     throttle = Throttle(opts["interval"])
 
@@ -272,7 +219,7 @@ def one_pass(article_ids: list[str], opts: dict, release: tuple[dict, dict, dict
         before = last.get(a, {}).get("char_coverage_pct", 0.0)
         entry, have = fetch_one(local.session, throttle, manifest[a], spans[a], pins.get(a),
                                     max_captures=12 if retry else 4, live=opts["live"],
-                                    have=prior_spans(latest.get(a), spans[a]), extended=retry,
+                                    have=prior_spans(latest.get(a)), extended=retry,
                                     status=lambda text: status(f"{a[:40]}: {text}"))
         _record(entry, have)
         return (entry, entry["verdict"] in RECOVERED, a[:40],
@@ -302,22 +249,28 @@ def _by_role(cases: list[Case]) -> dict[str, list[str]]:
     return {r: list(dict.fromkeys(ids)) for r, ids in by_role.items()}
 
 
-def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: bool) -> dict:
+def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
-    the time budget ran out or there is no internet: run stage source again to continue."""
+    the time budget ran out, the Wayback Machine does not answer, or Polymarket did not: run
+    stage source again to continue."""
     if opts["articles"] not in ("none", "supporting", "all"):
         raise ValueError(f"source.complete.articles: {opts['articles']!r} (none | supporting | all)")
     out: dict = {}
-    if opts["markets"] and online:
-        out["markets"] = polymarket.fetch([c.meta["qid"] for c in cases if c.meta.get("origin") == "polymarket"])
-        console.detail(f"Polymarket questions: {out['markets']}")
+    finished = True
+    if opts["markets"]:
+        wanted = [c.meta["qid"] for c in cases if c.meta.get("origin") == "polymarket"]
+        if online.any:
+            out["markets"] = polymarket.fetch(wanted)
+            console.detail(f"Polymarket questions: {out['markets']}")
+            finished &= not out["markets"].get("failed")
+        else:
+            finished &= not set(wanted) - set(polymarket.markets())
     by_role = _by_role(cases)
     roles = {"none": [], "supporting": ["supporting"], "all": ["supporting", "unlabelled"]}[opts["articles"]]
-    finished = True
     release = load_release() if roles else None
     if roles and opts["forecast_news"]:
         out["forecast_news"] = from_forecast_news([a for r in roles for a in by_role[r]], release)
-    if roles and online:
+    if roles and online.wayback:
         passes = out["passes"] = []
         for role in roles:
             r = one_pass(by_role[role], opts, release, retry=False, label=f"{role}, first pass", budget=budget)
@@ -343,12 +296,12 @@ def apply(cases: list[Case], docs: list[Doc]) -> None:
     """What was recovered so far, into the loaded cases and documents."""
     polymarket.apply(cases)
     by_id = {d.doc_id: d for d in docs}
-    texts = {r["article_id"]: r["text"] for r in STORE.article_rows()}   # the last row holds every span so far
+    texts = STORE.articles()   # an article's last row holds every span so far
     for article_id, entry in STORE.last().items():
         doc = by_id.get(f"worldreasoner/{article_id}")
         if doc is not None:
-            doc.text = texts.get(article_id, "") if entry["verdict"] in RECOVERED else ""
-            doc.meta["rehydration"] = {"verdict": entry["verdict"], "coverage_pct": entry["char_coverage_pct"]}
+            doc.text = texts[article_id]["text"] if entry["verdict"] in RECOVERED and article_id in texts else ""
+            doc.meta["recovery"] = {"verdict": entry["verdict"], "coverage_pct": entry["char_coverage_pct"]}
 
 
 def _report(article_ids: list[str], last: dict[str, dict]) -> dict:

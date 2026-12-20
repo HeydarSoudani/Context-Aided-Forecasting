@@ -104,17 +104,6 @@ def download(days: list[str], workers: int = 8) -> list[str]:
     return [d for d in todo if d in now]
 
 
-def month_articles() -> dict[str, int]:
-    """month (YYYY-MM) -> articles downloaded, from the parquet metadata (fast)."""
-    import pyarrow.parquet as pq
-
-    out: dict[str, int] = {}
-    for day in local_days():
-        for path in day_dir(day).glob("articles_b*.parquet"):
-            out[day[:7]] = out.get(day[:7], 0) + pq.ParquetFile(path).metadata.num_rows
-    return out
-
-
 def iter_day(day: str) -> Iterator[Doc]:
     """The articles of one downloaded day."""
     import pyarrow.parquet as pq
@@ -132,9 +121,3 @@ def iter_day(day: str) -> Iterator[Doc]:
                 crawled=_iso(row["date"]),
                 meta={"partition": day, **({"description": row["description"]} if row["description"] else {})},
             )
-
-
-def documents(cfg: dict) -> Iterable[Doc]:
-    """Every article of the downloaded days, or of ``cfg['days']`` when given."""
-    for day in cfg.get("days") or local_days():
-        yield from iter_day(day)

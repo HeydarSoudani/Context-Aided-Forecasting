@@ -3,21 +3,30 @@
 For a dataset with a ``complete.py`` (worldreasoner: article text and Polymarket wording; reform:
 the documents named by URL only):
 
-  fetch    everything that needs our forecast-news download or the network, within ``max_hours``.
-           Resumable: every result is saved as it comes, and a run skips what is done, so a run
-           after a complete one takes seconds. Without internet only the forecast-news lookup runs.
+  fetch    everything that needs our forecast-news download or the network, within the time
+           budget. Resumable: every result is saved as it comes, and a run skips what is done, so
+           a run after a complete one takes seconds. Without the Wayback Machine only the
+           forecast-news lookup runs.
   apply    what was recovered so far goes into the loaded cases and documents, whether or not
            ``fetch`` ran (``enabled: false``, no internet, time over).
+
+The time budget is one for the step, shared by the datasets in their order (``budget``):
+``source.max_hours`` of the config, and inside a Slurm job never more than the job's time left
+minus ``source.reserve_minutes``, so that steps check and write always run and the stage's files
+are written. What does not fit is left for the next run.
 
 Options: ``datasets.<name>.source.complete`` in the config over the module's ``DEFAULTS``.
 Metrics, in the funnel under ``complete``: what each pass did, how far the recovery is, and
 ``finished``; false means: run stage source again to continue.
 """
 
+import time
+
 from dataset_creation import registry
 from dataset_creation.pipeline import console
 from dataset_creation.pipeline.context import StageContext
-from dataset_creation.recovery.passes import Budget
+from dataset_creation.recovery.passes import Budget, job_hours_left
+from dataset_creation.recovery.web import Online
 from dataset_creation.schema import Case, Doc
 
 
@@ -25,26 +34,40 @@ def options(ctx: StageContext, module) -> dict:
     return {**module.DEFAULTS, **(((ctx.cfg.get("source") or {}).get("complete")) or {})}
 
 
-def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: bool) -> tuple[dict | None, str]:
-    """(the step's metrics or None when the dataset has nothing to complete, the line to print)."""
+def budget(cfg: dict) -> Budget:
+    """The step's time budget, from ``source`` of the config and the job's time left."""
+    source = cfg.get("source") or {}
+    hours, left = source.get("max_hours"), job_hours_left()
+    if left is not None:
+        usable = max(0.0, left - source.get("reserve_minutes", 30) / 60)
+        hours = usable if hours is None else min(hours, usable)
+    return Budget(None if hours is None else round(hours, 2))
+
+
+def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, budget: Budget) -> tuple[dict | None, dict | None, str]:
+    """(the step's metrics, the options used, the line to print); the first two are None when the
+    dataset has nothing to complete."""
     module = registry.step(ctx.dataset, "complete")
     if module is None:
-        return None, "nothing to complete"
+        return None, None, "nothing to complete"
     opts = options(ctx, module)
     metrics: dict = {"enabled": bool(opts["enabled"])}
     note = ""
     if opts["enabled"]:
-        console.line(ctx.dataset, f"fetching what the release withholds (at most {opts['max_hours']} h) ...")
-        budget = Budget(opts["max_hours"])
-        metrics["network"] = online
-        if not online:
-            console.detail("no internet here: only the forecast-news lookup runs")
+        left = budget.left()
+        console.line(ctx.dataset, "fetching what the release withholds"
+                     + (f" (at most {left:g} h, the step's time left)" if left is not None else "") + " ...")
+        metrics["network"] = {"hub": online.hub, "wayback": online.wayback}
+        if not online.wayback:
+            console.detail("the Wayback Machine is not reachable from here: only the forecast-news lookup runs")
+        start = time.monotonic()
         metrics.update(module.fetch(cases, docs, opts, budget, online))
-        metrics["hours"] = budget.hours()
+        metrics["hours"] = round((time.monotonic() - start) / 3600, 2)
         if not metrics["finished"]:
-            note = "; NOT finished (" + ("no internet" if not online else "time budget") + "): run stage source again"
+            why = "no Wayback Machine" if not online.wayback else "time budget" if budget.over() else "a service did not answer"
+            note = f"; NOT finished ({why}): run stage source again"
     else:
         note = "; fetching disabled in the config"
     module.apply(cases, docs)
     metrics.update(module.report(cases, docs, opts))
-    return metrics, module.summary(metrics) + note
+    return metrics, opts, module.summary(metrics) + note

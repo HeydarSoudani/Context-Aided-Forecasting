@@ -2,23 +2,23 @@
 
 Their ids carry the Polymarket market (condition) id (72 single markets) or event id (16
 multi-outcome events). ``fetch`` gets the wording from Polymarket's public Gamma API into
-data_raw/worldreasoner/rehydrated/markets.jsonl; ``apply`` fills the question, the criteria (the
+data_raw/worldreasoner/recovered/markets.jsonl; ``apply`` fills the question, the criteria (the
 market's description) and the options (its outcomes) of the cases, and marks them
 ``meta.hydrated_from = "polymarket"``.
 """
 
-import json
 from collections import defaultdict
 
-from dataset_creation.datasets.common import day
+from dataset_creation.datasets.common import day, decode_json
 from dataset_creation.datasets.worldreasoner import OUT
-from dataset_creation.recovery.web import USER_AGENT, Throttle, get
+from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
 from dataset_creation.schema import Case
 from utils.io import append_jsonl, iter_jsonl
 
 GAMMA = "https://gamma-api.polymarket.com/markets"
 EVENTS = "https://gamma-api.polymarket.com/events"
 MARKET_FIELDS = ("question", "description", "outcomes", "startDate", "endDate", "closedTime", "slug", "clobTokenIds")
+
 
 def market_id(question_id: str) -> str | None:
     """The Polymarket condition id of a question id "polymarket_0x...", else None."""
@@ -49,12 +49,22 @@ def markets() -> dict[str, dict]:
 
 
 def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
-    """Fetch the markets not fetched yet; returns counts."""
+    """Fetch the markets not fetched yet; returns counts. ``failed``: Polymarket did not answer
+    (worth another run); ``not_found``: it answered and has no such market."""
     import requests
 
     have, session, counts = markets(), requests.Session(), defaultdict(int)
     session.headers["User-Agent"] = USER_AGENT
     throttle = Throttle(interval)
+
+    def ask(url: str, **params):
+        """(the JSON answer or None, whether Polymarket answered)."""
+        r, status = get(session, url, throttle, params=params or None)
+        try:
+            return (r.json() if r is not None else None), status != "error"
+        except ValueError:
+            return None, False
+
     for qid in question_ids:
         cid, eid = market_id(qid), event_id(qid)
         if cid is None and eid is None:
@@ -64,35 +74,23 @@ def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
             counts["already_done"] += 1
             continue
         if eid is not None:
-            r = get(session, f"{EVENTS}/{eid}", throttle)
-            event = r.json() if r is not None else None
+            event, answered = ask(f"{EVENTS}/{eid}")
             if not isinstance(event, dict) or not event.get("title"):
-                counts["not_found"] += 1
+                counts["not_found" if answered else "failed"] += 1
                 continue
             append_jsonl(OUT / "markets.jsonl", {"question_id": qid, "kind": "event", **_event_row(event)})
             counts["fetched"] += 1
             continue
-        r = get(session, GAMMA, throttle, params={"condition_ids": cid, "closed": "true"})
-        rows = r.json() if r is not None else []
-        if not rows:  # a market still open is not returned with closed=true
-            r = get(session, GAMMA, throttle, params={"condition_ids": cid})
-            rows = r.json() if r is not None else []
-        market = next((m for m in rows if (m.get("conditionId") or "").lower() == cid.lower()), None)
+        rows, answered = ask(GAMMA, condition_ids=cid, closed="true")
+        if not rows and answered:  # a market still open is not returned with closed=true
+            rows, answered = ask(GAMMA, condition_ids=cid)
+        market = next((m for m in rows or [] if (m.get("conditionId") or "").lower() == cid.lower()), None)
         if market is None:
-            counts["not_found"] += 1
+            counts["not_found" if answered else "failed"] += 1
             continue
         append_jsonl(OUT / "markets.jsonl", {"question_id": qid, **{k: market.get(k) for k in MARKET_FIELDS}})
         counts["fetched"] += 1
     return dict(counts)
-
-
-def _decode(value):
-    if not isinstance(value, str):
-        return value
-    try:
-        return json.loads(value)
-    except ValueError:
-        return value
 
 
 def apply(cases: list[Case]) -> int:
@@ -103,7 +101,7 @@ def apply(cases: list[Case]) -> int:
         if not market:
             continue
         n += 1
-        options = _decode(market.get("outcomes"))
+        options = decode_json(market.get("outcomes"))
         if not case.options and isinstance(options, list):
             case.options = [str(o) for o in options]
         case.question = case.question or (market.get("question") or "").strip()
@@ -111,5 +109,5 @@ def apply(cases: list[Case]) -> int:
         case.meta["hydrated_from"] = "polymarket"
         case.meta["market"] = {"slug": market.get("slug"), "start": day(market.get("startDate")),
                                "end": day(market.get("endDate")), "closed": day(market.get("closedTime")),
-                               "clob_token_ids": _decode(market.get("clobTokenIds"))}
+                               "clob_token_ids": decode_json(market.get("clobTokenIds"))}
     return n

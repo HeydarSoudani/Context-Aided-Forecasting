@@ -10,8 +10,8 @@ that document has ``min_words`` words.
 import re
 from urllib.parse import urljoin, urlsplit
 
-from dataset_creation.datasets.reform.extract import ACCEPTED, extract_html
 from dataset_creation.recovery import web
+from dataset_creation.recovery.extract import ACCEPTED, extract_html
 from dataset_creation.schema import Doc
 
 
@@ -51,7 +51,7 @@ def primary_document(index_page: str, base: str, form: str | None) -> str | None
     return rows[0][1]
 
 
-def _filing_page(session, url: str, published: str | None, sec_session, sec_throttle, throttle, tried: list,
+def _filing_page(session, url: str, sec_session, sec_throttle, throttle, tried: list,
                  extended: bool) -> tuple[str | None, str | None, bool]:
     """(page HTML or None, where it came from, whether a failure was transient)."""
     if sec_session is not None:
@@ -76,8 +76,7 @@ def filing_one(session, throttle, sec_session, sec_throttle, doc: Doc, opts: dic
     tried: list[str] = []
     m = _FORM.search(doc.title or "")
     form = m.group(1).upper() if m else None
-    index, where, transient = _filing_page(session, doc.url, doc.published, sec_session, sec_throttle, throttle,
-                                           tried, extended)
+    index, _, transient = _filing_page(session, doc.url, sec_session, sec_throttle, throttle, tried, extended)
     found, verdict, words = None, "", 0
     if index is None:
         verdict = "lookup_failed" if transient else "no_capture"
@@ -87,8 +86,8 @@ def filing_one(session, throttle, sec_session, sec_throttle, doc: Doc, opts: dic
             verdict = "parse_error"
             tried.append("index:no_primary_document")
         else:
-            page, where2, transient = _filing_page(session, target, doc.published, sec_session, sec_throttle,
-                                                   throttle, tried, extended)
+            page, where, transient = _filing_page(session, target, sec_session, sec_throttle, throttle, tried,
+                                                  extended)
             if page is None:
                 verdict = "lookup_failed" if transient else "no_capture"
             else:
@@ -96,8 +95,8 @@ def filing_one(session, throttle, sec_session, sec_throttle, doc: Doc, opts: dic
                 words = len(text.split())
                 verdict = ACCEPTED if words >= opts["min_words"] else "too_short"
                 if verdict == ACCEPTED:
-                    found = {"text": text, "page_title": doc.title, "method": f"filing:{where2}",
-                             "capture": where2.split(":", 1)[1] if ":" in where2 else None, "title_match": None,
+                    found = {"text": text, "page_title": doc.title, "method": f"filing:{where}",
+                             "capture": where.split(":", 1)[1] if ":" in where else None, "title_match": None,
                              "primary_document": target}
     entry = {"doc_id": doc.doc_id, "verdict": verdict, "source": "filing",
              "method": found["method"] if found else None, "capture": found["capture"] if found else None,

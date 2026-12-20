@@ -6,7 +6,7 @@ Per case, in ``case.meta["coverage"]``: its window [T1 - window_before_days, T1]
 the distinct documents of both; ``after_t1``: both, dated in (T1, T1 + window_after_days].
 T0 is not known yet, so this is an upper bound of a pre-T0 pool.
 
-Writes data_build/<dataset>/corpus/cases.jsonl: every case it read (none is excluded; a case
+Writes data_build/1_corpus/<dataset>/cases.jsonl: every case it read (none is excluded; a case
 without coverage is counted).
 """
 
@@ -50,7 +50,7 @@ def coverage(case: Case, own: dict[str, Doc], selected: list, before: int, after
 def run(ctx: StageContext, manifest: dict) -> StageResult:
     cfg = ctx.cfg["corpus"]
     cases = ctx.read_input()
-    own = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source"))) if d.text.strip()}
+    own = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.inputs.docs_file("source"))) if d.text.strip()}
     selected = build.selected_for(f"{ctx.dataset}/")
     for case in cases:
         case.meta["coverage"] = (coverage(case, own, selected.get(case.case_id, []),

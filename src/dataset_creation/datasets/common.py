@@ -2,6 +2,7 @@
 
 import hashlib
 import html
+import json
 import re
 from datetime import date
 from pathlib import Path
@@ -36,6 +37,16 @@ def yes_no(value) -> str:
     if isinstance(value, bool):
         return "Yes" if value else "No"
     return "" if value is None else str(value).strip()
+
+
+def decode_json(value):
+    """A value some releases give JSON-encoded in a string (options, ground truth); else as it is."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
 
 
 def require(path: Path, hint: str) -> Path:

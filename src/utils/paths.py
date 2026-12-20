@@ -4,7 +4,7 @@ Four roots, each overridable by an environment variable (a value already in the
 environment wins; else the project-root ``.env``; else the default):
 
     CAF_RAW_ROOT     downloads and fetched text; only stage source writes (default: <repo>/data_raw)
-    CAF_BUILD_ROOT   the output of every stage, and the merged corpus   (default: <repo>/data_build)
+    CAF_BUILD_ROOT   the output of every stage, one folder per stage    (default: <repo>/data_build)
     CAF_DATA_ROOT    the released datasets (task1/, task2/)             (default: <repo>/data)
     CAF_CORPUS_ROOT  external corpora, e.g. forecast-news               (default: <raw root>/corpora)
 """
@@ -38,27 +38,42 @@ RAW_ROOT = _root("CAF_RAW_ROOT", REPO_ROOT / "data_raw")
 BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
 DATA_ROOT = _root("CAF_DATA_ROOT", REPO_ROOT / "data")
 CORPUS_ROOT = _root("CAF_CORPUS_ROOT", RAW_ROOT / "corpora")
-MERGED_CORPUS = BUILD_ROOT / "corpus"    # the merged corpus (corpus.jsonl) and the forecast-news selection
+LIMIT_ROOT = BUILD_ROOT / "_limit"       # what a --limit run writes: the same layout, never the real output
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"
+
+# The stages in run order. A stage's folder is "<its number>_<its name>": data_build/0_source, 1_corpus, ...
+STAGES = ("source", "corpus", "reference", "causes", "relevance", "filter", "export")
+
+
+def stage_folder(stage: str) -> str:
+    return f"{STAGES.index(stage)}_{stage}"
+
+
+def stage_root(stage: str, root: Path = BUILD_ROOT) -> Path:
+    """data_build/<n>_<stage>/: what the stage shares at its root, and one folder per dataset."""
+    return root / stage_folder(stage)
+
+
+MERGED_CORPUS = stage_root("corpus")     # the merged corpus (corpus.jsonl) and the forecast-news selection
 
 
 @dataclass(frozen=True)
 class DatasetPaths:
-    """The folders of one source dataset."""
+    """The folders of one source dataset: data_build/<n>_<stage>/<dataset>/ for every stage."""
 
     name: str
-
-    @property
-    def build(self) -> Path:
-        """data_build/<dataset>/: one folder per stage, plus funnel.json."""
-        return BUILD_ROOT / self.name
+    root: Path = BUILD_ROOT        # LIMIT_ROOT for what a --limit run writes
 
     def stage_dir(self, stage: str) -> Path:
-        return self.build / stage
+        return stage_root(stage, self.root) / self.name
 
     def stage_file(self, stage: str) -> Path:
         """The cases a stage wrote."""
         return self.stage_dir(stage) / "cases.jsonl"
+
+    def funnel_file(self, stage: str) -> Path:
+        """The stage's counts, metrics and config for this dataset."""
+        return self.stage_dir(stage) / "funnel.json"
 
     def docs_file(self, stage: str = "source") -> Path:
         """The documents a stage wrote (stage source: the dataset's own documents)."""

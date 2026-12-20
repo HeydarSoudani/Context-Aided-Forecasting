@@ -1,4 +1,4 @@
-"""Dr-CiK (HF ServiceNow/Dr-CiK, CC BY 4.0; github.com/ServiceNow/Dr-CiK; arXiv 2605.27904), in data_raw/dr-cik/.
+"""Dr-CiK (HF ServiceNow/Dr-CiK, CC BY 4.0; github.com/ServiceNow/Dr-CiK; arXiv 2605.27904), in data_raw/drcik/.
 
 279 time-series forecasting tasks, each with its own documents: supporting ones that
 carry the context a forecaster needs, and distractors of five subtypes.
@@ -23,6 +23,6 @@ What the release gives us (checked 2026-12-17):
 from utils.paths import RAW_ROOT
 
 HF_REPO = "ServiceNow/Dr-CiK"
-INFO = {"hf_repo": HF_REPO, "repo": "github.com/ServiceNow/Dr-CiK", "license": "CC BY 4.0 (data_raw/dr-cik/LICENSE)",
+INFO = {"hf_repo": HF_REPO, "repo": "github.com/ServiceNow/Dr-CiK", "license": "CC BY 4.0 (data_raw/drcik/LICENSE)",
         "paper": "arXiv:2605.27904"}
-RAW = RAW_ROOT / "dr-cik"
+RAW = RAW_ROOT / "drcik"

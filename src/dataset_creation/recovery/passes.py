@@ -1,5 +1,7 @@
 """One pass over the documents to do: a thread pool, one bar, and a time budget."""
 
+import os
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,17 +12,36 @@ from dataset_creation.recovery import web
 
 
 class Budget:
-    """The time a ``complete`` step may take (``max_hours``; None = no limit)."""
+    """The time step complete may take, for all datasets together (None = no limit)."""
 
-    def __init__(self, max_hours: float | None):
-        self.start = time.monotonic()
-        self.deadline = self.start + 3600 * max_hours if max_hours else None
+    def __init__(self, hours: float | None):
+        self.hours = hours
+        self.deadline = time.monotonic() + 3600 * hours if hours is not None else None
 
     def over(self) -> bool:
         return self.deadline is not None and time.monotonic() > self.deadline
 
-    def hours(self) -> float:
-        return round((time.monotonic() - self.start) / 3600, 2)
+    def left(self) -> float | None:
+        """Hours left (None = no limit)."""
+        return None if self.deadline is None else max(0.0, round((self.deadline - time.monotonic()) / 3600, 2))
+
+
+def job_hours_left() -> float | None:
+    """Hours until the Slurm job this runs in is stopped; None outside a job (or if Slurm does not say)."""
+    end = os.environ.get("SLURM_JOB_END_TIME")
+    if end and end.isdigit():
+        return max(0.0, (int(end) - time.time()) / 3600)
+    job = os.environ.get("SLURM_JOB_ID")
+    if not job:
+        return None
+    try:   # "%L": time left, as [days-]hours:minutes:seconds
+        left = subprocess.run(["squeue", "-h", "-j", job, "-o", "%L"], capture_output=True, text=True, timeout=30).stdout.strip()
+        days, _, clock = left.rpartition("-")
+        parts = [int(x) for x in clock.split(":")]
+        seconds = sum(x * 60 ** i for i, x in enumerate(reversed(parts)))
+        return (int(days or 0) * 86400 + seconds) / 3600
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget: Budget | None = None,
@@ -30,7 +51,10 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
 
     ``local`` is the worker's own state: ``local.session`` (a requests session) and whatever
     ``setup(local)`` adds. ``status(text)`` shows what the worker is on. ``attempt`` records its
-    own result (so a stopped run loses nothing). ``note(entries)`` is shown on the bar."""
+    own result (so a stopped run loses nothing). ``note(entries)`` is shown on the bar.
+
+    An error in ``attempt`` (or Ctrl-C) stops the pass: the items not started are dropped and the
+    error is raised once the running ones are done."""
     import requests
 
     if not todo:
@@ -59,10 +83,11 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
         return entry
 
     out_of_time = 0
+    pool = ThreadPoolExecutor(workers)
     try:
-        with ThreadPoolExecutor(workers) as pool:
-            for future in as_completed([pool.submit(work, item) for item in todo]):
-                out_of_time += future.result() is None
-    finally:
+        for future in as_completed([pool.submit(work, item) for item in todo]):
+            out_of_time += future.result() is None
+    finally:   # on an error, do not work through the rest of the queue first
+        pool.shutdown(wait=True, cancel_futures=True)
         bars.close()
     return entries, out_of_time

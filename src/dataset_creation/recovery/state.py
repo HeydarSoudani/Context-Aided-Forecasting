@@ -23,22 +23,20 @@ class Store:
         path = self.folder / name
         return iter_jsonl(path) if path.is_file() else iter(())
 
-    def article_rows(self) -> Iterator[dict]:
-        return self._rows("articles.jsonl")
-
     def articles(self) -> dict[str, dict]:
         """id -> its last articles.jsonl row."""
-        return {r[self.key]: r for r in self.article_rows()}
+        return {r[self.key]: r for r in self._rows("articles.jsonl")}
 
     def last(self) -> dict[str, dict]:
         """id -> its last attempt."""
         return {r[self.key]: r for r in self._rows("log.jsonl")}
 
-    def web_attempts(self) -> dict[str, int]:
-        """id -> attempts at the web (the forecast-news lookup is not one)."""
+    def web_attempts(self, extended: bool = False) -> dict[str, int]:
+        """id -> attempts at the web (the forecast-news lookup is not one); with ``extended``,
+        only those of retry passes (the extended search)."""
         out: dict[str, int] = defaultdict(int)
         for r in self._rows("log.jsonl"):
-            if r.get("source", "web") != "forecast_news":
+            if r.get("source", "web") != "forecast_news" and (r.get("extended") or not extended):
                 out[r[self.key]] += 1
         return out
 

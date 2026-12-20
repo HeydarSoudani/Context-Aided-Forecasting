@@ -17,22 +17,12 @@ import gzip
 import json
 from collections import defaultdict
 
-from dataset_creation.datasets.common import day, yes_no
+from dataset_creation.datasets.common import day, decode_json, yes_no
 from dataset_creation.datasets.worldreasoner import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 
 ANSWER_TYPE = {"binary": "binary", "mcq": "mcq", "quantity": "numeric", "timeframe": "timeframe"}
-
-
-def _decode(value):
-    """ground_truth and options are JSON-encoded strings."""
-    if not isinstance(value, str):
-        return value
-    try:
-        return json.loads(value)
-    except ValueError:
-        return value
 
 
 def _documents() -> tuple[dict[str, Doc], dict[str, list[str]]]:
@@ -99,13 +89,13 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         }
         dates = sorted(d for d in simulated.get(qid, ()) if d)
         before = [d for d in dates if t1 and d <= t1]
-        options = _decode(q["options"]) or []
+        options = decode_json(q["options"]) or []
         cases.append(Case(
             case_id=f"worldreasoner/benchmark/{qid}",
             dataset="worldreasoner",
             split="benchmark",
             question=(q["question_text"] or "").strip(),
-            answer=yes_no(_decode(q["ground_truth"])),
+            answer=yes_no(decode_json(q["ground_truth"])),
             answer_type=ANSWER_TYPE[q["question_type"]],
             options=[str(o) for o in options] if isinstance(options, list) else [],
             background=(q["context"] or "").strip(),

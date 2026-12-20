@@ -139,21 +139,6 @@ def try_page(text: str, manifest: dict, spans: list[dict], have: dict[int, str])
     return verdict
 
 
-def prior_spans(entry: dict | None, spans: list[dict]) -> dict[int, str]:
-    """The spans an article's last articles.jsonl entry holds. Entries written before spans were
-    stored (text only) are matched against the span hashes again."""
-    if not entry:
-        return {}
-    if "spans" in entry:
-        return {int(i): t for i, t in entry["spans"].items()}
-    have: dict[int, str] = {}
-    trace = normalize_for_traceability(entry["text"])
-    for i, p in locate(trace, spans, set(range(len(spans))), "trace_sha256").items():
-        have[i] = trace[p:p + spans[i]["trace_len"]]
-    todo = set(range(len(spans))) - set(have)
-    for i, p in locate(entry["text"], spans, todo, "trace_sha256").items():   # stored pieces as they are:
-        have[i] = entry["text"][p:p + spans[i]["trace_len"]]                    # normalising twice can change them
-    todo -= set(have)
-    for i, p in locate(entry["text"], spans, todo, "exact_sha256").items():
-        have[i] = entry["text"][p:p + spans[i]["span"][1] - spans[i]["span"][0]]
-    return have
+def prior_spans(entry: dict | None) -> dict[int, str]:
+    """The verified spans an article's last articles.jsonl row holds, by index."""
+    return {int(i): text for i, text in entry["spans"].items()} if entry else {}

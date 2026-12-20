@@ -3,7 +3,7 @@ time and language only.
 
 One month at a time; the months not done yet run in a pool of ``corpus.workers`` processes:
 
-  1. Cases: every case of a dataset with ``corpus.select: true`` (data_build/<dataset>/source/cases.jsonl)
+  1. Cases: every case of a dataset with ``corpus.select: true`` (data_build/0_source/<dataset>/cases.jsonl)
      whose window [T1 - window_before_days, T1 + window_after_days] overlaps the month.
   2. Articles: the month's downloaded articles with at least ``min_words`` words whose language
      fastText (lid.176) identifies as English with P >= ``english_min_prob``.
@@ -15,7 +15,7 @@ One month at a time; the months not done yet run in a pool of ``corpus.workers``
   4. Background (``background: true``): as many random English articles of the same days as
      topic-selected ones, so the corpus is not only on-topic.
 
-Writes data_build/corpus/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
+Writes data_build/1_corpus/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
 row format of the corpus (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
 ``background: true``; and <YYYY-MM>.stats.json with the counts and the signature of the cases
 it used. A month is ``done`` while its cases, their queries and windows, the options and its

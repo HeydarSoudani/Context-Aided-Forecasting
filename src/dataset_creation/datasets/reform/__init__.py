@@ -12,8 +12,9 @@ In stage source:
   download   nothing: the release is placed by hand (no public download known);
   load       the questions, their snippets or graph, and the documents named by URL;
   complete   the text of the documents named by URL only (``complete.py``): the SEC filings
-             that resolve questions (``filings.py``) and the memory split's evidence. FRED series
-             pages stay without text and the test split's snippets stay as they are.
+             that resolve questions (``filings.py``) and the memory split's evidence; a fetched
+             page is judged by ``recovery/extract.py``. FRED series pages stay without text and
+             the test split's snippets stay as they are.
 
 What the release gives us (checked 2026-12-17):
   - answers are a range label against pre-registered boundaries (190) or yes/no (110);

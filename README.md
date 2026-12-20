@@ -14,12 +14,12 @@ A forecast-deviation cause retrieval pipeline. It converts public forecasting da
 ```
 src/
 ├── dataset_creation/        the conversion pipeline
-│   ├── registry.py          source datasets (DATASETS) and stage order (STAGES)
+│   ├── registry.py          source datasets (DATASETS) and the stages (order: STAGES in utils/paths.py)
 │   ├── schema.py            Case, Doc, Reference, Cause: the record every stage reads and writes
 │   ├── pipeline/            runner, stage context, funnel, sample, console (what a run prints)
 │   ├── stages/              one module per stage; source/ and corpus/ hold one file per step
 │   ├── datasets/<name>/     one package per source dataset: download.py, load.py, optional complete.py
-│   ├── recovery/            fetching text a release names by URL only (shared by the complete steps)
+│   ├── recovery/            fetching and extracting text a release names by URL only (shared by the complete steps)
 │   ├── corpora/             external corpora (forecast-news), duplicate keys, language ID
 │   └── prompts/             the prompts of the LLM steps
 └── utils/                   paths, JSON(L) I/O, YAML configs, the LLM call
@@ -28,7 +28,8 @@ experiments/
 └── configs/                 build_dataset.yaml
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset_cpu.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
-data_build/                  the output of every stage (<dataset>/<stage>/) and the merged corpus (corpus/)
+data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_corpus/ (the merged
+                             corpus, and <dataset>/), 2_reference/<dataset>/, ...; _limit/ holds what --limit runs write
 data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
@@ -74,6 +75,6 @@ Stage `source` brings all four into one format. Counts are from the run of 2026-
 | `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
 | `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `source` where the page can still be found) |
 | `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
-| `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/dr-cik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
+| `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/drcik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

@@ -1,8 +1,11 @@
 """What a stage gets: its dataset, config, paths, and the cases of the stage before it.
 
-Stage source removes the invalid cases. Every later stage writes every case it read. A case that cannot continue
-to Task 2 is marked with ``exclude`` and stays in the file as a Task-1 case; the next
-stage works on ``eligible`` cases only.
+Stage source removes the invalid cases. Every later stage writes every case it read. A case that
+cannot continue to Task 2 is marked with ``exclude`` and stays in the file as a Task-1 case; the
+next stage works on ``eligible`` cases only.
+
+A ``--limit N`` run reads the first N cases of the real output of the stage before and writes to
+data_build/_limit/ (same layout), so it never replaces a full build.
 """
 
 from collections import Counter
@@ -22,15 +25,23 @@ class StageContext:
     stage: str
     previous: str | None          # the stage whose build file this one reads (None for source)
     cfg: dict
-    paths: DatasetPaths
+    paths: DatasetPaths           # where this run writes (data_build/_limit/ for a --limit run)
     limit: int | None = None      # at most this many input cases
-    config: Path | None = None    # the config file cfg came from
     written: list[Case] = field(default_factory=list)   # what write_output wrote (for the sample)
 
+    @property
+    def inputs(self) -> DatasetPaths:
+        """Where the earlier stages wrote: always the real output, also for a --limit run."""
+        return DatasetPaths(self.dataset)
+
+    def input_file(self) -> Path | None:
+        """The build file this stage reads (None for source)."""
+        return self.inputs.stage_file(self.previous) if self.previous else None
+
     def read_input(self) -> list[Case]:
-        if self.previous is None:
+        path = self.input_file()
+        if path is None:
             raise RuntimeError("stage source has no input file")
-        path = self.paths.stage_file(self.previous)
         if not path.is_file():
             raise FileNotFoundError(f"{path} missing: run stage {self.previous!r} first")
         cases = []

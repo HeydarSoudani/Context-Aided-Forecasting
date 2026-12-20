@@ -4,8 +4,8 @@ Extraction: an article's main text with trafilatura (boilerplate removed; the pa
 text when trafilatura finds little), a PDF's text with pypdf, a filing's whole body without its
 hidden inline-XBRL header.
 
-The release has no text hashes (unlike WorldReasoner), so a page cannot be proven to be the one
-the authors read. ``judge`` accepts a page (``verified``) when its extracted text has at least
+For a release without text hashes (ReFoRM; unlike WorldReasoner), a page cannot be proven to be
+the one the authors read. ``judge`` accepts a page (``verified``) when its extracted text has at least
 ``min_words`` words and, if the document has a title, at least ``min_title_match`` of the
 title's words occur in the page's title or opening text; else ``too_short`` or ``title_mismatch``.
 """

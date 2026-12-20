@@ -1,14 +1,20 @@
-"""Stage source, step 6, write: the stage's files, in data_build/<dataset>/source/.
+"""Stage source, step 6, write: the stage's files, in data_build/0_source/<dataset>/.
 
     cases.jsonl      the valid cases
     removed.jsonl    the removed cases, each with its reason
     documents.jsonl  the documents of all loaded cases, each once (those of removed
                      cases too: they are still corpus material)
+    sample.jsonl     cases to read by hand
+    funnel.json      counts, removals, metrics, and the config the stage ran with
 
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
 dated, synthetic, available by design); document references per role; documents per case. On
 the removals: cases removed per split. From the other steps: ``forecast_news``, ``complete``.
+``release``: where the release comes from and its licence.
+
+Config recorded: the dataset's splits, what decided its forecast-news days, the resolved options
+of step complete (the config over the module's defaults) and the step's time budget.
 """
 
 from collections import Counter
@@ -27,7 +33,7 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
     per_case = sorted(len(c.docs) for c in cases)
     t1 = sorted(c.t1 for c in cases if c.t1)
     return {
-        "source": info,
+        "release": info,
         "splits": dict(Counter(c.split for c in cases)),
         "has_field": {f: sum(bool(getattr(c, f)) for c in cases) for f in FIELDS},
         "answer_types": dict(Counter(c.answer_type for c in cases).most_common()),
@@ -46,11 +52,15 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
 
 
 def run(ctx: StageContext, cases: list[Case], docs: list[Doc], kept: list[Case], removed: list[tuple[Case, str]],
-        extra: dict) -> StageResult:
+        extra: dict, used: dict) -> StageResult:
+    """``extra``: the metrics of the other steps; ``used``: the config they ran with."""
     ctx.write_output(kept)
     ctx.write_removed(removed)
     ctx.write_documents(docs)
     m = metrics(cases, docs, registry.dataset(ctx.dataset).INFO)
     m["removed_by_split"] = dict(Counter(c.split for c, _ in removed))
     m.update({k: v for k, v in extra.items() if v is not None})
-    return ctx.result(cases, kept, removed=Counter(reason for _, reason in removed), metrics=m)
+    result = ctx.result(cases, kept, removed=Counter(reason for _, reason in removed), metrics=m)
+    result.task2_in = len(cases)   # every loaded case is a candidate: step check has already marked those without an answer
+    result.config = {"splits": ctx.cfg.get("splits"), **used}
+    return result

@@ -1,9 +1,9 @@
 """Stage corpus, step 2, build: the merged corpus, one JSONL file for every dataset and external corpus, one row per document.
 
-    data_build/corpus/corpus.jsonl     the corpus; whole documents, no chunking, no index
-    data_build/corpus/selected.jsonl   per case: the forecast-news documents selected for it
-                                       ({case_id, docs: [[doc_id, date, score], ...]})
-    data_build/corpus/manifest.json    counts per part, duplicates, and the inputs it was built from
+    data_build/1_corpus/corpus.jsonl     the corpus; whole documents, no chunking, no index
+    data_build/1_corpus/selected.jsonl   per case: the forecast-news documents selected for it
+                                         ({case_id, docs: [[doc_id, date, score], ...]})
+    data_build/1_corpus/manifest.json    counts per part, duplicates, and the inputs it was built from
 
 A row of corpus.jsonl:
     id                    "<part>/<local id>" (the ids the cases refer to)
@@ -13,7 +13,7 @@ A row of corpus.jsonl:
     part                  the dataset, or "forecast_news"
     available_by_design   undated, but the dataset declares it available at forecast time (Dr-CiK)
 
-Parts, in this order: each dataset's documents with text (``source/documents.jsonl``; documents
+Parts, in this order: each dataset's documents with text (``0_source/<dataset>/documents.jsonl``; documents
 without text are counted, not written), then the forecast-news selection (``select.py``).
 Duplicates (same normalised URL, else same normalised text of at least 50 words): a forecast-news
 article that duplicates an earlier document is dropped, and its selections point to the kept copy;
@@ -31,13 +31,15 @@ from dataset_creation.corpora.keys import text_key, url_key
 from dataset_creation.pipeline import console
 from dataset_creation.schema import Doc
 from dataset_creation.stages.corpus import select as selection
-from utils.io import iter_jsonl, read_json, write_json, write_jsonl
+from utils.io import file_signature, iter_jsonl, read_json, write_json, write_jsonl
 from utils.paths import MERGED_CORPUS, DatasetPaths
 
 CORPUS_FILE = MERGED_CORPUS / "corpus.jsonl"
 SELECTED_FILE = MERGED_CORPUS / "selected.jsonl"
 MANIFEST_FILE = MERGED_CORPUS / "manifest.json"
 KEYS = ("id", "title", "content", "date", "url", "part", "available_by_design")
+
+
 def dataset_rows(dataset: str):
     """The corpus rows of one dataset's documents; documents without text are skipped."""
     for raw in iter_jsonl(DatasetPaths(dataset).docs_file("source")):
@@ -45,11 +47,6 @@ def dataset_rows(dataset: str):
         yield None if not doc.text.strip() else {
             "id": doc.doc_id, "title": doc.title, "content": doc.text, "date": doc.available,
             "url": doc.url, "part": dataset, "available_by_design": doc.available_by_design}
-
-
-def _sig(path: Path) -> list:
-    st = path.stat()
-    return [int(st.st_mtime), st.st_size]
 
 
 def inputs(external: list[str]) -> dict:
@@ -60,7 +57,7 @@ def inputs(external: list[str]) -> dict:
         files += [p.docs_file("source"), p.stage_file("source")]
     if "forecast_news" in external:
         files += sorted(selection.SELECTION_DIR.glob("*.jsonl")) + sorted(selection.SELECTION_DIR.glob("*.stats.json"))
-    return {str(f): _sig(f) for f in files if f.is_file()}
+    return {str(f): file_signature(f) for f in files if f.is_file()}
 
 
 def is_current(external: list[str], require_full_selection: bool = True) -> bool:
@@ -178,11 +175,6 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
                 "external": list(external), "selection_months": months, "selection_complete": complete, "inputs": sig}
     write_json(MANIFEST_FILE, manifest)
     return manifest
-
-
-def iter_corpus():
-    """The rows of corpus.jsonl."""
-    return iter_jsonl(CORPUS_FILE)
 
 
 def selected_for(prefix: str = "") -> dict[str, list]:

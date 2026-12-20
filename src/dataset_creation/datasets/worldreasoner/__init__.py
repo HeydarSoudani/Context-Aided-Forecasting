@@ -12,7 +12,7 @@ In stage source:
 
 What the release gives us (checked 2026-12-17):
   - NO article text: only URLs, dates and hashes. A document has text only once ``complete``
-    has recovered it (``meta.rehydration``: verdict and share of the authors' text recovered).
+    has recovered it (``meta.recovery``: verdict and share of the authors' text recovered).
     ``meta.wayback`` holds the release's own capture verdict.
   - 88 Polymarket questions have no question text, context, criteria or options
     ("redistribution basis pending"); their ids carry the Polymarket market id (72) or
@@ -27,4 +27,4 @@ from utils.paths import RAW_ROOT
 
 INFO = {"hf_repo": "cyzus/worldreasoner-v2.1", "license": "CC BY-NC", "paper": "arXiv:2606.11816"}
 RAW = RAW_ROOT / "worldreasoner"
-OUT = RAW / "rehydrated"   # what ``complete`` recovered: articles.jsonl, log.jsonl, markets.jsonl
+OUT = RAW / "recovered"   # what ``complete`` recovered: articles.jsonl, log.jsonl, markets.jsonl

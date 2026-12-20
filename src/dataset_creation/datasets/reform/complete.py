@@ -17,7 +17,7 @@ the ``test`` split keep their snippet text and are not touched.
      per document and one for ``hard_hosts`` (paywalls, login walls). A retry pass that recovers
      nothing ends the retries.
 
-A page is accepted (``verified``) by ``extract.judge``. Otherwise the attempt's verdict says why:
+A page is accepted (``verified``) by ``recovery.extract.judge``. Otherwise the attempt's verdict says why:
 ``title_mismatch``, ``too_short``, ``no_capture`` (none found), ``gone`` (every source answered
 403/404/410), ``lookup_failed`` (the index or a page kept failing: worth retrying).
 
@@ -34,10 +34,10 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 from dataset_creation.datasets.reform import OUT
-from dataset_creation.datasets.reform.extract import ACCEPTED, extract, judge
 from dataset_creation.datasets.reform.filings import filing_one, host, is_filing
 from dataset_creation.pipeline import console
 from dataset_creation.recovery import lookup, web
+from dataset_creation.recovery.extract import ACCEPTED, extract, judge
 from dataset_creation.recovery.passes import Budget, run_pass
 from dataset_creation.recovery.state import Store
 from dataset_creation.schema import Case, Doc
@@ -60,7 +60,6 @@ DEFAULTS = {
     "max_attempts": 3,         # web attempts per document at most
     "min_words": 80,           # an accepted page has at least this many words ...
     "min_title_match": 0.6,    # ... and this share of the document title's words (when it has a title)
-    "max_hours": 4,            # time budget; null = none
 }
 FAILED = ("lookup_failed", "no_capture", "title_mismatch", "too_short", "gone", "parse_error")
 STORE = Store(OUT, "doc_id")
@@ -157,30 +156,12 @@ _RANK = {"title_mismatch": 2, "too_short": 1}
 
 
 def page_one(session, throttle, doc: Doc, opts: dict, extended: bool, status=None):
-    url, embedded = web.original_url(doc.url)
-    stamps: list[tuple[str, str]] = [(embedded, url)] if embedded else []
-    transient, tried = False, []
-    limit = opts["max_captures"] * (3 if extended else 1)
-    variants = web.url_variants(url, extended)
-    for k, variant in enumerate(variants, 1):
-        if status:
-            status(f"index lookup {k}/{len(variants)}")
-        rows, answered = web.cdx(session, throttle, variant, tries=6 if extended else 4)
-        transient |= not answered
-        known = {t for t, _ in stamps}
-        stamps += [(t, variant) for t in web.order(rows, doc.published, limit, spread=extended) if t not in known]
-        if rows and not extended:
-            break
-    if not stamps:
-        for variant in variants:
-            stamp, failed = web.available(session, throttle, variant, doc.published)
-            transient |= failed
-            if stamp:
-                stamps.append((stamp, variant))
-                break
-    sources = [(f"wayback:{t}", web.capture_url(t, u), throttle, t) for t, u in stamps[:limit + 2]]
+    tried = []
+    stamps, _, transient = web.find_captures(session, throttle, doc.url, doc.published,
+                                             opts["max_captures"] * (3 if extended else 1), extended, status=status)
+    sources = [(f"wayback:{t}", web.capture_url(t, u), throttle, t) for t, u in stamps]
     if opts["live"]:
-        sources.append(("live", url, None, None))
+        sources.append(("live", web.original_url(doc.url)[0], None, None))
     best: tuple[str, float | None, int] = ("", None, 0)
     found = None
     gone = 0
@@ -295,16 +276,16 @@ def _wanted(cases: list[Case], docs: list[Doc], skip_hosts) -> tuple[list[Doc], 
     return todo + [d for d in mine if d.doc_id in done], left
 
 
-def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: bool) -> dict:
+def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
-    the time budget ran out or there is no internet: run stage source again to continue."""
+    the time budget ran out or the Wayback Machine does not answer: run stage source again to continue."""
     todo, _ = _wanted(cases, docs, opts["skip_hosts"])
     out: dict = {"sec": "sec.gov" if (opts["sec_user_agent"] or os.environ.get("CAF_SEC_USER_AGENT")) else "wayback"}
     console.detail(f"{len(todo)} documents named by URL only; filings from {out['sec']}")
     finished = True
     if opts["forecast_news"]:
         out["forecast_news"] = from_forecast_news(todo, opts)
-    if online:
+    if online.wayback:
         passes = out["passes"] = [{"pass": "first", **one_pass(todo, opts, retry=False, label="first pass", budget=budget)}]
         finished &= not passes[-1]["out_of_time"]
         for n in range(1, opts["retry_passes"] + 1):

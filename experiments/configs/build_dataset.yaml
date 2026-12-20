@@ -4,7 +4,8 @@
 # --stage and --dataset are CLI flags and are not listed here. Stages source and corpus run on all datasets.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
-# A section named like a stage is recorded with that stage in data_build/<dataset>/funnel.json.
+# A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
+# (stage source records more: its splits, its forecast-news window and the resolved options of step complete).
 # ============================================================================
 
 defaults:
@@ -19,7 +20,12 @@ defaults:
     sample_size: 50
     seed: 0
 
-  # ── corpus (stage 1): the merged corpus (data_build/corpus/corpus.jsonl), and coverage ─
+  # ── source: step complete has one time budget for all datasets ──────────────
+  source:
+    max_hours: 24          # at most; null = no limit. Inside a Slurm job never more than the job's
+    reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
+
+  # ── corpus (stage 1): the merged corpus (data_build/1_corpus/corpus.jsonl), and coverage ─
   corpus:
     external: [forecast_news]   # external corpora added after the datasets' own documents
     select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
@@ -80,12 +86,11 @@ datasets:
         max_attempts: 3        # web attempts per document (hard hosts: 1)
         min_words: 80          # accept a page with at least this many words ...
         min_title_match: 0.6   # ... and this share of the title's words
-        max_hours: 4
 
   worldreasoner:
     # stage source, step complete: what the release withholds (datasets/worldreasoner/complete.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
-    # stopped. Needs internet.
+    # stopped (funnel: complete.finished = false when the time budget ended it). Needs internet.
     source:
       complete:
         enabled: true          # false: fetch nothing; what was recovered before is still used
@@ -95,10 +100,10 @@ datasets:
         workers: 4
         interval: 0.7          # seconds between two Wayback requests, across workers
         retry_passes: 3        # per role, after the first passes; stop when one gains nothing
-        partial_below: 90      # retries also redo articles recovered under this % of their text
-        max_attempts: 4        # web attempts per article at most
+        max_attempts: 4        # web attempts per article at most (retries are for failed articles)
+        partial_below: 90      # an article recovered under this % of its text is "partial" ...
+        partial_retries: 1     # ... and gets this many retries only: they rarely gain anything
         live: true             # also try the live page
-        max_hours: 24          # then stop and go on with what is there (funnel: complete.finished = false)
 
   drcik:
     corpus:

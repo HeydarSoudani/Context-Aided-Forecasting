@@ -21,7 +21,7 @@ STAGE=reference DATASET=reform bash scripts/experiments/run_build_dataset_cpu.sh
 | `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | at most N cases per dataset and stage (debugging; it overwrites the stage's output, so set `CAF_BUILD_ROOT` to another folder) |
+| `--limit N` | at most N cases per dataset and stage (debugging). Such a run reads the real output of the stage before and writes to `data_build/_limit/` (same layout), so it never replaces a full build |
 | `--quiet` | only the step lines, the result lines and the closing table |
 
 The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET` and `CONFIG` from the environment and chooses time, CPUs and memory from the stage. Everything runs on the `staging` partition, which has internet. The log is `script_logging/build_<stage>_<jobid>.out`.
@@ -38,7 +38,7 @@ The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
-`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its module in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. A dataset replaces a later stage by placing a module of the same name in `src/dataset_creation/datasets/<name>/`; that module can import the shared one and extend it.
+`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its module in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows.
 
 ### The steps of `source`
 
@@ -63,8 +63,9 @@ A run prints one block per step, one line per dataset, and a closing table:
 21:47:27   drcik          nothing to complete
 ```
 
-- **Internet.** Steps 1, 3 and 4 need it. Without it they fetch nothing and say so, and the stage still writes what it has.
-- **Resuming.** Step 4 saves every result as it comes and has a time budget per dataset (`datasets.<name>.source.complete.max_hours`). When the budget runs out, the line says `NOT finished` and the funnel has `complete.finished: false`: run the stage again to continue.
+- **Internet.** Steps 1, 3 and 4 need it. The services are checked one by one: without huggingface.co step 3 fetches nothing, without the Wayback Machine step 4 runs only its forecast-news lookup. Each says so, and the stage still writes what it has. If the forecast-news download fails, the stage goes on with the days present and reports the missing ones.
+- **Time budget and resuming.** Step 4 saves every result as it comes and has one time budget for all datasets: `source.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `source.reserve_minutes` (30), so steps 5 and 6 always run and the files are written. The datasets use it in their order. When it runs out, the line says `NOT finished` and the funnel has `complete.finished: false`: run the stage again to continue. An article already being fetched is finished first, so the step can end a few minutes after the budget.
+- **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
 - **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error.
 - **While it runs.** `build_dataset.py --status` reads the files on disk and shows how far steps 3 and 4 are.
 
@@ -73,7 +74,7 @@ A run prints one block per step, one line per dataset, and a closing table:
 | # | Step | What it does | Code |
 |---|---|---|---|
 | 1 | select | the forecast-news articles that enter the corpus, one month at a time, `corpus.workers` months at once; only the months not done for the current cases | `stages/corpus/select.py` |
-| 2 | build | `data_build/corpus/corpus.jsonl`, rebuilt only when an input changed | `stages/corpus/build.py` |
+| 2 | build | `data_build/1_corpus/corpus.jsonl`, rebuilt only when an input changed | `stages/corpus/build.py` |
 | 3 | coverage | per case, the documents the corpus holds in its window (`meta.coverage`) | `stages/corpus/coverage.py` |
 
 It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds.
@@ -84,15 +85,17 @@ Only `source` removes cases: a record that fails its checks is valid for neither
 
 ### What every stage leaves behind
 
-Everything a stage writes goes to `data_build/<dataset>/`. `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
+`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
 | File | Content |
 |---|---|
-| `<stage>/cases.jsonl` | one `Case` per line (`src/dataset_creation/schema.py`) |
-| `<stage>/documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
-| `source/removed.jsonl` | the cases `source` removed, each with its reason |
-| `<stage>/sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`) |
-| `funnel.json` | per stage: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics and config |
+| `cases.jsonl` | one `Case` per line (`src/dataset_creation/schema.py`) |
+| `documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
+| `removed.jsonl` | the cases `source` removed, each with its reason |
+| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`) |
+| `funnel.json` | what the stage did to this dataset: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics, the config it ran with, and the file it read with its date and size |
+
+`--status` compares that last entry with the file as it is now: when the stage before has run again since, the stage's row says `CHANGED: run again`.
 
 A stage module can define `sample_view(case)` to show only what a reader has to check.
 
@@ -123,7 +126,7 @@ The loader does not interpret: it sets no T0 and does not say whether a document
 
 ### The merged corpus
 
-The corpus is one file shared by all datasets, `data_build/corpus/corpus.jsonl`, one row per whole document (no chunking, no index):
+The corpus is one file shared by all datasets, `data_build/1_corpus/corpus.jsonl`, one row per whole document (no chunking, no index):
 
 | Key | Meaning |
 |---|---|
@@ -143,12 +146,14 @@ Set `corpus.require_full_selection: false` in the config to build from the month
 ## Files
 
 ```
-data_raw/<dataset>/                       the release, and what step complete recovered (rehydrated/, recovered/)
-data_raw/corpora/forecast-news/           the downloaded days of the external corpus
-data_build/<dataset>/<stage>/             cases.jsonl, documents.jsonl, sample.jsonl
-data_build/<dataset>/funnel.json          counts and metrics of all stages
-data_build/corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
-data_build/corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
+data_raw/<dataset>/                         the release, and what step complete recovered (recovered/)
+data_raw/corpora/forecast-news/             the downloaded days of the external corpus
+data_build/0_source/<dataset>/              cases.jsonl, documents.jsonl, removed.jsonl, sample.jsonl, funnel.json
+data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
+data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
+data_build/1_corpus/<dataset>/              cases.jsonl, sample.jsonl, funnel.json
+data_build/<n>_<stage>/<dataset>/           the same for every later stage (2_reference ... 6_export)
+data_build/_limit/                          what --limit runs write, in the same layout
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
 ```
@@ -163,7 +168,7 @@ data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cau
 
 ## Dataset notes
 
-What each release gives, checked on 2026-12-20. The numbers are in `data_build/<dataset>/funnel.json` under `source.metrics`.
+What each release gives, checked on 2026-12-20. The numbers are in `data_build/0_source/<dataset>/funnel.json` under `metrics`.
 
 ### openforesight
 
@@ -188,7 +193,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed and partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs and the time budget (`max_hours: 24`). As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.rehydration` holds the verdict and coverage per document.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs; the time budget is `source.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
 - **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check removes them for having no question.
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
