@@ -1,6 +1,7 @@
-"""Which forecast-news articles enter the merged corpus: by topic, time and language only.
+"""Stage corpus, step 1, select: which forecast-news articles enter the merged corpus, by topic,
+time and language only.
 
-One month at a time (a Slurm array task per month, see scripts/experiments/run_select_forecast_news.sh):
+One month at a time; the months not done yet run in a pool of ``corpus.workers`` processes:
 
   1. Cases: every case of a dataset with ``corpus.select: true`` (data_build/<dataset>/source/cases.jsonl)
      whose window [T1 - window_before_days, T1 + window_after_days] overlaps the month.
@@ -15,9 +16,14 @@ One month at a time (a Slurm array task per month, see scripts/experiments/run_s
      topic-selected ones, so the corpus is not only on-topic.
 
 Writes data_build/corpus/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
-row format of the corpus (store.py) plus ``selected_by`` ([case_id, rank, score], ...) or
+row format of the corpus (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
 ``background: true``; and <YYYY-MM>.stats.json with the counts and the signature of the cases
-it used. Stage corpus refuses a month whose signature no longer matches the cases (rerun it).
+it used. A month is ``done`` while its cases, their queries and windows, the options and its
+downloaded days are the ones it was selected with; else it is ``stale`` and selected again.
+
+Memory: a month holds its English articles and their BM25 index in memory; the pilot month (88k
+articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``corpus.workers`` months
+run at once.
 """
 
 import hashlib
@@ -35,10 +41,10 @@ from pathlib import Path
 import yaml
 
 from dataset_creation.corpora import forecast_news
+from dataset_creation.pipeline import console
+from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 from utils.paths import MERGED_CORPUS, DatasetPaths
-
-log = logging.getLogger(__name__)
 
 SELECTION_DIR = MERGED_CORPUS / "selection" / "forecast_news"
 
@@ -51,6 +57,7 @@ DEFAULT_OPTIONS = {
     "score_words": 400,          # words of the content scored with BM25 (after the title)
     "seed": 0,
 }
+WORKERS = 4   # months selected at once (corpus.workers)
 
 
 @dataclass(frozen=True)
@@ -86,7 +93,7 @@ def case_windows(config: Path) -> list[CaseWindow]:
             continue
         path = DatasetPaths(dataset).stage_file("source")
         if not path.is_file():
-            raise SystemExit(f"{path} is missing: run stage source for {dataset} first")
+            raise FileNotFoundError(f"{path} missing: run stage source first")
         for case in iter_jsonl(path):
             if not case.get("t1"):
                 continue
@@ -132,12 +139,14 @@ def stats_file(month: str) -> Path:
     return SELECTION_DIR / f"{month}.stats.json"
 
 
-def month_state(windows: list[CaseWindow], month: str, opts: dict) -> str:
-    """``done``, ``stale`` (selected for other cases or options) or ``missing``."""
+def month_state(windows: list[CaseWindow], month: str, opts: dict, local_days: list[str] | None = None) -> str:
+    """``done``, ``stale`` (selected for other cases or options, or from other days) or ``missing``."""
     if not (month_file(month).is_file() and stats_file(month).is_file()):
         return "missing"
-    done = read_json(stats_file(month)).get("signature")
-    return "done" if done == signature(cases_of_month(windows, month), opts) else "stale"
+    stats = read_json(stats_file(month))
+    days = sum(d[:7] == month for d in (forecast_news.local_days() if local_days is None else local_days))
+    same = stats.get("signature") == signature(cases_of_month(windows, month), opts) and stats.get("days") == days
+    return "done" if same else "stale"
 
 
 def _quota(w: CaseWindow, month: str, per_month: int) -> int:
@@ -148,18 +157,18 @@ def _quota(w: CaseWindow, month: str, per_month: int) -> int:
     return max(1, math.ceil(per_month * overlap / days))
 
 
-def select_month(month: str, windows: list[CaseWindow], opts: dict) -> dict:
+def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int = 1) -> dict:
     """Select the articles of one month; writes its rows and stats; returns the stats."""
     import bm25s
     import numpy as np
     import Stemmer
 
     from dataset_creation.corpora import language
-    from utils.progress import StepBar, say
 
     logging.getLogger("bm25s").setLevel(logging.WARNING)
     t_start = time.time()
-    tag = f"[select {month}]"
+    tag = f"{month}:"
+    say, StepBar = console.detail, lambda total, desc, unit, report_every: console.step_bar(total, desc, unit)
 
     def took() -> str:
         return time.strftime("%H:%M:%S", time.gmtime(time.time() - t_start))
@@ -206,7 +215,6 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict) -> dict:
         del texts
         say(f"{tag} BM25 index done [{took()}]")
         dates = np.array([d.available or day for day, d in articles])
-        threads = int(os.environ.get("SLURM_CPUS_PER_TASK") or 1)
         groups: dict[tuple[str, str], list[CaseWindow]] = {}
         for w in cases:
             groups.setdefault((w.start, w.end), []).append(w)
@@ -269,3 +277,40 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict) -> dict:
     say(f"{tag} done: {stats['selected']:,} selected for {stats['cases_with_articles']} cases, "
         f"{stats['background']:,} background [{took()}]")
     return stats
+
+
+def _quiet() -> None:
+    progress.QUIET = True   # several months at once: their own lines would interleave
+
+
+def run(config: Path, workers: int = WORKERS) -> tuple[dict, str]:
+    """Select every month that is not done; returns (metrics, the line to print)."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    opts, windows = options(config), case_windows(config)
+    months, local = months_needed(windows), forecast_news.local_days()
+    todo = [m for m in months if month_state(windows, m, opts, local) != "done"]
+    cpus = int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)
+    workers = max(1, min(workers, len(todo), cpus))
+    if len(todo) == 1 or (todo and workers == 1):
+        for m in todo:   # in this process, with the month's own bars
+            select_month(m, windows, opts, threads=cpus)
+    elif todo:
+        console.detail(f"{len(todo)} of {len(months)} months to select, {workers} at once")
+        bar = console.step_bar(len(todo), "months", unit="month")
+        counts = {"selected": 0, "background": 0}
+        with ProcessPoolExecutor(workers, initializer=_quiet) as pool:
+            futures = {pool.submit(select_month, m, [w for w in cases_of_month(windows, m)], opts,
+                                   max(1, cpus // workers)): m for m in todo}
+            for future in as_completed(futures):
+                stats = future.result()
+                counts = {k: counts[k] + stats[k] for k in counts}
+                bar.note = f"last {futures[future]}; {counts['selected']:,} selected, {counts['background']:,} background"
+                bar.update()
+        bar.close()
+    stats = [read_json(stats_file(m)) for m in months]
+    metrics = {"months": len(months), "selected_now": len(todo), "cases": len(windows),
+               "selected": sum(s["selected"] for s in stats), "background": sum(s["background"] for s in stats)}
+    return metrics, (f"{len(months)} months for {len(windows):,} cases: {len(todo)} selected now, "
+                     f"{len(months) - len(todo)} already done; {metrics['selected']:,} selected + "
+                     f"{metrics['background']:,} background articles (before duplicates)")

@@ -1,36 +1,82 @@
 # Dataset creation
 
-`build_dataset.py` turns one source dataset into its Task-1 and Task-2 versions. It runs a fixed sequence of stages. Each stage reads the cases written by the stage before it and writes its own, so you can rerun any stage and inspect its output.
+`build_dataset.py` turns the source datasets into their Task-1 and Task-2 versions. It runs a fixed sequence of stages. Each stage reads the cases written by the stage before it and writes its own, so you can rerun any stage and inspect its output. It is the only command, and `scripts/experiments/run_build_dataset_cpu.sh` is the only launcher.
 
 ## Running
 
 ```bash
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage reference --limit 50
-python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
-bash scripts/experiments/run_build_dataset_cpu.sh   # on Slurm: edit the settings at its top
+python experiments/dataset_creation/build_dataset.py --stage source
+python experiments/dataset_creation/build_dataset.py --stage corpus
+python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 50
+python experiments/dataset_creation/build_dataset.py --status
+
+STAGE=source bash scripts/experiments/run_build_dataset_cpu.sh                    # on Slurm
+STAGE=corpus bash scripts/experiments/run_build_dataset_cpu.sh
+STAGE=reference DATASET=reform bash scripts/experiments/run_build_dataset_cpu.sh
 ```
 
 | Flag | Meaning |
 |---|---|
-| `--dataset` | a dataset of `registry.DATASETS`, or `all` for each of them in turn |
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
+| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag |
+| `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | at most N input cases per stage (debugging) |
+| `--limit N` | at most N cases per dataset and stage (debugging; it overwrites the stage's output, so set `CAF_BUILD_ROOT` to another folder) |
+| `--quiet` | only the step lines, the result lines and the closing table |
+
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET` and `CONFIG` from the environment and chooses time, CPUs and memory from the stage. Everything runs on the `staging` partition, which has internet. The log is `script_logging/build_<stage>_<jobid>.out`.
 
 ## Stages
 
-| Stage | What it does | LLM | Status |
-|---|---|---|---|
-| `source` | downloads the release (where it has a hub), fills in what it withholds (WorldReasoner: article text, Polymarket wording), brings it into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases: no question, an answer that does not fit its type, no resolution date, question date after T1, duplicates. A case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | no | done (all four datasets) |
-| `corpus` (1) | builds the merged corpus, one JSONL file of whole documents shared by all datasets (their own documents + forecast-news articles chosen by topic, time and language); records each case's coverage | no | done (not run yet) |
-| `reference` (2) | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
-| `causes` (3) | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
-| `relevance` (4) | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
-| `filter` (5) | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
-| `export` | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
+| Stage | Runs on | What it does | LLM | Status |
+|---|---|---|---|---|
+| `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
+| `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
+| `reference` (2) | one dataset | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
+| `causes` (3) | one dataset | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
+| `relevance` (4) | one dataset | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
+| `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
+| `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
-Each stage's spec is the docstring of its module in `src/dataset_creation/pipeline/`: its steps, its exclusion reasons, its metrics and what its sample shows. A dataset overrides a stage by placing a module of the same name in `src/dataset_creation/datasets/<name>/`; that module can import the shared one and extend it.
+`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its module in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. A dataset replaces a later stage by placing a module of the same name in `src/dataset_creation/datasets/<name>/`; that module can import the shared one and extend it.
+
+### The steps of `source`
+
+Each step runs over every dataset before the next begins, and skips what is already done.
+
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `stages/source/download.py`, `datasets/<name>/download.py` |
+| 2 | load | each release as it is, in our format | `stages/source/load.py`, `datasets/<name>/load.py` |
+| 3 | forecast-news | the days of the external corpus the cases need, once for all datasets | `stages/source/forecast_news.py`, `corpora/forecast_news.py` |
+| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/source/complete.py`, `datasets/<name>/complete.py`, `recovery/` |
+| 5 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate; a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
+| 6 | write | cases, documents, removed cases, sample, funnel | `stages/source/write.py` |
+
+A run prints one block per step, one line per dataset, and a closing table:
+
+```
+21:47:25 source 4/6 complete
+21:47:25   openforesight  nothing to complete
+21:47:26   reform         588/679 documents named by URL have text (outcome 42/60); 187 left out (skipped_host:fred.stlouisfed.org)
+21:47:27   worldreasoner  10,024/10,977 articles with text (supporting 892/973), 88 Polymarket questions worded
+21:47:27   drcik          nothing to complete
+```
+
+- **Internet.** Steps 1, 3 and 4 need it. Without it they fetch nothing and say so, and the stage still writes what it has.
+- **Resuming.** Step 4 saves every result as it comes and has a time budget per dataset (`datasets.<name>.source.complete.max_hours`). When the budget runs out, the line says `NOT finished` and the funnel has `complete.finished: false`: run the stage again to continue.
+- **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error.
+- **While it runs.** `build_dataset.py --status` reads the files on disk and shows how far steps 3 and 4 are.
+
+### The steps of `corpus`
+
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | select | the forecast-news articles that enter the corpus, one month at a time, `corpus.workers` months at once; only the months not done for the current cases | `stages/corpus/select.py` |
+| 2 | build | `data_build/corpus/corpus.jsonl`, rebuilt only when an input changed | `stages/corpus/build.py` |
+| 3 | coverage | per case, the documents the corpus holds in its window (`meta.coverage`) | `stages/corpus/coverage.py` |
+
+It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds.
 
 ### A case never leaves Task 1
 
@@ -38,7 +84,7 @@ Only `source` removes cases: a record that fails its checks is valid for neither
 
 ### What every stage leaves behind
 
-Everything a stage writes goes to `data_build/<dataset>/`; `data_raw/` is only read.
+Everything a stage writes goes to `data_build/<dataset>/`. `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
 | File | Content |
 |---|---|
@@ -88,26 +134,17 @@ The corpus is one file shared by all datasets, `data_build/corpus/corpus.jsonl`,
 | `part` | the dataset, or `forecast_news` |
 | `available_by_design` | undated, but the dataset declares it available at forecast time (Dr-CiK) |
 
-It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`. Next to it, `selected.jsonl` lists the forecast-news documents selected for each case, and `manifest.json` the counts per part, the duplicates and the inputs. Stage `corpus` rebuilds all three whenever an input changed, for all datasets at once, then writes each case's coverage to `meta.coverage`.
+It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`. Next to it, `selected.jsonl` lists the forecast-news documents selected for each case, and `manifest.json` the counts per part, the duplicates and the inputs. Stage `corpus` rebuilds all three whenever an input changed, then writes each case's coverage to `meta.coverage`.
 
-forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the corpus. It is chosen **by topic, time and language only** (`src/dataset_creation/corpora/selection.py`), one month at a time: per case whose window `[T1 - corpus.window_before_days, T1 + corpus.window_after_days]` overlaps the month, the `corpus.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers), plus as many random English articles of the same days as background. English = fastText lid.176 P ≥ `corpus.english_min_prob`; articles under `corpus.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
+forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the corpus. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/corpus/select.py`), one month at a time: per case whose window `[T1 - corpus.window_before_days, T1 + corpus.window_after_days]` overlaps the month, the `corpus.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers), plus as many random English articles of the same days as background. English = fastText lid.176 P ≥ `corpus.english_min_prob`; articles under `corpus.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
 
-```bash
-source scripts/_activate.sh                                   # puts src/ on PYTHONPATH
-python -m dataset_creation.corpora.forecast_news days         # the days needed, and what is already here
-python -m dataset_creation.corpora.forecast_news download     # to CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/ (resumable)
-python -m dataset_creation.corpora.forecast_news months       # the months to select from: done / stale / missing
-python -m dataset_creation.corpora.forecast_news select --month 2025-03   # one month (pilot)
-bash scripts/experiments/run_select_forecast_news.sh          # every month not done: a Slurm array
-python experiments/dataset_creation/build_dataset.py --dataset all --stage corpus
-```
-
-A month's selection is tied to the cases and options it used: when the cases change (rerun of `source`, e.g. after the WorldReasoner rehydration), `months` shows it as stale and stage `corpus` refuses to build until it is selected again (`corpus.require_full_selection: false` in the config builds from the done months, for a pilot).
+Set `corpus.require_full_selection: false` in the config to build from the months selected so far (a pilot), and `corpus.rebuild: true` to rebuild after a change of the code.
 
 ## Files
 
 ```
-data_raw/<dataset>/                       the release's data files; never written by the pipeline
+data_raw/<dataset>/                       the release, and what step complete recovered (rehydrated/, recovered/)
+data_raw/corpora/forecast-news/           the downloaded days of the external corpus
 data_build/<dataset>/<stage>/             cases.jsonl, documents.jsonl, sample.jsonl
 data_build/<dataset>/funnel.json          counts and metrics of all stages
 data_build/corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
@@ -118,14 +155,15 @@ data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cau
 
 ## Adding a source dataset
 
-1. Create `src/dataset_creation/datasets/<name>/source.py` with `INFO`, `download(paths, cfg)` and `load(paths, cfg) -> (list[Case], list[Doc])`.
-2. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
-3. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-4. Optionally, add checks (a `CHECKS` list in `source.py`) or override a later stage with a module of its name.
+1. Create the package `src/dataset_creation/datasets/<name>/`: `__init__.py` (what the release is; `INFO`, `RAW`), `download.py` with `download(cfg) -> str` and `load.py` with `load(cfg) -> (list[Case], list[Doc])`.
+2. If the release withholds something that can be fetched, add `complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/complete.py`; the shared parts are in `recovery/`).
+3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
+4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
+5. Optionally, add checks (a `CHECKS` list in the package's `__init__.py`) or replace a later stage with a module of its name.
 
 ## Dataset notes
 
-What each release gives, checked on 2026-12-17. The numbers are in `data_build/<dataset>/funnel.json` under `source.metrics`.
+What each release gives, checked on 2026-12-20. The numbers are in `data_build/<dataset>/funnel.json` under `source.metrics`.
 
 ### openforesight
 
@@ -144,14 +182,14 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **Split `memory` (200)** has a hindsight causal graph per question in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
 - **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
 - **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
-- **Text recovery.** Stage `source` recovers the text of the documents named by URL only (`src/dataset_creation/datasets/reform/recover.py`, config `datasets.reform.source.complete`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. Resumable, with a time budget, so run it on `staging`. `python -m dataset_creation.datasets.reform.recover --report` shows the state. `meta.recovery` holds the verdict, method and capture per document.
+- **Text recovery.** Step complete recovers the text of the documents named by URL only (`src/dataset_creation/datasets/reform/complete.py`, config `datasets.reform.source.complete`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
 
 ### worldreasoner
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Stage `source` fetches it itself (`src/dataset_creation/datasets/worldreasoner/rehydrate.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed and partly recovered ones (more captures, URL variants). Attempts only add verified spans and resume where the last run stopped; `datasets.worldreasoner.source.complete` in the config sets what runs and the time budget (`max_hours: 24`), after which the stage loads what it has and the funnel says `complete.finished: false` (run the stage again to continue). It needs internet: on Snellius run it on `staging` (`run_build_dataset_cpu.sh` with `PARTITION=staging TIME=26:00:00`). `python -m dataset_creation.datasets.worldreasoner.rehydrate --report` shows the state at any time. As of 2026-12-19, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.rehydration` holds the verdict and coverage per document.
-- **88 Polymarket questions ship without question text**, context, criteria or options. Stage `source` fetches the original wording from Polymarket's public API (72 single markets by market id, 16 multi-outcome events by event id); `source` then fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet), `source` removes them.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed and partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs and the time budget (`max_hours: 24`). As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.rehydration` holds the verdict and coverage per document.
+- **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check removes them for having no question.
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
 - The release's manifest says `REDUCED_DRAFT_NOT_CLEARED_FOR_PUBLICATION`.

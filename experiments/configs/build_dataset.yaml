@@ -1,7 +1,7 @@
 # ============================================================================
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
-# --dataset and --stage are CLI flags and are not listed here.
+# --stage and --dataset are CLI flags and are not listed here. Stages source and corpus run on all datasets.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<dataset>/funnel.json.
@@ -27,7 +27,8 @@ defaults:
     window_after_days: 30       #   download, articles to select, and the span of coverage
     require_full_selection: true   # false: build from the months selected so far (pilot)
     rebuild: false              # true: rebuild corpus.jsonl even if no input changed
-    # forecast-news selection (corpora/selection.py); read from `defaults` only, shared by all datasets
+    workers: 4                  # months of forecast-news selected at once (memory: up to ~15 GB each)
+    # forecast-news selection (stages/corpus/select.py); read from `defaults` only, shared by all datasets
     per_case_per_month: 100     # best BM25 articles a case keeps per month of its window
     background: true            # plus as many random English articles of the same days
     english_min_prob: 0.8       # fastText lid.176 P(English)
@@ -65,13 +66,12 @@ datasets:
 
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
-    # stage source recovers the text of the documents the release names by URL only
-    # (datasets/reform/recover.py; defaults in datasets/reform/source.py, COMPLETE). FRED series
-    # pages stay without text; the test split's snippets stay as they are. Resumable; needs
-    # internet: the staging partition.
+    # stage source, step complete: the text of the documents the release names by URL only
+    # (datasets/reform/complete.py; every option and its default: DEFAULTS there). FRED series
+    # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
     source:
       complete:
-        enabled: true
+        enabled: true          # false: fetch nothing; what was recovered before is still used
         skip_hosts: [fred.stlouisfed.org]
         sec_user_agent: null   # "Name email" for sec.gov (or CAF_SEC_USER_AGENT in .env); null: filings from Wayback
         workers: 4
@@ -83,13 +83,14 @@ datasets:
         max_hours: 4
 
   worldreasoner:
-    # stage source fills in what the release withholds (datasets/worldreasoner/source.py, COMPLETE);
-    # resumable: a run continues where the last one stopped. Needs internet: the staging partition.
+    # stage source, step complete: what the release withholds (datasets/worldreasoner/complete.py;
+    # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
+    # stopped. Needs internet.
     source:
       complete:
-        enabled: true
+        enabled: true          # false: fetch nothing; what was recovered before is still used
         markets: true          # the wording of the 88 Polymarket questions
-        articles: all          # rehydrate: none | supporting | all
+        articles: all          # article text: none | supporting | all
         forecast_news: true    # first look articles up in the forecast-news download (no network)
         workers: 4
         interval: 0.7          # seconds between two Wayback requests, across workers
@@ -97,7 +98,7 @@ datasets:
         partial_below: 90      # retries also redo articles recovered under this % of their text
         max_attempts: 4        # web attempts per article at most
         live: true             # also try the live page
-        max_hours: 24          # then stop and load what is there (funnel: complete.finished = false)
+        max_hours: 24          # then stop and go on with what is there (funnel: complete.finished = false)
 
   drcik:
     corpus:

@@ -1,4 +1,4 @@
-"""The merged corpus: one JSONL file for every dataset and external corpus, one row per document.
+"""Stage corpus, step 2, build: the merged corpus, one JSONL file for every dataset and external corpus, one row per document.
 
     data_build/corpus/corpus.jsonl     the corpus; whole documents, no chunking, no index
     data_build/corpus/selected.jsonl   per case: the forecast-news documents selected for it
@@ -14,7 +14,7 @@ A row of corpus.jsonl:
     available_by_design   undated, but the dataset declares it available at forecast time (Dr-CiK)
 
 Parts, in this order: each dataset's documents with text (``source/documents.jsonl``; documents
-without text are counted, not written), then the forecast-news selection (``selection.py``).
+without text are counted, not written), then the forecast-news selection (``select.py``).
 Duplicates (same normalised URL, else same normalised text of at least 50 words): a forecast-news
 article that duplicates an earlier document is dropped, and its selections point to the kept copy;
 documents of the datasets that duplicate each other (in one dataset or across two) are all kept, since
@@ -24,46 +24,22 @@ the cases refer to each, and counted.
 Search over the corpus (an index) is built later, by the stages that retrieve.
 """
 
-import hashlib
-import logging
-import re
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from dataset_creation import registry
+from dataset_creation.corpora.keys import text_key, url_key
+from dataset_creation.pipeline import console
+from dataset_creation.schema import Doc
+from dataset_creation.stages.corpus import select as selection
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 from utils.paths import MERGED_CORPUS, DatasetPaths
-
-log = logging.getLogger(__name__)
 
 CORPUS_FILE = MERGED_CORPUS / "corpus.jsonl"
 SELECTED_FILE = MERGED_CORPUS / "selected.jsonl"
 MANIFEST_FILE = MERGED_CORPUS / "manifest.json"
 KEYS = ("id", "title", "content", "date", "url", "part", "available_by_design")
-_TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|ref|cmpid|ncid|ocid|mc_cid|mc_eid)$", re.I)
-
-
-def url_key(url: str) -> str | None:
-    """Scheme, ``www.``, fragment, trailing slash and tracking parameters do not count."""
-    try:
-        parts = urlsplit((url or "").strip())
-    except ValueError:
-        return None
-    host = parts.netloc.lower().removeprefix("www.")
-    if not host:
-        return None
-    query = urlencode(sorted((k, v) for k, v in parse_qsl(parts.query) if not _TRACKING.match(k)))
-    return f"{host}{parts.path.rstrip('/')}" + (f"?{query}" if query else "")
-
-
-def text_key(text: str, min_words: int = 50) -> str | None:
-    words = re.findall(r"\w+", (text or "").lower())
-    return hashlib.sha1(" ".join(words).encode()).hexdigest() if len(words) >= min_words else None
-
-
 def dataset_rows(dataset: str):
     """The corpus rows of one dataset's documents; documents without text are skipped."""
-    from dataset_creation.schema import Doc
-
     for raw in iter_jsonl(DatasetPaths(dataset).docs_file("source")):
         doc = Doc(**raw)
         yield None if not doc.text.strip() else {
@@ -78,9 +54,6 @@ def _sig(path: Path) -> list:
 
 def inputs(external: list[str]) -> dict:
     """The files a build reads, with their modification time and size."""
-    from dataset_creation import registry
-    from dataset_creation.corpora import selection
-
     files = []
     for dataset in registry.DATASETS:
         p = DatasetPaths(dataset)
@@ -104,8 +77,6 @@ def check_selection(config: Path, require_full: bool = True) -> tuple[list[str],
     """The forecast-news months to read, and whether they are all the months the cases need.
 
     Raises if one is missing or stale, unless not ``require_full``."""
-    from dataset_creation.corpora import selection
-
     opts = selection.options(config)
     windows = selection.case_windows(config)
     months = selection.months_needed(windows)
@@ -115,19 +86,15 @@ def check_selection(config: Path, require_full: bool = True) -> tuple[list[str],
         raise RuntimeError(
             f"forecast-news selection: {len(bad)} of {len(months)} months are not done for the current cases "
             f"({', '.join(f'{m} {s}' for m, s in sorted(bad.items())[:12])}{' ...' if len(bad) > 12 else ''}). "
-            "Run scripts/experiments/run_select_forecast_news.sh (or `python -m dataset_creation.corpora.forecast_news "
-            "select --todo`), or set corpus.require_full_selection=false for a pilot.")
+            "Step select of this stage selects them; or set corpus.require_full_selection=false for a pilot.")
     if bad:
-        log.warning("forecast-news selection: using only the %d done months of %d (corpus.require_full_selection=false)",
-                    len(months) - len(bad), len(months))
+        console.say(f"    WARNING: using only the {len(months) - len(bad)} done months of {len(months)} "
+                    "(corpus.require_full_selection=false)")
     return [m for m in months if states[m] == "done"], not bad
 
 
 def build(external: list[str], config: Path, require_full_selection: bool = True) -> dict:
     """Write corpus.jsonl, selected.jsonl and manifest.json from scratch; returns the manifest."""
-    from dataset_creation import registry
-    from dataset_creation.corpora import selection
-
     months, complete = check_selection(config, require_full_selection) if "forecast_news" in external else ([], True)
     sig = inputs(external)   # before reading, so a file changed meanwhile makes the next run rebuild
     seen: dict[str, tuple[str, str | None]] = {}   # url / text key -> (kept id, its date)
@@ -154,10 +121,8 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
     def keys(row: dict) -> list[tuple[str, str]]:
         return [(kind, k) for kind, k in (("url", url_key(row["url"])), ("text", text_key(row["content"]))) if k]
 
-    from utils.progress import StepBar, say
-
     def rows():
-        say(f"[corpus] building {CORPUS_FILE}: {len(registry.DATASETS)} dataset parts, {len(months)} forecast-news months")
+        console.detail(f"{len(registry.DATASETS)} dataset parts, {len(months)} forecast-news months -> {CORPUS_FILE}")
         for dataset in registry.DATASETS:
             for row in dataset_rows(dataset):
                 if row is None:
@@ -173,9 +138,9 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
                 count(dataset, row)
                 yield row
             s = part(dataset)
-            say(f"[corpus] {dataset}: {s['documents']:,} documents, {s['skipped_no_text']:,} without text skipped")
+            console.detail(f"{dataset}: {s['documents']:,} documents, {s['skipped_no_text']:,} without text skipped")
         fn = {"selected": 0, "background": 0, "months": len(months)}
-        bar = StepBar(len(months), "[corpus] forecast-news months", unit="month", report_every=0.1)
+        bar = console.step_bar(len(months), "forecast-news months", unit="month")
         for month in months:
             for raw in iter_jsonl(selection.month_file(month)):
                 row = {k: raw[k] for k in KEYS}
@@ -212,7 +177,6 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
     manifest = {"documents": n, "parts": parts, "duplicates": dup, "cases_with_selection": len(selected),
                 "external": list(external), "selection_months": months, "selection_complete": complete, "inputs": sig}
     write_json(MANIFEST_FILE, manifest)
-    log.info("corpus: %d documents -> %s", n, CORPUS_FILE)
     return manifest
 
 

@@ -1,18 +1,21 @@
-"""Runs stages of ``registry.STAGES`` in order on one dataset.
+"""Runs stages of ``registry.STAGES`` in order.
 
-After each stage, in data_build/<dataset>/: its cases in <stage>/cases.jsonl, a sample
-to read by hand in <stage>/sample.jsonl, and its counts and metrics in funnel.json.
+``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
+dataset (``run(ctx)``). After each stage, in data_build/<dataset>/: its cases in
+<stage>/cases.jsonl, a sample to read by hand in <stage>/sample.jsonl, and its counts and
+metrics in funnel.json.
 """
 
-import logging
+import traceback
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.pipeline import sample
+from dataset_creation.pipeline import console, sample
 from dataset_creation.pipeline.context import StageContext
-from dataset_creation.pipeline.funnel import record
+from dataset_creation.pipeline.funnel import StageResult, record
 from utils.paths import DatasetPaths
-
-log = logging.getLogger(__name__)
+from utils.yaml_config import load_config
 
 
 def resolve_stages(stage: str) -> list[str]:
@@ -35,19 +38,70 @@ def resolve_stages(stage: str) -> list[str]:
     return [stage]
 
 
-def run(dataset: str, stages: list[str], cfg: dict, limit: int | None = None, config=None) -> None:
-    paths = DatasetPaths(dataset)
-    source = registry.source(dataset)
+def context(dataset: str, stage: str, config: Path, limit: int | None = None) -> StageContext:
     order = list(registry.STAGES)
+    i = order.index(stage)
+    return StageContext(dataset=dataset, stage=stage, previous=order[i - 1] if i else None,
+                        cfg=load_config(config, dataset), paths=DatasetPaths(dataset), limit=limit, config=config)
+
+
+def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
+    """The stage's funnel entry and its sample; returns the entry."""
+    summary = record(ctx.paths, ctx.stage, result, ctx.cfg.get(ctx.stage, {}))
+    summary["sample"] = sample.write(ctx, view)
+    return summary
+
+
+@dataclass
+class Run:
+    """One shared stage over all datasets. A dataset that fails a step is reported and left out
+    of the following steps; the others go on."""
+
+    stage: str
+    config: Path
+    limit: int | None
+    contexts: dict[str, StageContext]
+    failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
+    summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
+
+    def active(self) -> list[StageContext]:
+        return [c for d, c in self.contexts.items() if d not in self.failed]
+
+    def each(self, step: str, work) -> None:
+        """``work(ctx)`` for every dataset still in the run; it returns the line to print."""
+        for ctx in self.active():
+            try:
+                console.line(ctx.dataset, work(ctx))
+            except Exception as e:
+                self.failed[ctx.dataset] = f"{step}: {type(e).__name__}: {e}"
+                console.line(ctx.dataset, f"FAILED: {type(e).__name__}: {e}")
+                console.detail(traceback.format_exc().rstrip().replace("\n", "\n    "))
+
+    def finish(self, ctx: StageContext, result: StageResult, view=None) -> dict:
+        self.summaries[ctx.dataset] = finish(ctx, result, view)
+        return self.summaries[ctx.dataset]
+
+
+def describe(summary: dict) -> str:
+    return (f"cases {summary['n_in']:,} -> {summary['n_out']:,} (removed {summary['removed'] or 'none'}); "
+            f"task 2 {summary['task2_in']:,} -> {summary['task2_out']:,} (excluded {summary['excluded'] or 'none'}); "
+            f"sample of {summary['sample']}")
+
+
+def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None) -> dict[str, str]:
+    """Run the stages; returns the failures (dataset -> what failed), empty when all went well.
+    ``datasets`` are those of the per-dataset stages; the shared stages always take all."""
     for name in stages:
-        i = order.index(name)
-        ctx = StageContext(dataset=dataset, stage=name, previous=order[i - 1] if i else None,
-                           cfg=cfg, paths=paths, source=source, limit=limit, config=config)
-        module = registry.stage(dataset, name)
-        log.info("[%s] stage %s (%s)", dataset, name, module.__name__)
-        result = module.run(ctx)
-        summary = record(paths, name, result, cfg.get(name, {}))
-        n_sample = sample.write(ctx, getattr(module, "sample_view", None))
-        log.info("[%s] stage %s: cases %d -> %d (removed %s); task 2 %d -> %d (excluded %s); sample of %d",
-                 dataset, name, summary["n_in"], summary["n_out"], summary["removed"] or "none",
-                 summary["task2_in"], summary["task2_out"], summary["excluded"] or "none", n_sample)
+        if name in registry.SHARED:
+            shared = Run(name, config, limit, {d: context(d, name, config, limit) for d in registry.DATASETS})
+            registry.stage(name).run_all(shared)
+            if shared.failed:
+                console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
+                return shared.failed
+            continue
+        console.say(f"{name}")
+        for dataset in datasets:
+            ctx = context(dataset, name, config, limit)
+            module = registry.stage(name, dataset)
+            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
+    return {}

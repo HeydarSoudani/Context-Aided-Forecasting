@@ -1,37 +1,23 @@
-"""Stage corpus (stage 1): the merged corpus, one JSONL file shared by every dataset, and each case's coverage.
+"""Stage corpus, step 3, coverage: what the merged corpus holds for each case.
 
-The corpus (``corpora/store.py``) is data_build/corpus/corpus.jsonl: one row per whole document
-(id, title, content, date, url, part, available_by_design); no chunking, no index. It holds
-every dataset's documents with text, and the forecast-news articles chosen by topic, time and
-language (``corpora/selection.py``; run first, as a Slurm array: scripts/experiments/run_select_forecast_news.sh).
+Per case, in ``case.meta["coverage"]``: its window [T1 - window_before_days, T1];
+``own``: its own documents in the corpus dated in the window, or available by design;
+``selected``: the forecast-news documents selected for it dated in the window; ``total``:
+the distinct documents of both; ``after_t1``: both, dated in (T1, T1 + window_after_days].
+T0 is not known yet, so this is an upper bound of a pre-T0 pool.
 
-  1. Build: if the corpus is missing, or any input changed since it was built (a dataset's source
-     files, a month of the selection), it is rebuilt from scratch, for all datasets at once. So
-     ``--dataset all --stage corpus`` builds it once and the other datasets reuse it. A month of
-     the selection that is missing, or was selected for other cases, stops the build unless
-     ``corpus.require_full_selection`` is false (pilot). ``corpus.rebuild`` forces a rebuild
-     (e.g. after a change of the code).
-  2. Coverage, per case, in ``case.meta["coverage"]``: its window [T1 - window_before_days, T1];
-     ``own``: its own documents in the corpus dated in the window, or available by design;
-     ``selected``: the forecast-news documents selected for it dated in the window; ``total``:
-     the distinct documents of both; ``after_t1``: both, dated in (T1, T1 + window_after_days].
-     T0 is not known yet, so this is an upper bound of a pre-T0 pool.
-
-Excludes: none (a case without coverage is counted, not excluded).
-Metrics: the corpus's manifest (documents and dates per part, duplicates, selection months);
-this dataset's documents without text; cases with coverage; quartiles of own, selected, total.
+Writes data_build/<dataset>/corpus/cases.jsonl: every case it read (none is excluded; a case
+without coverage is counted).
 """
 
 from datetime import date, timedelta
 from statistics import quantiles
 
-from dataset_creation.corpora import store
+from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.schema import Case, Doc
-from utils.io import iter_jsonl, read_json
-from utils.paths import CONFIG_DIR
-
-_rebuilt = False
+from dataset_creation.stages.corpus import build
+from utils.io import iter_jsonl
 
 
 def _quartiles(values: list[int]) -> dict | None:
@@ -61,20 +47,11 @@ def coverage(case: Case, own: dict[str, Doc], selected: list, before: int, after
             "after_t1": len(post)}
 
 
-def run(ctx) -> StageResult:
+def run(ctx: StageContext, manifest: dict) -> StageResult:
     cfg = ctx.cfg["corpus"]
-    external = list(cfg.get("external") or [])
-    global _rebuilt
-    full = cfg.get("require_full_selection", True)
-    if (cfg.get("rebuild") and not _rebuilt) or not store.is_current(external, full):
-        _rebuilt = True   # --dataset all: a forced rebuild happens once, for the first dataset
-        store.build(external, ctx.config or CONFIG_DIR / "build_dataset.yaml",
-                    require_full_selection=full)
-    manifest = read_json(store.MANIFEST_FILE)
-
     cases = ctx.read_input()
     own = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source"))) if d.text.strip()}
-    selected = store.selected_for(f"{ctx.dataset}/")
+    selected = build.selected_for(f"{ctx.dataset}/")
     for case in cases:
         case.meta["coverage"] = (coverage(case, own, selected.get(case.case_id, []),
                                           cfg["window_before_days"], cfg["window_after_days"]) if case.t1 else None)
@@ -84,7 +61,7 @@ def run(ctx) -> StageResult:
     metrics = {
         "corpus": {k: manifest[k] for k in ("documents", "parts", "duplicates", "cases_with_selection")}
         | {"selection_months": len(manifest["selection_months"]),
-           "selection_complete": manifest["selection_complete"], "file": str(store.CORPUS_FILE)},
+           "selection_complete": manifest["selection_complete"], "file": str(build.CORPUS_FILE)},
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),

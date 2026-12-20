@@ -1,4 +1,4 @@
-"""The validity checks of stage source: rule-based, no LLM.
+"""Stage source, step 5, check: the validity checks, rule-based, no LLM.
 
 Each check returns a removal reason or None. A case that fails one is valid for
 neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.
@@ -16,7 +16,7 @@ Task 2 (``task2_excluded = "source/no_answer"``), which needs y to compare with 
 
 Not required: a question date (stage reference sets T0) or documents (they can come
 from the merged corpus). A dataset adds its own checks with a ``CHECKS`` list in its
-``source.py``.
+package (``datasets/<name>/__init__.py``).
 """
 
 import json
@@ -24,6 +24,8 @@ import re
 from datetime import date
 from typing import Callable
 
+from dataset_creation import registry
+from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import Case
 
 Check = Callable[[Case, dict], str | None]
@@ -96,4 +98,13 @@ def split_valid(cases: list[Case], cfg: dict, extra: list[Check] | None = None) 
             continue
         seen.add(_key(case))
         kept.append(case)
+    return kept, removed
+
+
+def run(ctx: StageContext, cases: list[Case]) -> tuple[list[Case], list[tuple[Case, str]]]:
+    """(the valid cases, the removed ones with their reason); a kept case without an answer leaves Task 2."""
+    kept, removed = split_valid(cases, ctx.cfg, getattr(registry.dataset(ctx.dataset), "CHECKS", None))
+    for case in kept:
+        if not case.answer.strip():
+            ctx.exclude(case, "no_answer")
     return kept, removed

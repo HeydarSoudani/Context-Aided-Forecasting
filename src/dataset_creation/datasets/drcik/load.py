@@ -1,56 +1,17 @@
-"""Dr-CiK (HF ServiceNow/Dr-CiK, CC BY 4.0; github.com/ServiceNow/Dr-CiK; arXiv 2605.27904), in data_raw/dr-cik/.
-
-``download`` fetches LICENSE, task_source_map.csv and Dr-CiK_public.tar.gz from the HF repo
-and unpacks the archive (Dr-CiK_public/: tasks/, documents/, benchmark_manifest.json).
-
-279 time-series forecasting tasks, each with its own documents: supporting ones that
-carry the context a forecaster needs, and distractors of five subtypes.
-
-What the release gives us (checked 2026-12-17):
-  - no question in words: a history, a horizon and a description of the series. The
-    question is written here from a fixed template (``derived = ["question"]``);
-  - the answer is the future series (a JSON list). It is public for the 199 synthetic
-    tasks (split dev) and withheld for the 80 human tasks (split test): empty answer;
-  - the documents are synthetic and undated. The benchmark gives them to the forecaster
-    at forecast time, so they are ``available_by_design``; the forecast time
-    (``question_start``) is the last timestamp of the history;
-  - ``gt_evidence`` lists the statements a forecaster has to find (public tasks only).
-"""
+"""Stage source, step load: the Dr-CiK release in our format."""
 
 import csv
 import json
-from pathlib import Path
 
-from dataset_creation.datasets.common import day, require
+from dataset_creation.datasets.common import day
+from dataset_creation.datasets.drcik import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import read_json
-from utils.paths import RAW_ROOT, DatasetPaths
 
-HF_REPO = "ServiceNow/Dr-CiK"
-INFO = {"hf_repo": HF_REPO, "repo": "github.com/ServiceNow/Dr-CiK", "license": "CC BY 4.0 (data_raw/dr-cik/LICENSE)",
-        "paper": "arXiv:2605.27904"}
-RAW = RAW_ROOT / "dr-cik"
 QUESTION = "What will the {variable} of {entity} be from {start} to {end} ({steps} values, one every {frequency})?"
 
 
-def download(paths: DatasetPaths, cfg: dict) -> None:
-    """The release from HF: the two small files, then the archive, unpacked."""
-    from huggingface_hub import hf_hub_download
-
-    for name in ("LICENSE", "task_source_map.csv"):
-        if not (RAW / name).is_file():
-            hf_hub_download(HF_REPO, name, repo_type="dataset", local_dir=RAW)
-    if not (RAW / "Dr-CiK_public" / "tasks").is_dir():
-        import tarfile
-
-        archive = hf_hub_download(HF_REPO, "Dr-CiK_public.tar.gz", repo_type="dataset", local_dir=RAW)
-        with tarfile.open(archive) as t:
-            t.extractall(RAW, filter="data")
-        Path(archive).unlink()
-    require(RAW / "Dr-CiK_public" / "tasks", f"{HF_REPO} has changed its layout")
-
-
-def load(paths: DatasetPaths, cfg: dict) -> tuple[list[Case], list[Doc]]:
+def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
     with open(RAW / "task_source_map.csv", encoding="utf-8") as f:
         split_of = {row["benchmark_id"]: row["split"] for row in csv.DictReader(f)}
     cases, docs = [], {}

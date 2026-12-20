@@ -3,7 +3,7 @@
 Four roots, each overridable by an environment variable (a value already in the
 environment wins; else the project-root ``.env``; else the default):
 
-    CAF_RAW_ROOT     source downloads; the pipeline never writes here   (default: <repo>/data_raw)
+    CAF_RAW_ROOT     downloads and fetched text; only stage source writes (default: <repo>/data_raw)
     CAF_BUILD_ROOT   the output of every stage, and the merged corpus   (default: <repo>/data_build)
     CAF_DATA_ROOT    the released datasets (task1/, task2/)             (default: <repo>/data)
     CAF_CORPUS_ROOT  external corpora, e.g. forecast-news               (default: <raw root>/corpora)

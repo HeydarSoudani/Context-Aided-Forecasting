@@ -16,16 +16,18 @@ src/
 ├── dataset_creation/        the conversion pipeline
 │   ├── registry.py          source datasets (DATASETS) and stage order (STAGES)
 │   ├── schema.py            Case, Doc, Reference, Cause: the record every stage reads and writes
-│   ├── pipeline/            the shared stages + runner, funnel and sample
-│   ├── datasets/<name>/     one package per source dataset (source.py; optional per-stage overrides)
-│   ├── corpora/             the merged corpus (store.py) and the external corpora that feed it
+│   ├── pipeline/            runner, stage context, funnel, sample, console (what a run prints)
+│   ├── stages/              one module per stage; source/ and corpus/ hold one file per step
+│   ├── datasets/<name>/     one package per source dataset: download.py, load.py, optional complete.py
+│   ├── recovery/            fetching text a release names by URL only (shared by the complete steps)
+│   ├── corpora/             external corpora (forecast-news), duplicate keys, language ID
 │   └── prompts/             the prompts of the LLM steps
 └── utils/                   paths, JSON(L) I/O, YAML configs, the LLM call
 experiments/
 ├── dataset_creation/        build_dataset.py (the CLI) and its README
 └── configs/                 build_dataset.yaml
-scripts/                     _activate.sh, build_venv.sh, Slurm wrappers (scripts/experiments/)
-data_raw/                    source downloads (<dataset>/); the pipeline never writes here
+scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset_cpu.sh)
+data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
 data_build/                  the output of every stage (<dataset>/<stage>/) and the merged corpus (corpus/)
 data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
 research/                    reports/, research_notes/, papers/, thesis/: not code
@@ -53,20 +55,25 @@ A value in the environment wins over `.env`, and `.env` wins over the default.
 ## Building a dataset
 
 ```bash
-python experiments/dataset_creation/build_dataset.py --dataset openforesight --stage source
+python experiments/dataset_creation/build_dataset.py --stage source                      # all datasets; needs internet
+python experiments/dataset_creation/build_dataset.py --stage corpus                      # all datasets
+python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform
+python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
+STAGE=source bash scripts/experiments/run_build_dataset_cpu.sh                           # the same, as a Slurm job
 ```
 
+Everything runs through this one command and this one launcher.
 The stages, the files they write and the current status are described in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).
 
 ## Source datasets
 
-Stage `source` brings all four into one format. Counts are from the run of 2026-12-17.
+Stage `source` brings all four into one format. Counts are from the run of 2026-12-20.
 
 | Dataset | Source | Cases | Documents | What it lacks |
 |---|---|---|---|---|
 | `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
-| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,196 with text | ŷ; article text for the hindsight evidence |
-| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, text only once rehydrated | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
+| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `source` where the page can still be found) |
+| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/dr-cik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

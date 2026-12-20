@@ -1,22 +1,8 @@
-"""The merged corpus and the external corpora that feed it.
+"""External corpora and what the stages share about them.
 
-    store.py            the merged corpus: one JSONL file, data_build/corpus/corpus.jsonl
-    forecast_news.py    external corpus (HF shash42/forecast-news): download, and the CLI
-    selection.py        which forecast-news articles enter it: topic, time, English
+    forecast_news.py    HF shash42/forecast-news: the days the cases need, downloaded by stage source
+    keys.py             when two documents are the same (URL, else text)
     language.py         fastText language identification
 
-Each dataset adds its own documents as a part (its ``source/documents.jsonl``); each module of
-``EXTERNAL`` adds one more. Downloads live under CAF_CORPUS_ROOT; the corpus under CAF_BUILD_ROOT.
+Downloads live under CAF_CORPUS_ROOT. The merged corpus is built by stage corpus (``stages/corpus/``).
 """
-
-import importlib
-from types import ModuleType
-
-EXTERNAL = ("forecast_news",)
-
-
-def external(name: str) -> ModuleType:
-    """A module with ``INFO``, ``download(cfg)`` and ``documents(cfg) -> Iterable[Doc]``."""
-    if name not in EXTERNAL:
-        raise ValueError(f"unknown external corpus {name!r}; expected one of {list(EXTERNAL)}")
-    return importlib.import_module(f"{__package__}.{name}")

@@ -8,11 +8,9 @@ stage works on ``eligible`` cases only.
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import ModuleType
-
-from dataset_creation.pipeline.funnel import StageResult
 from typing import Iterable
 
+from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.schema import Case, Doc
 from utils.io import iter_jsonl, write_jsonl
 from utils.paths import DatasetPaths
@@ -25,9 +23,8 @@ class StageContext:
     previous: str | None          # the stage whose build file this one reads (None for source)
     cfg: dict
     paths: DatasetPaths
-    source: ModuleType            # the dataset's source module
     limit: int | None = None      # at most this many input cases
-    config: Path | None = None    # the config file cfg came from (stage corpus reads every dataset's section)
+    config: Path | None = None    # the config file cfg came from
     written: list[Case] = field(default_factory=list)   # what write_output wrote (for the sample)
 
     def read_input(self) -> list[Case]:

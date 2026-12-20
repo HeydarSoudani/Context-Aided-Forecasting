@@ -1,8 +1,6 @@
-"""Fetching pages again, for the datasets that ship URLs without text (WorldReasoner, ReFoRM).
-
-Shared by ``worldreasoner/rehydrate.py`` and ``reform/recover.py``: a throttle, GET with
-retries, the Wayback Machine's capture index (CDX, and the availability API), the URL forms
-a page is archived under, and a check that this machine is online.
+"""Fetching pages again: a throttle, GET with retries, the Wayback Machine's capture index (CDX,
+and the availability API), the URL forms a page is archived under, and a check that this
+machine is online.
 """
 
 import re

@@ -41,6 +41,10 @@ SLOWEST_SHOWN = 4
 _REFRESH_SECONDS = 1.0
 
 
+#: Set by ``--quiet``: off a terminal, bars print nothing (on a terminal they still redraw in place).
+QUIET = False
+
+
 def live_bars() -> bool:
     """Whether bars redraw in place: stdout is a terminal."""
     return sys.stdout.isatty()
@@ -97,8 +101,13 @@ class WorkerBars:
     """
 
     def __init__(self, total: int, label: str, workers: int = 1, live: Optional[bool] = None, *,
-                 quiet_report: Optional[float] = None):
+                 quiet_report: Optional[float] = None, report_every: Optional[float] = None):
         self.label = label
+        # Off a terminal: with report_every (a share of total, e.g. 0.1) one line each time that
+        # share more is done, instead of one line per finished query.
+        self._step = max(1, round(total * report_every)) if report_every and total else None
+        self._next = self._step
+        self.note = ""   # counts so far, shown in those lines
         self.live = live_bars() if live is None else live
         self.total = total
         self.n_done = 0
@@ -147,7 +156,14 @@ class WorkerBars:
                 self.bar.update(1)
                 self._redraw()
                 return
-            say(f"[{self.label} {worker}] {self.n_done}/{self.total} done {self._eta()} ({qid}, {text})")
+            if QUIET:
+                return
+            if self._step is None:
+                say(f"[{self.label} {worker}] {self.n_done}/{self.total} done {self._eta()} ({qid}, {text})")
+            elif self.n_done >= self._next or self.n_done >= self.total:
+                while self._next <= self.n_done:
+                    self._next += self._step
+                say(f"{self.label} {self.n_done}/{self.total} {self._eta()}" + (f" {self.note}" if self.note else ""))
 
     def _eta(self) -> str:
         elapsed = time.time() - self.start
@@ -178,7 +194,7 @@ class WorkerBars:
         while not self._stop.wait(interval):
             with self._lock:
                 now = time.time()
-                if now - self._last_done < interval:
+                if now - self._last_done < interval or QUIET:
                     continue
                 busy = [(i, s) for i, s in enumerate(self._status) if s is not None]
                 lines = [f"[{self.label} {i}] still on {text} ({_since(now - since)})" for i, (text, since) in busy]
@@ -226,7 +242,7 @@ class StepBar:
             if self.note and self.live:
                 self.bar.set_postfix_str(self.note, refresh=False)
             self.bar.update(n)
-            if self.live or self._step is None or self.n >= self.total or self.n < self._next:
+            if self.live or QUIET or self._step is None or self.n >= self.total or self.n < self._next:
                 return
             while self._next <= self.n:
                 self._next += self._step
@@ -236,7 +252,7 @@ class StepBar:
 
     def close(self) -> None:
         self.bar.close()
-        if not self.live:
+        if not self.live and not QUIET:
             say(f"{self.desc} {self.n}/{self.total} done [{_elapsed(self.start)}]" + (f" {self.note}" if self.note else ""))
 
     def __enter__(self) -> "StepBar":
