@@ -17,6 +17,7 @@ from collections import defaultdict
 
 from dataset_creation.datasets.common import day, decode_json
 from dataset_creation.datasets.worldreasoner import OUT
+from dataset_creation.pipeline import console
 from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
 from dataset_creation.schema import Case
 from utils.io import append_jsonl, iter_jsonl
@@ -74,32 +75,49 @@ def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
         except ValueError:
             return None, False
 
-    for qid in question_ids:
+    def one(qid: str) -> str:
+        """Fetch one question; returns what happened to it."""
         cid, eid = market_id(qid), event_id(qid)
-        if cid is None and eid is None:
-            counts["not_a_polymarket_id"] += 1
-            continue
-        if qid in have:
-            counts["already_done"] += 1
-            continue
         if eid is not None:
             event, answered = ask(f"{EVENTS}/{eid}")
             if not isinstance(event, dict) or not event.get("title"):
-                counts["not_found" if answered else "failed"] += 1
-                continue
+                return "not_found" if answered else "failed"
             append_jsonl(OUT / "markets.jsonl", {"question_id": qid, "kind": "event", **_event_row(event)})
-            counts["fetched"] += 1
-            continue
+            return "fetched"
         rows, answered = ask(GAMMA, condition_ids=cid, closed="true")
         if not rows and answered:  # a market still open is not returned with closed=true
             rows, answered = ask(GAMMA, condition_ids=cid)
         market = next((m for m in rows or [] if (m.get("conditionId") or "").lower() == cid.lower()), None)
         if market is None:
-            counts["not_found" if answered else "failed"] += 1
-            continue
+            return "not_found" if answered else "failed"
         append_jsonl(OUT / "markets.jsonl", {"question_id": qid, **{k: market.get(k) for k in MARKET_FIELDS}})
-        counts["fetched"] += 1
+        return "fetched"
+
+    todo = []
+    for qid in question_ids:
+        if market_id(qid) is None and event_id(qid) is None:
+            counts["not_a_polymarket_id"] += 1
+        elif qid in have:
+            counts["already_done"] += 1
+        else:
+            todo.append(qid)
+    _run(todo, one, counts, "Polymarket questions", "question")
     return dict(counts)
+
+
+def _run(todo: list, one, counts: defaultdict, label: str, unit: str) -> None:
+    """``one`` over ``todo`` under a bar whose note shows ``counts``; ``one`` may return the count
+    to add one to. No bar when there is nothing to do."""
+    if not todo:
+        return
+    bar = console.step_bar(len(todo), label, unit=unit)
+    for item in todo:
+        what = one(item)
+        if what:
+            counts[what] += 1
+        bar.note = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+        bar.update()
+    bar.close()
 
 
 def outcome_tokens(market: dict) -> list[tuple[str, str]]:
@@ -145,16 +163,10 @@ def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
     fetched, session, counts = markets(), requests.Session(), defaultdict(int)
     session.headers["User-Agent"] = USER_AGENT
     throttle = Throttle(interval)
-    for qid in question_ids:
-        market = fetched.get(qid)
-        span = _span(market) if market else None
-        if span is None:
-            counts["no_market_or_dates"] += 1
-            continue
-        for option, token in outcome_tokens(market):
-            if (qid, token) in have:
-                counts["already_done"] += 1
-                continue
+
+    def one(qid: str, outcomes: list[tuple[str, str]], span: tuple[int, int]) -> None:
+        """Fetch the prices of the outcomes of one question not fetched yet."""
+        for option, token in outcomes:
             points, ok = {}, True
             for start in range(span[0], span[1], PRICE_SPAN_DAYS * DAY):
                 end = min(start + PRICE_SPAN_DAYS * DAY, span[1])
@@ -172,6 +184,19 @@ def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
             append_jsonl(OUT / "prices.jsonl", {"question_id": qid, "option": option, "token_id": token,
                                                 "prices": sorted(points.items())})
             counts["fetched" if points else "fetched_empty"] += 1
+
+    todo = []
+    for qid in question_ids:
+        market = fetched.get(qid)
+        span = _span(market) if market else None
+        if span is None:
+            counts["no_market_or_dates"] += 1
+            continue
+        outcomes = [(o, t) for o, t in outcome_tokens(market) if (qid, t) not in have]
+        counts["already_done"] += len(outcome_tokens(market)) - len(outcomes)
+        if outcomes:
+            todo.append((qid, outcomes, span))
+    _run(todo, lambda item: one(*item), counts, "Polymarket prices", "question")
     return dict(counts)
 
 

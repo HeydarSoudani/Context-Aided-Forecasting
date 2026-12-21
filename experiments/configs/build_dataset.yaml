@@ -142,7 +142,7 @@ datasets:
         forecast_news: true    # first look articles up in the forecast-news download (no network)
         workers: 4
         interval: 0.7          # seconds between two Wayback requests, across workers
-        retry_passes: 3        # per role, after the first passes; stop when one gains nothing
+        retry_passes: 0        # per role, after the first passes; stop when one gains nothing. 0 since 2026-12-21: 3,858 unlabelled left, ~25 h per pass, earlier retries gained 2.8%
         max_attempts: 4        # web attempts per article at most (retries are for failed articles)
         partial_below: 90      # an article recovered under this % of its text is "partial" ...
         partial_retries: 1     # ... and gets this many retries only: they rarely gain anything
