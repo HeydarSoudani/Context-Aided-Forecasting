@@ -1,8 +1,10 @@
 """Stage corpus, step 3, coverage: what the merged corpus holds for each case.
 
 Per case, a row of data_build/1_corpus/coverage.jsonl, {case_id, dataset, coverage}, where coverage is:
-  window           [T1 - window_before_days, T1]
-  own              its own documents in the corpus dated in the window, or available by design
+  window           [T1 - window_before_days, T1]: the span of the selected forecast-news articles
+  own              its own documents in the corpus dated by T1 (however long before: the dataset
+                   gave them to the case; Dr-CiK's T1 can be years after its forecast date), or
+                   undated and available by design
   selected         the forecast-news documents selected for it dated in the window
   total            the distinct documents of both
   after_t1         both, dated in (T1, T1 + window_after_days]
@@ -46,7 +48,7 @@ def coverage(case: Case, own: dict[str, Doc], selected: list, before: int, after
         if doc is None or not doc.text.strip():   # no text: not in the corpus
             continue
         d = doc.available
-        if (d and start <= d <= case.t1) or (not d and doc.available_by_design):
+        if (d and d <= case.t1) or (not d and doc.available_by_design):   # own: no lower bound
             own_pre.add(doc_id)
         elif d and case.t1 < d <= end:
             post.add(doc_id)

@@ -5,8 +5,10 @@ A case's candidates come only from what it already has:
   - the forecast-news articles stage corpus selected for it (data_build/1_corpus/selected.jsonl).
 Cases the dataset decides from its own data (``hooks.decide``: market prices) have none.
 
-A document is a candidate when it is dated inside [T1 - window_days, the hook's latest date
-(default T1 - buffer_days)] (undated ones only if available by design) and its title or text has an
+A document is a candidate when it is dated by the hook's latest date (default T1 - buffer_days) and,
+for a selected article, not before T1 - window_days (an own document has no lower bound: the dataset
+gave it to the case, and Dr-CiK's T1 can be years after its forecast date); undated ones only if
+available by design; and its title or text has an
 expectation word (``CUES``: expected, forecast, consensus, odds, favourite, poll, guidance, ...) at
 least ``min_cues`` times. Per case: the own documents first (supporting before the others, newest
 first, at most ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score
@@ -203,13 +205,14 @@ def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
             continue
         first, last = shift(case.t1, -window), hooks.latest_date(case, cfg)
         inside = lambda day: day is not None and first <= day <= last   # noqa: E731
+        own_inside = lambda day: day is not None and day <= last         # noqa: E731
         own = []
         for ref in case.docs:
             doc = docs.get(ref.doc_id)
             if doc is None or ref.role not in roles or not doc.text.strip():
                 continue
             day = day_of(doc, case)
-            if not inside(day):
+            if not own_inside(day):
                 counts["own_outside_window"] += 1
                 continue
             n = cue_count(f"{doc.title}\n{doc.text}")
