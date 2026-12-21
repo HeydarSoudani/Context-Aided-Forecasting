@@ -54,7 +54,7 @@ def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, b
     metrics: dict = {"enabled": bool(opts["enabled"])}
     note = ""
     if not getattr(module, "FETCHES", True):   # nothing to fetch (drcik): only apply
-        pass
+        metrics["finished"] = True
     elif opts["enabled"]:
         left = budget.left()
         console.line(ctx.dataset, "fetching what the release withholds"
