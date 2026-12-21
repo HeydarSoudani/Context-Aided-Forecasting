@@ -80,10 +80,13 @@ class Reference:
 
     value: str
     kind: str                      # consensus | poll | market | guidance | plan | favourite | ...
-    doc_id: str                    # the pre-T0 document that states it
-    quote: str                     # the sentence that states it
-    date: str                      # that document's availability date; fixes T0
+    doc_id: str                    # the pre-T0 document that states it ("polymarket/<slug>" for a market price)
+    quote: str                     # the sentence that states it (for a market: the price that day)
+    date: str                      # that document's availability date (a market: the day of the price); fixes T0
     verified: bool | None = None   # second-pass check that the quote states value
+    probability: float | None = None   # the probability the source gives y_hat (a market price), if any
+    source: str = ""               # own (the dataset's document) | corpus (forecast-news) | market
+    holder: str = ""               # who holds the expectation (analysts, bookmakers, the company, ...)
 
 
 @dataclass

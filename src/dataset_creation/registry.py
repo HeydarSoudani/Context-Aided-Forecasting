@@ -48,7 +48,8 @@ def dataset(name: str) -> ModuleType:
 
 
 def step(dataset: str, name: str) -> ModuleType | None:
-    """The dataset's module of a step of stage source (download, load, complete); None without one."""
+    """The dataset's module for a step (stage source: download, load, complete) or a stage's hooks
+    (reference); None without one."""
     _check(dataset)
     module = f"{__package__}.datasets.{dataset}.{name}"
     try:

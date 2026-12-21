@@ -3,6 +3,7 @@
     python experiments/dataset_creation/build_dataset.py --stage source
     python experiments/dataset_creation/build_dataset.py --stage corpus
     python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 50
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --model Qwen/Qwen3.8-27B-FP8 --backend vllm
     python experiments/dataset_creation/build_dataset.py --status
 
 Stages (in order): source, corpus, reference, causes, relevance, filter, export.
@@ -23,6 +24,8 @@ import logging
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # works without _activate.sh
 
 from dataset_creation import registry, status  # noqa: E402
@@ -30,15 +33,34 @@ from dataset_creation.pipeline import console, runner  # noqa: E402
 from utils.paths import CONFIG_DIR  # noqa: E402
 
 
+LLM_FLAGS = ("model", "backend", "workers")   # the reference flags that override llm.<key>
+
+
+def _config_llm(argv: list[str]) -> dict:
+    """defaults.llm of the --config given (or the default one): the defaults of the LLM flags."""
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
+    path = pre.parse_known_args(argv)[0].config
+    try:
+        with open(path, encoding="utf-8") as f:
+            return ((yaml.safe_load(f) or {}).get("defaults") or {}).get("llm") or {}
+    except OSError:
+        return {}   # a missing --config is reported by the run itself
+
+
 def main() -> None:
+    llm_cfg = _config_llm(sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     # ── Stage ───────────────────────────────────────────────────────────────
     ap.add_argument("--stage", default="all", help="a stage (source, corpus, reference, causes, relevance, filter, export), 'all', or 'from:to'")
     ap.add_argument("--status", action="store_true", help="print how far every stage and step is, and run nothing")
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
-    # ── Data -───────────────────────────────────────────────────────────────
-    ap.add_argument("--dataset", choices=[*registry.DATASETS, "all"], help="for the stages after corpus: a source dataset, or 'all' (source and corpus always take all)")
+    # ── Reference ───────────────────────────────────────────────────────────
+    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus: a source dataset, or 'all' (source and corpus always take all); each has its own setup in the config (default: %(default)s)")
+    ap.add_argument("--model", default=llm_cfg.get("model"), help="the LLM (overrides llm.model): vllm -> a Hugging Face id, e.g. Qwen/Qwen3.8-27B-FP8; api -> litellm's name, e.g. openrouter/<vendor>/<model>, anthropic/<model> (default: %(default)s)")
+    ap.add_argument("--backend", default=llm_cfg.get("backend"), choices=["api", "vllm"], help="vllm: serve the model on this node's GPUs (or at llm.api_base); api: a hosted model through litellm (overrides llm.backend; default: %(default)s, None = from the model's name)")
     # ── Shared ──────────────────────────────────────────────────────────────
+    ap.add_argument("--workers", default=llm_cfg.get("workers"), type=int, help="LLM calls at once (overrides llm.workers; default: %(default)s)")
     ap.add_argument("--limit", type=int, default=None, help="at most N cases per dataset and stage (debugging); written to data_build/_limit/")
     ap.add_argument("--quiet", action="store_true", help="only the step and result lines and the closing table")
     args = ap.parse_args()
@@ -50,12 +72,14 @@ def main() -> None:
         status.show(stages, args.config)
         return
     per_dataset = [s for s in stages if s not in registry.SHARED]
-    if per_dataset and not args.dataset:
-        ap.error(f"--dataset is required for stage {per_dataset[0]} (a dataset, or 'all')")
-    if args.dataset and not per_dataset:
+    if args.dataset != "all" and not per_dataset:
         ap.error(f"stage {' and '.join(stages)} always run{'s' if len(stages) == 1 else ''} on all datasets: drop --dataset")
-    datasets = registry.DATASETS if args.dataset == "all" else (args.dataset,) if args.dataset else ()
-    if runner.run(stages, datasets, args.config, limit=args.limit):
+    datasets = registry.DATASETS if args.dataset == "all" else (args.dataset,)
+    # only the flags given (a value other than the config's), so that datasets.<name>.llm still applies
+    llm = {k: getattr(args, k) for k in LLM_FLAGS if getattr(args, k) != llm_cfg.get(k)}
+    if "model" in llm and "backend" not in llm:
+        llm["backend"] = None   # from the model's name, not the config's backend
+    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm} if llm else None):
         sys.exit(1)
 
 
@@ -67,28 +91,7 @@ if __name__ == "__main__":
 # EXAMPLE USAGE
 # ============================================================================
 
-#   Stage source (all datasets; needs internet: on Snellius, bash scripts/experiments/run_build_dataset_cpu.sh)
-#   Steps: 1 download, 2 load, 3 forecast-news, 4 complete, 5 check, 6 write
-#   Output, in data_build/0_source/<dataset>/:
-#     cases.jsonl        the valid cases, one Case per line
-#     removed.jsonl      the removed cases, each with its reason
-#     documents.jsonl    the documents of all loaded cases, each once
-#     sample.jsonl       50 cases to read by hand
-#     funnel.json        counts, removals, metrics, and the config the stage ran with
-#   Also: the releases in data_raw/<dataset>/, the forecast-news days in data_raw/corpora/forecast-news/,
-#   and what step complete recovered in data_raw/<dataset>/recovered/ (worldreasoner, reform)
-
 #   python experiments/dataset_creation/build_dataset.py --stage source
-#   python experiments/dataset_creation/build_dataset.py --stage source --quiet
-#   python experiments/dataset_creation/build_dataset.py --stage source --limit 50
-
-#   Stage corpus (all datasets; no internet needed)
-#   Steps: 1 select, 2 build, 3 coverage
-#   Output, all in data_build/1_corpus/: corpus.jsonl, selected.jsonl, manifest.json, selection/,
-#   own_in_forecast_news/, and for every dataset at once coverage.jsonl, funnel.json, sample.jsonl.
-#   No cases.jsonl: stage reference reads the cases of stage source
-
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
-
-#   How far everything is, without running anything
-#   python experiments/dataset_creation/build_dataset.py --status
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20 --model Qwen/Qwen3.8-27B-FP8 --backend vllm
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --model openrouter/<vendor>/<model> --backend api --workers 16

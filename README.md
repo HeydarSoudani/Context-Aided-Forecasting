@@ -26,7 +26,7 @@ src/
 experiments/
 ├── dataset_creation/        build_dataset.py (the CLI) and its README
 └── configs/                 build_dataset.yaml
-scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset_cpu.sh)
+scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
 data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_corpus/ (the merged
                              corpus, and <dataset>/), 2_reference/<dataset>/, ...; _limit/ holds what --limit runs write
@@ -60,7 +60,7 @@ python experiments/dataset_creation/build_dataset.py --stage source             
 python experiments/dataset_creation/build_dataset.py --stage corpus                      # all datasets
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform
 python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
-STAGE=source bash scripts/experiments/run_build_dataset_cpu.sh                           # the same, as a Slurm job
+STAGE=source bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job
 ```
 
 Everything runs through this one command and this one launcher.

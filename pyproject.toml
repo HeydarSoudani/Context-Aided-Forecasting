@@ -16,4 +16,4 @@ dependencies = { file = ["requirements.txt"] }
 # One source root: src/.
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["utils*", "dataset_creation*"]
+include = ["utils*", "llm*", "dataset_creation*"]

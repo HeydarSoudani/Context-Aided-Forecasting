@@ -17,7 +17,7 @@ from dataset_creation.pipeline import console, sample
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from utils.paths import BUILD_ROOT, LIMIT_ROOT, DatasetPaths
-from utils.yaml_config import load_config
+from utils.yaml_config import deep_merge, load_config
 
 
 def resolve_stages(stage: str) -> list[str]:
@@ -40,9 +40,11 @@ def resolve_stages(stage: str) -> list[str]:
     return [stage]
 
 
-def context(dataset: str, stage: str, config: Path, limit: int | None = None) -> StageContext:
+def context(dataset: str, stage: str, config: Path, limit: int | None = None,
+            overrides: dict | None = None) -> StageContext:
+    """``overrides``: config values from the command line (e.g. {"llm": {"model": ...}}), over the file's."""
     return StageContext(dataset=dataset, stage=stage, previous=registry.cases_from(stage),
-                        cfg=load_config(config, dataset), limit=limit,
+                        cfg=deep_merge(load_config(config, dataset), overrides or {}), limit=limit,
                         paths=DatasetPaths(dataset, BUILD_ROOT if limit is None else LIMIT_ROOT))
 
 
@@ -89,9 +91,21 @@ def describe(summary: dict) -> str:
             f"sample of {summary['sample']}")
 
 
-def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None) -> dict[str, str]:
+def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None,
+        overrides: dict | None = None) -> dict[str, str]:
     """Run the stages; returns the failures (dataset -> what failed), empty when all went well.
-    ``datasets`` are those of the per-dataset stages; the shared stages always take all."""
+    ``datasets`` are those of the per-dataset stages; the shared stages always take all. An LLM the
+    stages opened (a vLLM server) is closed at the end, also on an error."""
+    import llm
+
+    try:
+        return _run(stages, datasets, config, limit, overrides)
+    finally:
+        llm.close_shared()
+
+
+def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None,
+         overrides: dict | None) -> dict[str, str]:
     for name in stages:
         if name in registry.SHARED:
             shared = Run(name, config, {d: context(d, name, config, limit) for d in registry.DATASETS})
@@ -102,7 +116,7 @@ def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int |
             continue
         console.say(f"{name}")
         for dataset in datasets:
-            ctx = context(dataset, name, config, limit)
+            ctx = context(dataset, name, config, limit, overrides)
             module = registry.stage(name)
             console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
     return {}

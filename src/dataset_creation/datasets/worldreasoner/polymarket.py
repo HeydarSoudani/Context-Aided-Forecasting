@@ -1,10 +1,16 @@
-"""The wording of WorldReasoner's 88 Polymarket questions, which the release withholds.
+"""The wording and the daily prices of WorldReasoner's 88 Polymarket questions, which the release withholds.
 
 Their ids carry the Polymarket market (condition) id (72 single markets) or event id (16
 multi-outcome events). ``fetch`` gets the wording from Polymarket's public Gamma API into
-data_raw/worldreasoner/recovered/markets.jsonl; ``apply`` fills the question, the criteria (the
-market's description) and the options (its outcomes) of the cases, and marks them
-``meta.hydrated_from = "polymarket"``.
+data_raw/worldreasoner/recovered/markets.jsonl; ``fetch_prices`` the daily price of every outcome
+over the market's life from its data API into prices.jsonl (one row per outcome token). ``apply``
+fills the question, the criteria (the market's description) and the options (its outcomes) of the
+cases, marks them ``meta.hydrated_from = "polymarket"``, and puts the prices in
+``meta.market.prices``: {option: [[day, price], ...]}. A price is the market's probability of the
+option that day; stage reference takes it as y_hat (kind market).
+
+An outcome's token: a single market has one per outcome, in the order of its outcomes; an event is a
+group of yes/no markets, one per outcome, and the outcome's price is that of its market's "yes".
 """
 
 from collections import defaultdict
@@ -16,6 +22,9 @@ from dataset_creation.schema import Case
 from utils.io import append_jsonl, iter_jsonl
 
 GAMMA = "https://gamma-api.polymarket.com/markets"
+PRICES = "https://data-api.polymarket.com/v2/prices-history"   # the CLOB prices-history was retired in 2026
+PRICE_SPAN_DAYS = 15   # the longest span one request may ask for
+DAY = 86400
 EVENTS = "https://gamma-api.polymarket.com/events"
 MARKET_FIELDS = ("question", "description", "outcomes", "startDate", "endDate", "closedTime", "slug", "clobTokenIds")
 
@@ -93,9 +102,83 @@ def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
     return dict(counts)
 
 
+def outcome_tokens(market: dict) -> list[tuple[str, str]]:
+    """(option, token id) of every outcome of a fetched market or event."""
+    options = decode_json(market.get("outcomes"))
+    tokens = decode_json(market.get("clobTokenIds"))
+    if not isinstance(options, list) or not isinstance(tokens, list):
+        return []
+    if market.get("kind") == "event":   # one yes/no market per outcome: its "yes" token
+        yes = [(decode_json(t) or [None])[0] if t else None for t in tokens]
+        return [(str(o), str(t)) for o, t in zip(options, yes) if t]
+    return [(str(o), str(t)) for o, t in zip(options, tokens) if t]
+
+
+def prices() -> dict[str, dict[str, list]]:
+    """question id -> {option: [[day, price], ...]} of what fetch_prices got."""
+    path = OUT / "prices.jsonl"
+    out: dict[str, dict[str, list]] = defaultdict(dict)
+    if path.is_file():
+        for r in iter_jsonl(path):
+            out[r["question_id"]][r["option"]] = r["prices"]
+    return dict(out)
+
+
+def _span(market: dict) -> tuple[int, int] | None:
+    from datetime import datetime, timezone
+
+    def ts(value) -> int | None:
+        d = day(value)
+        return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp()) if d else None
+    start, end = ts(market.get("startDate")), ts(market.get("closedTime")) or ts(market.get("endDate"))
+    return (start, end + DAY) if start and end and end >= start else None
+
+
+def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
+    """The daily prices of the outcomes not fetched yet, over each market's life (start to close), in
+    spans of PRICE_SPAN_DAYS. Returns counts; ``failed``: the API did not answer (worth another run)."""
+    import requests
+    from datetime import datetime, timezone
+
+    have = {(r["question_id"], r["token_id"]) for r in iter_jsonl(OUT / "prices.jsonl")} \
+        if (OUT / "prices.jsonl").is_file() else set()
+    fetched, session, counts = markets(), requests.Session(), defaultdict(int)
+    session.headers["User-Agent"] = USER_AGENT
+    throttle = Throttle(interval)
+    for qid in question_ids:
+        market = fetched.get(qid)
+        span = _span(market) if market else None
+        if span is None:
+            counts["no_market_or_dates"] += 1
+            continue
+        for option, token in outcome_tokens(market):
+            if (qid, token) in have:
+                counts["already_done"] += 1
+                continue
+            points, ok = {}, True
+            for start in range(span[0], span[1], PRICE_SPAN_DAYS * DAY):
+                end = min(start + PRICE_SPAN_DAYS * DAY, span[1])
+                r, status = get(session, PRICES, throttle, params={"tokenId": token, "start": start, "end": end,
+                                                                   "bucketSeconds": DAY})
+                if r is None:
+                    ok = status != "error"
+                    break
+                for p in (r.json().get("data") or []):
+                    d = datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()
+                    points[d] = p["price"]
+            if not ok:
+                counts["failed"] += 1
+                continue
+            append_jsonl(OUT / "prices.jsonl", {"question_id": qid, "option": option, "token_id": token,
+                                                "prices": sorted(points.items())})
+            counts["fetched" if points else "fetched_empty"] += 1
+    return dict(counts)
+
+
 def apply(cases: list[Case]) -> int:
     """Fill the cases whose market was fetched; returns how many."""
     fetched, n = markets(), 0
+    price_of = prices()
     for case in cases:
         market = fetched.get(case.meta["qid"])
         if not market:
@@ -110,4 +193,6 @@ def apply(cases: list[Case]) -> int:
         case.meta["market"] = {"slug": market.get("slug"), "start": day(market.get("startDate")),
                                "end": day(market.get("endDate")), "closed": day(market.get("closedTime")),
                                "clob_token_ids": decode_json(market.get("clobTokenIds"))}
+        if price_of.get(case.meta["qid"]):
+            case.meta["market"]["prices"] = price_of[case.meta["qid"]]
     return n

@@ -1,6 +1,6 @@
 # Dataset creation
 
-`build_dataset.py` turns the source datasets into their Task-1 and Task-2 versions. It runs a fixed sequence of stages. Each stage reads the cases written by the stage before it and writes its own, so you can rerun any stage and inspect its output. It is the only command, and `scripts/experiments/run_build_dataset_cpu.sh` is the only launcher.
+`build_dataset.py` turns the source datasets into their Task-1 and Task-2 versions. It runs a fixed sequence of stages. Each stage reads the cases written by the stage before it and writes its own, so you can rerun any stage and inspect its output. It is the only command, and `scripts/experiments/run_build_dataset.sh` is the only launcher.
 
 ## Running
 
@@ -8,23 +8,33 @@
 python experiments/dataset_creation/build_dataset.py --stage source
 python experiments/dataset_creation/build_dataset.py --stage corpus
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 50
+python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --model openrouter/<vendor>/<model>
 python experiments/dataset_creation/build_dataset.py --status
 
-STAGE=source bash scripts/experiments/run_build_dataset_cpu.sh                    # on Slurm
-STAGE=corpus bash scripts/experiments/run_build_dataset_cpu.sh
-STAGE=reference DATASET=reform bash scripts/experiments/run_build_dataset_cpu.sh
+STAGE=source bash scripts/experiments/run_build_dataset.sh                    # on Slurm
+STAGE=corpus bash scripts/experiments/run_build_dataset.sh
+STAGE=reference DATASET=reform bash scripts/experiments/run_build_dataset.sh  # vLLM on an H100 (the config's model)
+STAGE=reference DATASET=all LIMIT=40 MODEL=Qwen/Qwen3.8-27B-FP8 bash scripts/experiments/run_build_dataset.sh
+STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag |
+| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its hooks (`datasets/<name>/reference.py`) |
+| `--model` | the LLM of the LLM stages (overrides `llm.model`): a Hugging Face id for `vllm`, litellm's name for `api` (`openrouter/<vendor>/<model>`, `anthropic/<model>`, ...) |
+| `--backend` | `vllm` (serve the model on this node's GPUs) or `api` (a hosted model through litellm). Without it: from the model's name (a provider prefix -> `api`, else `vllm`) |
+| `--workers` | LLM calls at once (overrides `llm.workers`) |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
 | `--limit N` | at most N cases per dataset and stage (debugging). Such a run reads the real output of the stage before and writes to `data_build/_limit/` (same layout), so it never replaces a full build |
 | `--quiet` | only the step lines, the result lines and the closing table |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET` and `CONFIG` from the environment and chooses time, CPUs and memory from the stage. Everything runs on the `staging` partition, which has internet. The log is `script_logging/build_<stage>_<jobid>.out`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND` and `WORKERS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. The stages without an LLM run on `staging`, which has internet. The LLM stages run on `gpu_h100` with one GPU and serve the model there with vLLM, or on `staging` with `BACKEND=api`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+
+### The LLMs (`src/llm/`)
+
+One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_component`: `api` calls a hosted model through litellm (keys from the environment or `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...), `vllm` starts a vLLM server on the job's GPUs for the run and stops it at the end (`llm/server.py`). vLLM is not in this project's venv: the server runs with the Python of DRA_Uncertainty's vLLM venv (`CAF_VLLM_PYTHON`, set by the launcher). The options are the config's `llm` section. JSON replies are parsed into Pydantic models (vLLM constrains them to the schema). Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. The prompts are in `src/dataset_creation/prompts/<step>/`.
 
 ## Stages
 
@@ -32,7 +42,7 @@ The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`
 |---|---|---|---|---|
 | `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
 | `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
-| `reference` (2) | one dataset | finds ŷ in a dated document available before the outcome, verifies the quote, sets T0, checks y ≠ ŷ | yes | stub |
+| `reference` (2) | one dataset | finds ŷ in a dated document available before the outcome (or a market price), verifies the quote, sets T0, checks y ≠ ŷ | yes | done |
 | `causes` (3) | one dataset | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
 | `relevance` (4) | one dataset | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
@@ -82,6 +92,24 @@ It needs no internet. A month's selection is tied to the cases, the options and 
 - **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `corpus.jsonl`. The stages after `corpus` record the version they used in their funnel (`corpus_version`). Once a full run of one of them has, the corpus is frozen: step 2 refuses to rebuild it, even when an input changed, unless `corpus.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the corpus's.
 - **Selection recall.** Do the question's words reach the material a case needs? A case's own documents (not its outcome document) were collected for its question by the dataset's authors. Step 3 looks each one up by URL in forecast-news (days `[date - corpus.own_lookup_days, date + own_lookup_days]`, cached in `1_corpus/own_in_forecast_news/<dataset>.json`) and counts, per role, the ones dated in the case's window (`pre_t1`), those with a copy the selection could reach (`in_forecast_news`: English, long enough, dated in the window) and those it chose for the case (`found`). The funnel sums them in `metrics.selection_recall`. Few of the datasets' documents are in forecast-news (CC-News covers some outlets only), so the counts are small.
 - **The sample** shows, per case, the question, its coverage and its 10 best selected titles with date and BM25 score.
+
+### The steps of `reference`
+
+A case takes one of two paths. **Direct**: the dataset's own data gives ŷ and T0 with no LLM (`hooks.decide`; so far WorldReasoner's Polymarket questions). **LLM**: steps 1 to 4 below, which never see y. The options are `reference` of the config.
+
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | candidates | per case, no search: its own documents (not the outcome one), the articles stage `corpus` selected for it; dated in `[T1 - window_days, T1 - buffer_days]` and with expectation words. Half of the articles from the last `recent_days` before T1 (previews), the rest spread over the window. The LLM reads an excerpt of each | `stages/reference/candidates.py` |
+| 2 | extract | LLM: the expectations a document states about the question: value, kind (consensus, odds, market, guidance, plan, ...), holder, verbatim quote, probability, strength | `stages/reference/extract.py`, `prompts/reference_extract/` |
+| 3 | verify | the quote is in the document; the value fits the answer type; a second LLM pass says the passage states it, as an expectation and not a result, about this question | `stages/reference/extract.py`, `prompts/reference_verify/` |
+| 4 | t0 | of the verified expectations that are confident (probability at least `min_confidence`, else "clear"), the latest whose date leaves `min_pre_docs` documents before and `min_post_docs` after it (and `min_gap_days` to T1); its date is T0 | `stages/reference/choose.py` |
+| 5 | deviation | y against ŷ: options differ; names differ (and the LLM says they are not the same entity); a number off by more than `min_surprise`; dates more than `timeframe_tolerance_days` apart | `stages/reference/deviation.py` |
+| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts), `candidates.jsonl` (every document read and every expectation with its verdict), sample, funnel | `stages/reference/__init__.py` |
+
+Exclusions, in order: `no_market_prices`, `options_not_exclusive`, `answer_disagrees_with_market`, `market_right_throughout` (direct path), `no_candidates`, `no_reference_found`, `reference_unverified`, `low_confidence`, `no_valid_t0`, `answer_not_comparable`, `no_deviation`. A dataset changes the defaults in `datasets/<name>/reference.py` (`stages/reference/hooks.py` lists what it can change):
+
+- **worldreasoner** (direct, the 88 Polymarket questions; the 186 news questions take the LLM path): a daily timeline of the market's favourite (step complete of `source` fetches the prices). Checks on the market's last day: outcome prices summing to more than 1.5 mean several options won (`options_not_exclusive`: cumulative "by <date>" options, "what will pass?"); a closing favourite other than y means the release and the market disagree on the outcome (`answer_disagrees_with_market`). The days the favourite was not y are where the market was wrong; none: `market_right_throughout`. T0 = the wrong day the market was most confident against y (y's price lowest), ŷ = the favourite that day at its price. The gold key events (`intermediate.events`) are reported against T0, not used to place it (they are often the outcome itself). `meta.reference` keeps the timeline, the key events before and after T0, and the rise of y's price near each later key event; the funnel's `direct` block summarises them. WorldReasoner's question date does not bound T0.
+- **drcik**: only its own documents; T0 fixed at the forecast date (the end of the history). The question is put as a direction: will the mean over the forecast window be above, about the same as, or below the recent level (`increase`, `stable`, `decrease`)? y's direction comes from the series (`ts_band_std` standard deviations of the history). Most documents that state such forecasts are distractors written to mislead, so report Dr-CiK apart.
 
 ### A case never leaves Task 1
 
@@ -159,7 +187,8 @@ data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl,
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
 data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
 data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
-data_build/<n>_<stage>/<dataset>/           the same for every later stage (2_reference ... 6_export)
+data_build/<n>_<stage>/<dataset>/           the same for every later stage (2_reference ... 6_export); LLM stages
+                                            also llm_cache.jsonl, and reference candidates.jsonl
 data_build/_limit/                          what --limit runs write, in the same layout
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
@@ -168,10 +197,10 @@ data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cau
 ## Adding a source dataset
 
 1. Create the package `src/dataset_creation/datasets/<name>/`: `__init__.py` (what the release is; `INFO`, `RAW`), `download.py` with `download(cfg) -> str` and `load.py` with `load(cfg) -> (list[Case], list[Doc])`.
-2. If the release withholds something that can be fetched, add `complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/complete.py`; the shared parts are in `recovery/`).
+2. If the release withholds something that can be fetched, add `complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/complete.py`; the shared parts are in `recovery/`). `FETCHES = False` when it only fills in (`datasets/drcik/complete.py`).
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-5. Optionally, add checks (a `CHECKS` list in the package's `__init__.py`) or replace a later stage with a module of its name.
+5. Optionally, add checks (a `CHECKS` list in the package's `__init__.py`), hooks for stage `reference` (`reference.py`, see `stages/reference/hooks.py`), or replace a later stage with a module of its name.
 
 ## Dataset notes
 
@@ -202,6 +231,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 - **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs; the time budget is `source.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
 - **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check removes them for having no question.
+- **Their daily prices** are fetched too (Polymarket's data API, `v2/prices-history`, at most 15 days per request; the CLOB price history was retired), one series per outcome, into `data_raw/worldreasoner/recovered/prices.jsonl`, and put in `meta.market.prices` ({option: [[day, price], ...]}). Stage `reference` builds ŷ and T0 from them (direct path).
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
 - The release's manifest says `REDUCED_DRAFT_NOT_CLEARED_FOR_PUBLICATION`.
@@ -213,4 +243,5 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **No question in words.** It is written from a fixed template (`derived = ["question"]`).
 - **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and marked `task2_excluded = "source/no_answer"`: their documents and roles are usable, but Task 2 needs the outcome.
 - **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
+- **Step complete dates every document** (`datasets/drcik/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
 - `intermediate.gt_evidence` lists the statements a forecaster has to find.

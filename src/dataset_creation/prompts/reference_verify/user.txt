@@ -1,0 +1,9 @@
+QUESTION: $question
+$options_block
+CLAIMED EXPECTATION: $value
+HELD BY: $holder
+
+PASSAGE (from a document available on $doc_date):
+$passage
+
+Reply with JSON: {"states_value": true | false, "is_expectation": true | false, "same_question": true | false, "reason": <one short sentence>}

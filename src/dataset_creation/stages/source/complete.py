@@ -1,7 +1,7 @@
 """Stage source, step 4, complete: what a release withholds, fetched again and verified.
 
-For a dataset with a ``complete.py`` (worldreasoner: article text and Polymarket wording; reform:
-the documents named by URL only):
+For a dataset with a ``complete.py`` (worldreasoner: article text, Polymarket wording and prices;
+reform: the documents named by URL only; drcik: a date for every document, nothing fetched):
 
   fetch    everything that needs our forecast-news download or the network, within the time
            budget. Resumable: every result is saved as it comes, and a run skips what is done, so
@@ -53,7 +53,9 @@ def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, b
     opts = options(ctx, module)
     metrics: dict = {"enabled": bool(opts["enabled"])}
     note = ""
-    if opts["enabled"]:
+    if not getattr(module, "FETCHES", True):   # nothing to fetch (drcik): only apply
+        pass
+    elif opts["enabled"]:
         left = budget.left()
         console.line(ctx.dataset, "fetching what the release withholds"
                      + (f" (at most {left:g} h, the step's time left)" if left is not None else "") + " ...")

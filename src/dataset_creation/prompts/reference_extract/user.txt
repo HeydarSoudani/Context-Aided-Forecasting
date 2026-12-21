@@ -1,0 +1,18 @@
+QUESTION: $question
+ANSWER TYPE: $answer_type_note
+$options_block
+RESOLUTION CRITERIA: $criteria
+BACKGROUND: $background
+RESOLVES ON: $t1
+
+DOCUMENT (available on $doc_date)
+Title: $title
+$text
+
+Reply with JSON:
+{"expectations": [{"value": <the expected answer: $value_rule>,
+                   "kind": "consensus" | "estimate" | "poll" | "odds" | "market" | "guidance" | "plan" | "forecast" | "favourite" | "expert" | "other",
+                   "holder": <who expects it, e.g. "analysts polled by LSEG", "bookmakers", "the company">,
+                   "quote": <copied word for word from the document>,
+                   "probability": <the probability the document gives this answer (0 to 1), or null if it gives none>,
+                   "strength": "clear" (a firm expectation or a clear favourite) | "lean" (a tentative one) | "split" (no clear expectation)}]}

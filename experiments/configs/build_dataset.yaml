@@ -9,11 +9,28 @@
 # ============================================================================
 
 defaults:
-  # ── LLM of every LLM step (utils/llm.py, litellm; OpenRouter: OPENROUTER_API_KEY)
+  # ── LLM of every LLM step (src/llm/: backends api and vllm). The command line overrides these:
+  #    --model, --backend, --workers. Keys come from the environment or .env, never from here.
   llm:
-    model: null            # e.g. openrouter/<provider>/<model>; must be set before an LLM stage
+    model: Qwen/Qwen3.8-27B-FP8   # vllm: a Hugging Face id; api: litellm's name (openrouter/<vendor>/<model>, anthropic/<model>, ...)
+    backend: null          # vllm (this node's GPUs) | api (hosted, through litellm); null: from the model's name
+                           #   (openrouter/, anthropic/, openai/, ... -> api; a Hugging Face id -> vllm)
+    api_base: null         # an OpenAI-compatible server already running (http://host:port/v1): nothing is started
+    workers: 32            # calls at once (vllm: up to max_num_seqs; api: mind the provider's rate limit)
     temperature: 0.0
+    max_tokens: 1500
     max_retries: 3
+    timeout: 300           # seconds per call
+    thinking: false        # false: a reasoning model answers without thinking (JSON replies)
+    vllm:                  # the server (src/llm/server.py); python: one with vLLM (else $CAF_VLLM_PYTHON)
+      python: null
+      port: null           # null: one of the Slurm job's own, else 8100
+      tensor_parallel_size: null   # null: every visible GPU
+      max_model_len: 16384
+      max_num_seqs: 64
+      gpu_memory_utilization: 0.90
+      enable_prefix_caching: true
+      health_timeout: 1200
 
   # ── after every stage: the sample to read by hand (<stage>/sample.jsonl)
   report:
@@ -44,10 +61,34 @@ defaults:
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
                                 #   on the days [its date - n, its date + n] (stages/corpus/recall.py)
 
-  # ── reference (stage 2): y_hat, T0, y != y_hat ──────────────────────────────
+  # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
-    verify: true           # second LLM pass: does the quote state the value?
-    min_surprise: null     # numeric outcomes: minimum |y - y_hat| (relative); null = any difference
+    # (WorldReasoner's Polymarket questions skip steps 1-4: y_hat and T0 from the prices)
+    # step 1 candidates: the case's own documents, the articles stage corpus selected for it
+    own_roles: [supporting, unlabelled, distractor]   # never outcome
+    window_days: 365       # candidates dated in [T1 - window_days, T1 - buffer_days]
+    buffer_days: 2
+    min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
+    max_own_docs: 12       # per case: own documents read (supporting first, newest first) ...
+    max_corpus_docs: 16    # ... and selected articles (best BM25 of stage corpus first):
+    recent_share: 0.5      #   this share of them from the last recent_days before T1 (previews: where T0 lands),
+    recent_days: 60
+    max_per_month: 4       #   the rest from the whole window, at most this many per month
+    max_doc_chars: 5000    # the excerpt the LLM reads
+    # step 3 verify
+    verify: true           # second LLM pass: the passage states the value, as an expectation, about this question
+    # step 4 t0
+    min_confidence: 0.6    # a probability (market price, odds) at least this; without one, strength "clear"
+    pre_window_days: 365   # pre(t): documents dated in [t - pre_window_days, t - buffer_days] ...
+    min_pre_docs: 20       # ... at least this many
+    post_days: 30          # post(t): documents dated in [t, T1 + post_days] ...
+    min_post_docs: 10      # ... at least this many
+    min_gap_days: 2        # T1 - T0 at least
+    # step 5 deviation
+    min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
+    timeframe_tolerance_days: 3   # timeframe: dates closer than this are no deviation
+    entity_judge: true     # entity: names that differ are checked by the LLM (same entity?)
+    ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   causes:
@@ -110,3 +151,5 @@ datasets:
   drcik:
     corpus:
       select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window
+    reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
+      max_own_docs: 40     # all its documents (supporting and distractors) can state a forecast

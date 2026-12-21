@@ -4,7 +4,7 @@ The release gives, per article, the URL, the publication date and hashes of the 
 authors kept. ``fetch`` gets the pages again and keeps a span only when its hash matches
 (``spans.py``). In order:
 
-  1. the wording of the Polymarket questions (``polymarket.py``);
+  1. the wording of the Polymarket questions and the daily prices of their outcomes (``polymarket.py``);
   2. the forecast-news lookup (no network): the article found by URL in our download, its
      title + content verified like a page;
   3. a first pass over the supporting articles, then over the pools: the capture the authors
@@ -262,7 +262,9 @@ def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online
         if online.any:
             out["markets"] = polymarket.fetch(wanted)
             console.detail(f"Polymarket questions: {out['markets']}")
-            finished &= not out["markets"].get("failed")
+            out["prices"] = polymarket.fetch_prices(wanted)
+            console.detail(f"Polymarket prices (one per outcome): {out['prices']}")
+            finished &= not out["markets"].get("failed") and not out["prices"].get("failed")
         else:
             finished &= not set(wanted) - set(polymarket.markets())
     by_role = _by_role(cases)
@@ -320,11 +322,13 @@ def report(cases: list[Case], docs: list[Doc], opts: dict) -> dict:
     by_role, last = _by_role(cases), STORE.last()
     everyone = list(dict.fromkeys(a for ids in by_role.values() for a in ids))   # an article can have both roles
     return {"articles": {**{r: _report(ids, last) for r, ids in by_role.items()}, "all": _report(everyone, last)},
-            "polymarket_questions": sum(c.meta.get("hydrated_from") == "polymarket" for c in cases)}
+            "polymarket_questions": sum(c.meta.get("hydrated_from") == "polymarket" for c in cases),
+            "polymarket_with_prices": sum(bool((c.meta.get("market") or {}).get("prices")) for c in cases)}
 
 
 def summary(metrics: dict) -> str:
     a = metrics["articles"]
     return (f"{a['all']['recovered']:,}/{a['all']['articles']:,} articles with text "
             f"(supporting {a['supporting']['recovered']}/{a['supporting']['articles']}), "
-            f"{metrics['polymarket_questions']} Polymarket questions worded")
+            f"{metrics['polymarket_questions']} Polymarket questions worded, "
+            f"{metrics.get('polymarket_with_prices', 0)} with daily prices")

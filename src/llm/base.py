@@ -1,0 +1,82 @@
+"""The generator interface every backend implements, and the reply handling they share.
+
+Ported from DRA_Uncertainty (src/reasoner_component/base.py), cut down to what the pipeline needs:
+a plain completion and a completion parsed into a Pydantic model. No tools, no stop patterns.
+
+    complete(messages)               -> str        the answer, thinking dropped
+    complete_json(messages, Model)   -> Model      the answer as JSON, validated by the model
+
+A reasoning model's thinking comes out of band (``reasoning_content`` / ``reasoning``) or inline in
+``<think>...</think>``; both are dropped from the answer.
+"""
+
+import json
+import logging
+import re
+from abc import ABC, abstractmethod
+from typing import Any, TypeVar
+
+from pydantic import BaseModel
+
+from utils.token_meter import TokenMeter
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
+
+
+class Generator(ABC):
+    """One model behind a uniform chat interface. Thread-safe: the pipeline calls it from a pool."""
+
+    model: str
+    backend: str
+    token_meter: TokenMeter
+
+    @abstractmethod
+    def complete(self, messages: list[dict[str, Any]], **params) -> str: ...
+
+    @abstractmethod
+    def complete_json(self, messages: list[dict[str, Any]], schema: type[T], **params) -> T: ...
+
+    def close(self) -> None:
+        pass
+
+
+# ── Replies ─────────────────────────────────────────────────────────────────
+
+def reply_text(message: Any, finish_reason: str | None = None, model: str | None = None) -> str:
+    """The answer of a chat-completion message, its thinking (inline or out of band) dropped. A reply
+    cut off while thinking (an unclosed ``<think>``) has no answer: ""."""
+    content = getattr(message, "content", None) or ""
+    if finish_reason == "length":
+        logger.warning("reply of %s hit the output-token limit; it is truncated", model)
+    if "</think>" in content:
+        return content.rsplit("</think>", 1)[1].strip()
+    if content.lstrip().startswith("<think>"):
+        return ""
+    return content.strip()
+
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.S)
+
+
+def parse_json(text: str | None, schema: type[T]) -> T:
+    """``text`` as ``schema``: thinking and a Markdown fence dropped, else the first {...} block.
+    Raises ValueError when no valid object is found."""
+    text = (text or "").split("</think>")[-1].strip()
+    text = _FENCE.sub("", text).strip()
+    try:
+        return schema.model_validate(json.loads(text))
+    except (json.JSONDecodeError, ValueError):
+        pass
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            return schema.model_validate(json.loads(text[start:end + 1]))
+        except (json.JSONDecodeError, ValueError) as e:
+            raise ValueError(f"reply is not a valid {schema.__name__}: {e}; reply: {text[:300]!r}") from e
+    raise ValueError(f"reply has no JSON object; reply: {text[:300]!r}")
+
+
+def json_schema_format(schema: type[BaseModel]) -> dict[str, Any]:
+    """The ``response_format`` that constrains a reply to ``schema`` (OpenAI / vLLM guided decoding)."""
+    return {"type": "json_schema", "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()}}
