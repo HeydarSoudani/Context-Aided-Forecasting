@@ -20,10 +20,13 @@ def keys_of(url: str) -> set[str]:
     return {url_key(v) for v in web.url_variants(web.original_url(url)[0])} - {None}
 
 
-def scan(wanted: dict[str, dict[str, list]], on_match: Callable, label: str, note: Callable[[], str]) -> None:
+def scan(wanted: dict[str, dict[str, list]], on_match: Callable, label: str, note: Callable[[], str],
+         columns: list[str] | None = None) -> None:
     """``wanted``: day -> URL key -> the items that want it. ``on_match(item, row, day)`` gets the
-    article's ``url``, ``title`` and ``content``."""
+    article's ``columns`` (default ``url``, ``title`` and ``content``; ``url`` is always read)."""
     import pyarrow.parquet as pq
+
+    columns = list(dict.fromkeys(["url", *(columns or ["title", "content"])]))
 
     bar = console.step_bar(len(wanted), f"{label}: days", unit="day")
     for day in sorted(wanted):
@@ -33,7 +36,7 @@ def scan(wanted: dict[str, dict[str, list]], on_match: Callable, label: str, not
             rows = [i for i, u in enumerate(urls) if u and url_key(u) in keys]
             if not rows:
                 continue
-            for row in pq.read_table(path, columns=["url", "title", "content"]).take(rows).to_pylist():
+            for row in pq.read_table(path, columns=columns).take(rows).to_pylist():
                 for item in keys[url_key(row["url"])]:
                     on_match(item, row, day)
         bar.note = note()

@@ -104,6 +104,20 @@ def download(days: list[str], workers: int = 8) -> list[str]:
     return [d for d in todo if d in now]
 
 
+def doc_of(row: dict, day: str) -> Doc:
+    """One parquet row (``COLUMNS``) of a day as a document."""
+    return Doc(
+        doc_id=f"forecast_news/{row['id']}",
+        text=row["content"] or "",
+        title=row["title"] or "",
+        url=row["url"] or "",
+        source=row["source"] or "",
+        published=_iso(row["date_publish"]),
+        crawled=_iso(row["date"]),
+        meta={"partition": day, **({"description": row["description"]} if row["description"] else {})},
+    )
+
+
 def iter_day(day: str) -> Iterator[Doc]:
     """The articles of one downloaded day."""
     import pyarrow.parquet as pq
@@ -111,13 +125,4 @@ def iter_day(day: str) -> Iterator[Doc]:
     for path in sorted(day_dir(day).glob("articles_b*.parquet")):
         table = pq.read_table(path, columns=COLUMNS)
         for row in table.to_pylist():
-            yield Doc(
-                doc_id=f"forecast_news/{row['id']}",
-                text=row["content"] or "",
-                title=row["title"] or "",
-                url=row["url"] or "",
-                source=row["source"] or "",
-                published=_iso(row["date_publish"]),
-                crawled=_iso(row["date"]),
-                meta={"partition": day, **({"description": row["description"]} if row["description"] else {})},
-            )
+            yield doc_of(row, day)

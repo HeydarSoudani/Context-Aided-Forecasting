@@ -28,6 +28,11 @@ ANSWER_TYPES = ("binary", "mcq", "entity", "numeric", "range", "timeframe", "tim
 #   unlabelled   attached to the case without a relevance label
 ROLES = ("outcome", "supporting", "distractor", "unlabelled")
 
+# Version of the rule of ``Doc.available``: results that depend on documents' dates (the forecast-news
+# selection, the selection recall's lookup) record it, and are made again when it changes.
+# 2: a publication date later than the crawl date is ignored.
+DATE_RULE = 2
+
 
 @dataclass
 class Doc:
@@ -46,8 +51,13 @@ class Doc:
     def available(self) -> str | None:
         """Availability date = max(published, crawled): a page crawled after T0 is not pre-T0.
 
+        A publication date later than the crawl date is ignored: a page cannot be published after it
+        was crawled, so such a date is the site's "modified" stamp or an error (forecast-news has
+        2022 articles dated 2025 or 2043 that way), and the crawl date stands.
         None = undated: the document enters a pre-T0 pool only if ``available_by_design``.
         """
+        if self.published and self.crawled and self.published > self.crawled:
+            return self.crawled
         dates = [d for d in (self.published, self.crawled) if d]
         return max(dates) if dates else None
 

@@ -15,18 +15,18 @@ from utils.io import write_jsonl
 MAX_CHARS = 600
 
 
-def _cut(value: Any) -> Any:
+def cut(value: Any) -> Any:
     if isinstance(value, str) and len(value) > MAX_CHARS:
         return value[:MAX_CHARS] + f" ... [{len(value)} chars]"
     if isinstance(value, dict):
-        return {k: _cut(v) for k, v in value.items()}
+        return {k: cut(v) for k, v in value.items()}
     if isinstance(value, list):
-        return [_cut(v) for v in value]
+        return [cut(v) for v in value]
     return value
 
 
 def default_view(case: Case) -> dict:
-    return _cut(case.to_dict())
+    return cut(case.to_dict())
 
 
 def write(ctx, view: Callable[[Case], dict] | None = None) -> int:

@@ -41,6 +41,8 @@ defaults:
     min_words: 50               # shorter articles never enter
     score_words: 400            # words of an article (after its title) that BM25 scores
     seed: 0                     # background sample
+    own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
+                                #   on the days [its date - n, its date + n] (stages/corpus/recall.py)
 
   # ── reference (stage 2): y_hat, T0, y != y_hat ──────────────────────────────
   reference:
@@ -54,7 +56,7 @@ defaults:
   # ── relevance (stage 4): pre-T0 pool and r(d, k) ────────────────────────────
   relevance:
     window_days: 365       # pool from T0 - window_days ...
-    buffer_days: 2         # ... up to T0 - buffer_days (availability = max(published, crawled))
+    buffer_days: 2         # ... up to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
     retrievers: [bm25]     # pooled from every retriever, by question-only and by cause queries
     pool_depth: 50         # documents per query and retriever
     judges: []             # LLM judges (model names); all must say relevant

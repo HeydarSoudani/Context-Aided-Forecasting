@@ -23,7 +23,7 @@ from utils.paths import DatasetPaths
 class StageContext:
     dataset: str
     stage: str
-    previous: str | None          # the stage whose build file this one reads (None for source)
+    previous: str | None          # the stage whose cases this one reads (registry.cases_from; None for source)
     cfg: dict
     paths: DatasetPaths           # where this run writes (data_build/_limit/ for a --limit run)
     limit: int | None = None      # at most this many input cases

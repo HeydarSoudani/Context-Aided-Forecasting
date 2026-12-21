@@ -15,15 +15,25 @@ from utils.paths import STAGES   # the run order; also numbers the stage folders
 
 DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
 
-# Each stage reads the previous stage's build file and writes its own.
+# Each stage reads the cases of the last stage before it that writes cases, and writes its own.
 #   source            every dataset in our format, completed, invalid records removed
-#   corpus            stage 1: the merged corpus + each case's coverage
+#   corpus            stage 1: the merged corpus + each case's coverage (writes no cases)
 #   reference         stage 2: y_hat, T0, y != y_hat
 #   causes            stage 3: causes of the deviation, from post-T0 material
 #   relevance         stage 4: pre-T0 documents per cause
 #   filter            stage 5: difficulty rules (designed once we have data)
 #   export            the Task-1 and Task-2 releases
 SHARED = ("source", "corpus")   # run over all datasets at once
+# Stages that write no cases: their output is shared and sits at their folder's root only, and the
+# next stage reads the cases of the stage before them. Stage corpus changes no case: it builds the
+# merged corpus and records each case's coverage in 1_corpus/coverage.jsonl.
+NO_CASES = ("corpus",)
+
+
+def cases_from(name: str) -> str | None:
+    """The stage whose cases stage ``name`` reads: the last one before it that writes cases."""
+    before = [s for s in STAGES[:STAGES.index(name)] if s not in NO_CASES]
+    return before[-1] if before else None
 
 
 def _check(dataset: str) -> None:

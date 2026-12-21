@@ -1,13 +1,16 @@
 """The funnel: what a stage did to the cases of one dataset, in
-data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset).
+data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
+writes no cases, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
 
 Two counts, because a case can leave Task 2 and stay in Task 1:
   - cases:  read, written, and removed by reason (only source removes cases);
   - Task 2: eligible in, eligible out, and excluded by reason at this stage.
 ``metrics`` holds the stage's own numbers (its docstring lists them), ``config`` the options it ran
 with, and ``input`` the file it read with its date and size: when that file has changed since, the
-stage's output is stale (``build_dataset.py --status`` says so). The funnels are what the paper's
-dataset-statistics table is built from.
+stage's output is stale (``build_dataset.py --status`` says so). A stage after ``corpus`` also
+records ``corpus_version``, the version of the merged corpus it worked on: once one has, the corpus
+is frozen (stage corpus rebuilds it only when told to), and a stage whose version is no longer the
+corpus's is stale too. The funnels are what the paper's dataset-statistics table is built from.
 """
 
 from collections import Counter
@@ -15,8 +18,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dataset_creation.registry import NO_CASES
 from utils.io import file_signature, read_json, write_json
-from utils.paths import DatasetPaths
+from utils.paths import BUILD_ROOT, CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
 
 
 @dataclass
@@ -33,7 +37,15 @@ class StageResult:
 
 def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
            limit: int | None = None) -> dict:
-    entry = {
+    """Writes the dataset's funnel entry of the stage; returns it."""
+    entry = make_entry(stage, result, cfg_used, input_file, limit)
+    write_json(paths.funnel_file(stage), entry)
+    return entry
+
+
+def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
+               limit: int | None = None) -> dict:
+    return {
         "n_in": result.n_in,
         "n_out": result.n_out,
         "removed": dict(result.removed.most_common()),
@@ -44,19 +56,38 @@ def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict,
         "config": cfg_used,
         "limit": limit,
         "input": {"file": str(input_file), "signature": file_signature(input_file)} if input_file else None,
+        **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
         "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    write_json(paths.funnel_file(stage), entry)
-    return entry
+
+
+def corpus_version() -> str | None:
+    """The version of the merged corpus as it is now (its manifest); None when it is not built."""
+    return read_json(CORPUS_MANIFEST).get("version") if CORPUS_MANIFEST.is_file() else None
+
+
+def uses_corpus(stage: str) -> bool:
+    """The stages after corpus work on the merged corpus."""
+    return STAGES.index(stage) > STAGES.index("corpus")
+
+
+def shared_file(stage: str, root: Path = BUILD_ROOT) -> Path:
+    """The one funnel file of a stage that writes no cases: {dataset: entry}."""
+    return stage_root(stage, root) / "funnel.json"
 
 
 def read(paths: DatasetPaths, stage: str) -> dict | None:
     """The stage's funnel entry for this dataset; None when the stage has not run."""
+    if stage in NO_CASES:
+        path = shared_file(stage, paths.root)
+        return read_json(path).get(paths.name) if path.is_file() else None
     path = paths.funnel_file(stage)
     return read_json(path) if path.is_file() else None
 
 
 def stale(entry: dict) -> bool:
-    """Whether the file the stage read has changed since it ran."""
+    """Whether the file the stage read, or the corpus it worked on, has changed since it ran."""
     source = entry.get("input")
-    return bool(source) and file_signature(Path(source["file"])) != source["signature"]
+    if source and file_signature(Path(source["file"])) != source["signature"]:
+        return True
+    return "corpus_version" in entry and entry["corpus_version"] != corpus_version()

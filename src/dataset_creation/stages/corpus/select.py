@@ -18,8 +18,8 @@ One month at a time; the months not done yet run in a pool of ``corpus.workers``
 Writes data_build/1_corpus/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
 row format of the corpus (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
 ``background: true``; and <YYYY-MM>.stats.json with the counts and the signature of the cases
-it used. A month is ``done`` while its cases, their queries and windows, the options and its
-downloaded days are the ones it was selected with; else it is ``stale`` and selected again.
+it used. A month is ``done`` while its cases, their queries and windows, the options, the date rule
+(``schema.DATE_RULE``) and its downloaded days are the ones it was selected with; else it is ``stale`` and selected again.
 
 Memory: a month holds its English articles and their BM25 index in memory; the pilot month (88k
 articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``corpus.workers`` months
@@ -42,6 +42,7 @@ import yaml
 
 from dataset_creation.corpora import forecast_news
 from dataset_creation.pipeline import console
+from dataset_creation.schema import DATE_RULE
 from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 from utils.paths import MERGED_CORPUS, DatasetPaths
@@ -124,8 +125,9 @@ def cases_of_month(windows: list[CaseWindow], month: str) -> list[CaseWindow]:
 
 
 def signature(windows: list[CaseWindow], opts: dict) -> str:
-    """Changes when a case, its query or its window changes, or an option does."""
-    h = hashlib.sha1(json.dumps(opts, sort_keys=True).encode())
+    """Changes when a case, its query or its window changes, an option does, or the date rule
+    (``schema.DATE_RULE``: the articles' dates decide which are inside a window)."""
+    h = hashlib.sha1(json.dumps({**opts, "date_rule": DATE_RULE}, sort_keys=True).encode())
     for w in sorted(windows, key=lambda w: w.case_id):
         h.update(f"{w.case_id}\t{w.start}\t{w.end}\t{w.query}\n".encode())
     return h.hexdigest()

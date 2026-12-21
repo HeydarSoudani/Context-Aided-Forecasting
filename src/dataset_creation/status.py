@@ -17,7 +17,7 @@ def show(stages: list[str], config: Path) -> None:
         for dataset in registry.DATASETS:
             paths = DatasetPaths(dataset)
             entry = funnel.read(paths, name)
-            if entry is None or not paths.stage_file(name).is_file():
+            if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):
                 rows.append([dataset, "not run", "", "", "", ""])
             else:
                 rows.append([dataset, entry["finished"][:16].replace("T", " "),

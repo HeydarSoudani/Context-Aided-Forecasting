@@ -12,7 +12,8 @@ source and corpus run on all datasets at once (the forecast-news download and th
 are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
 data_build/ has one folder per stage, numbered in run order (0_source, 1_corpus, 2_reference, ...).
 Every stage writes there, per dataset, data_build/<n>_<stage>/<dataset>/cases.jsonl, a sample to
-read by hand (sample.jsonl), and its counts, metrics and config (funnel.json). A --limit run
+read by hand (sample.jsonl), and its counts, metrics and config (funnel.json); stage corpus, which
+changes no case, writes these once for all datasets at data_build/1_corpus/. A --limit run
 writes the same files under data_build/_limit/ and leaves the real output alone.
 See experiments/dataset_creation/README.md.
 """
@@ -83,8 +84,9 @@ if __name__ == "__main__":
 
 #   Stage corpus (all datasets; no internet needed)
 #   Steps: 1 select, 2 build, 3 coverage
-#   Output: data_build/1_corpus/ (corpus.jsonl, selected.jsonl, manifest.json, selection/) and
-#   data_build/1_corpus/<dataset>/ (cases.jsonl, sample.jsonl, funnel.json)
+#   Output, all in data_build/1_corpus/: corpus.jsonl, selected.jsonl, manifest.json, selection/,
+#   own_in_forecast_news/, and for every dataset at once coverage.jsonl, funnel.json, sample.jsonl.
+#   No cases.jsonl: stage reference reads the cases of stage source
 
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
 

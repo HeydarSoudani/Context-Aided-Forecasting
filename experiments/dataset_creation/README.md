@@ -75,9 +75,13 @@ A run prints one block per step, one line per dataset, and a closing table:
 |---|---|---|---|
 | 1 | select | the forecast-news articles that enter the corpus, one month at a time, `corpus.workers` months at once; only the months not done for the current cases | `stages/corpus/select.py` |
 | 2 | build | `data_build/1_corpus/corpus.jsonl`, rebuilt only when an input changed | `stages/corpus/build.py` |
-| 3 | coverage | per case, the documents the corpus holds in its window (`meta.coverage`) | `stages/corpus/coverage.py` |
+| 3 | coverage | per case, the documents the corpus holds in its window, the forecast-news days it lacks, its 10 best selected titles, and the selection recall of its own documents (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/recall.py` |
 
-It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds.
+It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds, as long as the corpus is not frozen.
+
+- **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `corpus.jsonl`. The stages after `corpus` record the version they used in their funnel (`corpus_version`). Once a full run of one of them has, the corpus is frozen: step 2 refuses to rebuild it, even when an input changed, unless `corpus.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the corpus's.
+- **Selection recall.** Do the question's words reach the material a case needs? A case's own documents (not its outcome document) were collected for its question by the dataset's authors. Step 3 looks each one up by URL in forecast-news (days `[date - corpus.own_lookup_days, date + own_lookup_days]`, cached in `1_corpus/own_in_forecast_news/<dataset>.json`) and counts, per role, the ones dated in the case's window (`pre_t1`), those with a copy the selection could reach (`in_forecast_news`: English, long enough, dated in the window) and those it chose for the case (`found`). The funnel sums them in `metrics.selection_recall`. Few of the datasets' documents are in forecast-news (CC-News covers some outlets only), so the counts are small.
+- **The sample** shows, per case, the question, its coverage and its 10 best selected titles with date and BM25 score.
 
 ### A case never leaves Task 1
 
@@ -85,7 +89,7 @@ Only `source` removes cases: a record that fails its checks is valid for neither
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
+`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). Stage `corpus` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`. `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
 | File | Content |
 |---|---|
@@ -132,12 +136,14 @@ The corpus is one file shared by all datasets, `data_build/1_corpus/corpus.jsonl
 |---|---|
 | `id` | `<part>/<local id>`, the id the cases refer to |
 | `title`, `content` | `content` is the whole text |
-| `date` | availability date = max(published, crawled); `null` when undated |
+| `date` | availability date = max(published, crawled), ignoring a publication date later than the crawl date; `null` when undated |
 | `url` | |
 | `part` | the dataset, or `forecast_news` |
 | `available_by_design` | undated, but the dataset declares it available at forecast time (Dr-CiK) |
 
-It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`. Next to it, `selected.jsonl` lists the forecast-news documents selected for each case, and `manifest.json` the counts per part, the duplicates and the inputs. Stage `corpus` rebuilds all three whenever an input changed, then writes each case's coverage to `meta.coverage`.
+It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`.
+
+Next to it, `selected.jsonl` lists per case the forecast-news documents selected for it, `docs: [[doc_id, date, score], ...]` (with a fourth element, the forecast-news id, when the article was a duplicate and `doc_id` is the copy kept), and `top`, its 10 best with their title. `manifest.json` holds the version, the counts per part, the duplicates, the overlap of the selections (case-document pairs over distinct documents) and the inputs. Stage `corpus` rebuilds all three whenever an input changed (unless the corpus is frozen), then writes each case's coverage to `coverage.jsonl` (`{case_id, dataset, coverage}`, every dataset in one file).
 
 forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the corpus. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/corpus/select.py`), one month at a time: per case whose window `[T1 - corpus.window_before_days, T1 + corpus.window_after_days]` overlaps the month, the `corpus.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers), plus as many random English articles of the same days as background. English = fastText lid.176 P ≥ `corpus.english_min_prob`; articles under `corpus.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
 
@@ -151,7 +157,8 @@ data_raw/corpora/forecast-news/             the downloaded days of the external 
 data_build/0_source/<dataset>/              cases.jsonl, documents.jsonl, removed.jsonl, sample.jsonl, funnel.json
 data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
-data_build/1_corpus/<dataset>/              cases.jsonl, sample.jsonl, funnel.json
+data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
+data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
 data_build/<n>_<stage>/<dataset>/           the same for every later stage (2_reference ... 6_export)
 data_build/_limit/                          what --limit runs write, in the same layout
 data/<dataset>/task1/                     queries.jsonl, qrels.txt

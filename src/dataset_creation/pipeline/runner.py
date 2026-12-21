@@ -3,7 +3,9 @@
 ``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: its cases in
 cases.jsonl, a sample to read by hand in sample.jsonl, and its counts, metrics and config in
-funnel.json. A ``--limit`` run writes the same files under data_build/_limit/.
+funnel.json. Stage corpus writes no cases: its coverage, funnel and sample sit at the root of
+data_build/1_corpus/ (``registry.NO_CASES``). A ``--limit`` run writes the same files under
+data_build/_limit/.
 """
 
 import traceback
@@ -39,9 +41,7 @@ def resolve_stages(stage: str) -> list[str]:
 
 
 def context(dataset: str, stage: str, config: Path, limit: int | None = None) -> StageContext:
-    order = list(registry.STAGES)
-    i = order.index(stage)
-    return StageContext(dataset=dataset, stage=stage, previous=order[i - 1] if i else None,
+    return StageContext(dataset=dataset, stage=stage, previous=registry.cases_from(stage),
                         cfg=load_config(config, dataset), limit=limit,
                         paths=DatasetPaths(dataset, BUILD_ROOT if limit is None else LIMIT_ROOT))
 

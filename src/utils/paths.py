@@ -55,6 +55,7 @@ def stage_root(stage: str, root: Path = BUILD_ROOT) -> Path:
 
 
 MERGED_CORPUS = stage_root("corpus")     # the merged corpus (corpus.jsonl) and the forecast-news selection
+CORPUS_MANIFEST = MERGED_CORPUS / "manifest.json"   # its counts, inputs and version (stage corpus, build.py)
 
 
 @dataclass(frozen=True)
