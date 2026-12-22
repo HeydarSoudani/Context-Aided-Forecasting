@@ -21,7 +21,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its hooks (`datasets/<name>/reference.py`) |
+| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and judge (`datasets/<name>/reference.py`) |
 | `--model` | the LLM of the LLM stages (overrides `llm.model`): a Hugging Face id for `vllm`, litellm's name for `api` (`openrouter/<vendor>/<model>`, `anthropic/<model>`, ...). Needs `--backend` |
 | `--backend` | turns on the LLM part of a stage (`reference`: the judge): `vllm` (serve the model on this node's GPUs) or `api` (a hosted model through litellm). Without it no LLM is called: rules only |
 | `--workers` | LLM calls at once (overrides `llm.workers`) |
@@ -34,7 +34,7 @@ The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`
 
 ### The LLMs (`src/llm/`)
 
-One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_component`: `api` calls a hosted model through litellm (keys from the environment or `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...), `vllm` starts a vLLM server on the job's GPUs for the run and stops it at the end (`llm/server.py`). vLLM is not in this project's venv: the server runs with the Python of DRA_Uncertainty's vLLM venv (`CAF_VLLM_PYTHON`, set by the launcher). The options are the config's `llm` section. JSON replies are parsed into Pydantic models (vLLM constrains them to the schema). Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. The prompts are in `src/dataset_creation/prompts/<step>/`.
+One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_component`: `api` calls a hosted model through litellm (keys from the environment or `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...), `vllm` starts a vLLM server on the job's GPUs for the run and stops it at the end (`llm/server.py`). vLLM is not in this project's venv: the server runs with the Python of DRA_Uncertainty's vLLM venv (`CAF_VLLM_PYTHON`, set by the launcher). The options are the config's `llm` section. JSON replies are parsed into Pydantic models (vLLM constrains them to the schema). Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task such as its judge (`pipeline/prompts.py`).
 
 ## Stages
 
@@ -48,7 +48,17 @@ One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
-`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its module in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows.
+`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
+
+Every stage package is built the same way:
+
+| File | Content |
+|---|---|
+| `__init__.py` | the spec, the step names (`STEPS`), and the function that runs the steps in order |
+| `<step>.py` | one module per step |
+| `contract.py` | what a dataset provides for the stage, with the defaults (`source`, `reference`) |
+| `report.py` | what the stage prints, its metrics and sample view, and its part of `--status` |
+| `outputs.py` | what the stage leaves behind for later stages to read (`corpus`) |
 
 ### The steps of `source`
 
@@ -56,11 +66,11 @@ Each step runs over every dataset before the next begins, and skips what is alre
 
 | # | Step | What it does | Code |
 |---|---|---|---|
-| 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `stages/source/download.py`, `datasets/<name>/download.py` |
-| 2 | load | each release as it is, in our format | `stages/source/load.py`, `datasets/<name>/load.py` |
+| 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `stages/source/download.py`, `datasets/<name>/source/download.py` |
+| 2 | load | each release as it is, in our format | `stages/source/load.py`, `datasets/<name>/source/load.py` |
 | 3 | forecast-news | the days of the external corpus the cases need, once for all datasets | `stages/source/forecast_news.py`, `corpora/forecast_news.py` |
-| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/source/complete.py`, `datasets/<name>/complete.py`, `recovery/` |
-| 5 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `expectations/` |
+| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/source/complete.py`, `datasets/<name>/source/complete.py`, `stages/source/recovery/` |
+| 5 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/source/expectations.py`, `expectations/` |
 | 6 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate; a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
 | 7 | write | cases, documents, removed cases, sample, funnel | `stages/source/write.py` |
 
@@ -100,16 +110,16 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 
 | # | Step | What it does | Code |
 |---|---|---|---|
-| 1 | prepare | the cases (with `--limit N` the first N, the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/values.py` |
-| 2 | rules | no LLM: the dataset's gold fields, prices and annotations, and the public records of what was expected (`expectations/`). Each case is **found** (with dated expectations), **impossible** (with a reason) or **open** | `datasets/<name>/reference.py`, `rules` |
-| 3 | judge | only with `--backend`, only the open cases, only if the dataset has one: an LLM answers the closed question the dataset defines, without seeing y. The same three results | `datasets/<name>/reference.py`, `judge` |
+| 1 | prepare | the cases (with `--limit N` the first N, the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/prepare.py` |
+| 2 | rules | no LLM: the dataset's gold fields, prices and annotations, and the public records of what was expected (`expectations/`). Each case is **found** (with dated expectations), **impossible** (with a reason) or **open** | `stages/reference/rules.py`; `rules` of `datasets/<name>/reference.py` |
+| 3 | judge | only with `--backend`, only the open cases, only if the dataset has one: an LLM answers the closed question the dataset defines, without seeing y. The same three results | `stages/reference/judge.py`; `judge` of `datasets/<name>/reference.py` |
 | 4 | select | T0 and ŷ from the dated expectations. The prevailing one on a day: a market's favourite, or what most statements of the last `view_days` say (numbers and dates: their median). T0 is the day it was wrong and held most strongly against y, the latest of equal ones; ŷ is that expectation | `stages/reference/select.py` |
 | 5 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
-| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts and the timeline), `judged.jsonl` (what the judge returned), sample, funnel (counts of the rules and of the judge apart) | `stages/reference/__init__.py` |
+| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts and the timeline), `judged.jsonl` (what the judge returned), sample, funnel (counts of the rules and of the judge apart) | `stages/reference/write.py`, `report.py` |
 
 Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `expectation_right_throughout` (select); `no_deviation`, `not_prevailing`, `t0_after_outcome` (check). No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
-What a dataset can define is in `stages/reference/hooks.py`. So far:
+Between the steps a case travels as a `Work` record (`stages/reference/work.py`). What a dataset can define is in `stages/reference/contract.py`. So far:
 
 | Dataset | Rules | Judge |
 |---|---|---|
@@ -149,7 +159,7 @@ Only `source` removes cases: a record that fails its checks is valid for neither
 
 `--status` compares that last entry with the file as it is now: when the stage before has run again since, the stage's row says `CHANGED: run again`.
 
-A stage module can define `sample_view(case)` to show only what a reader has to check.
+A stage can define `sample_view(case)` (in its `report.py`) to show only what a reader has to check.
 
 ### The unified format (stage `source`)
 
@@ -217,11 +227,13 @@ data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cau
 
 ## Adding a source dataset
 
-1. Create the package `src/dataset_creation/datasets/<name>/`: `__init__.py` (what the release is; `INFO`, `RAW`), `download.py` with `download(cfg) -> str` and `load.py` with `load(cfg) -> (list[Case], list[Doc])`.
-2. If the release withholds something that can be fetched, add `complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/complete.py`; the shared parts are in `recovery/`). `FETCHES = False` when it only fills in (`datasets/drcik/complete.py`).
+A dataset is one package with one part per stage, each written against that stage's contract.
+
+1. Create the package `src/dataset_creation/datasets/<name>/`: `__init__.py` (what the release is; `INFO`, `RAW`) and `source/` with `download.py` (`download(cfg) -> str`) and `load.py` (`load(cfg) -> (list[Case], list[Doc])`). The contract is `stages/source/contract.py`.
+2. If the release withholds something that can be fetched, add `source/complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/source/complete.py`; the shared parts are in `stages/source/recovery/`). `FETCHES = False` when it only fills in (`datasets/drcik/source/complete.py`).
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-5. Optionally, add checks (a `CHECKS` list in the package's `__init__.py`), hooks for stage `reference` (`reference.py`, see `stages/reference/hooks.py`), or replace a later stage with a module of its name.
+5. For stage `reference`, add `reference.py` with `rules`, and later `judge` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
 
 ## Dataset notes
 
@@ -244,14 +256,14 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **Split `memory` (200)** has a hindsight causal graph per question in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
 - **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
 - **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
-- **Text recovery.** Step complete recovers the text of the documents named by URL only (`src/dataset_creation/datasets/reform/complete.py`, config `datasets.reform.source.complete`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
+- **Text recovery.** Step complete recovers the text of the documents named by URL only (`src/dataset_creation/datasets/reform/source/complete.py`, config `datasets.reform.source.complete`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
 
 ### worldreasoner
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs; the time budget is `source.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
-- **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check removes them for having no question.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step complete fetches it (`src/dataset_creation/datasets/worldreasoner/source/complete.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.source.complete` in the config sets what runs; the time budget is `source.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
+- **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`source/polymarket.py`, through the one Polymarket client in `expectations/polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check removes them for having no question.
 - **Their daily prices** are fetched too (Polymarket's data API, `v2/prices-history`, at most 15 days per request; the CLOB price history was retired), one series per outcome, into `data_raw/worldreasoner/recovered/prices.jsonl`, and put in `meta.market.prices` ({option: [[day, price], ...]}). Stage `reference` builds ŷ and T0 from them (direct path).
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
@@ -264,5 +276,5 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **No question in words.** It is written from a fixed template (`derived = ["question"]`).
 - **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and marked `task2_excluded = "source/no_answer"`: their documents and roles are usable, but Task 2 needs the outcome.
 - **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
-- **Step complete dates every document** (`datasets/drcik/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
+- **Step complete dates every document** (`datasets/drcik/source/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
 - `intermediate.gt_evidence` lists the statements a forecaster has to find.

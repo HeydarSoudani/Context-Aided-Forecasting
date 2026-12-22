@@ -1,4 +1,5 @@
-"""What a dataset gives stage reference: the module ``datasets/<name>/reference.py``, every part optional.
+"""What a dataset gives stage reference: the module ``datasets/<name>/reference.py``, every part optional
+(``Hooks`` holds the defaults).
 
 The two parts that find what was expected:
 
@@ -20,8 +21,9 @@ What it can say about its cases (the default is below):
     USE_CORPUS             False: the dataset has no selected forecast-news articles
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
-    expectations_needed(case)   the outside records to fetch for it, beside its market match
-                           (expectations/fetch.py, run by stage source)
+    expectations_needed(case)   the outside records to fetch for it, beside its market match:
+                           {"kalshi": (series, month) pairs, "steo": months} (default: none). Asked by
+                           stage source, step expectations, which fetches them
     known(case)            the day the outcome became known (default T1): T0 is before it
     fixed_t0(case)         a T0 the dataset sets (default None: step select picks it)
     latest_date(case, cfg, known)   the last date of a document given to the judge (default: buffer_days
@@ -106,13 +108,14 @@ class Hooks:
     judge = None
 
     def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "rules", "judge", "framing", "outcome", "known", "fixed_t0", "latest_date", "report"):
+        for name in ("USE_CORPUS", "rules", "judge", "framing", "outcome", "expectations_needed", "known", "fixed_t0",
+                     "latest_date", "report"):
             if hasattr(module, name):
                 setattr(self, name, getattr(module, name))
 
     @classmethod
     def of(cls, dataset: str) -> "Hooks":
-        return cls(registry.step(dataset, "reference"))
+        return cls(registry.module(dataset, "reference"))
 
     @staticmethod
     def rules(case: Case, cfg: dict, docs: dict) -> Found:
@@ -125,6 +128,10 @@ class Hooks:
     @staticmethod
     def outcome(case: Case, cfg: dict) -> str | None:
         return case.answer
+
+    @staticmethod
+    def expectations_needed(case: Case) -> dict:
+        return {}
 
     @staticmethod
     def known(case: Case) -> str | None:

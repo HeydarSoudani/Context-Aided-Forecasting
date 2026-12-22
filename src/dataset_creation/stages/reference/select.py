@@ -1,5 +1,6 @@
 """Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
-every dataset, whether the rules or the judge found them.
+every dataset, whether the rules or the judge found them (``run``; a case that is not found leaves Task 2
+here, with the dataset's reason or ``open``).
 
 ``days_of`` turns the expectations into a timeline of the prevailing expectation, one ``Day`` each:
   daily        the expectation of the day as it is (a market's favourite);
@@ -28,7 +29,9 @@ from collections import Counter
 from dataclasses import dataclass
 
 from dataset_creation.stages.reference import values
-from dataset_creation.stages.reference.hooks import Expectation, Found, shift
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found, shift
+from dataset_creation.stages.reference.work import State
+from utils import console
 
 
 @dataclass
@@ -114,3 +117,25 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     if not against:
         return None, days, "expectation_right_throughout"
     return max(against, key=lambda d: (d.against, d.date)), days, None
+
+
+def run(state: State) -> None:
+    hooks, cfg = state.hooks, state.cfg
+    for w in state.todo:
+        case, r = w.case, w.found
+        info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part, **r.info, "y": w.y}
+        if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
+            info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
+        if r.status != FOUND:
+            state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
+            continue
+        fixed = hooks.fixed_t0(case)
+        w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed)
+        info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
+                    timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
+        if w.day is None:
+            state.exclude(case, reason)
+            continue
+        case.t0 = fixed or w.day.date
+        state.chosen.append(w)
+    console.line(state.ctx.dataset, f"{len(state.chosen):,}/{len(state.todo):,} cases with T0 and y_hat")

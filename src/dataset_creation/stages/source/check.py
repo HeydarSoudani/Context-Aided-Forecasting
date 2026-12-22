@@ -23,9 +23,9 @@ import json
 import re
 from typing import Callable
 
-from dataset_creation.datasets.common import day
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import Case
+from utils.normalize import day
 
 Check = Callable[[Case], str | None]
 

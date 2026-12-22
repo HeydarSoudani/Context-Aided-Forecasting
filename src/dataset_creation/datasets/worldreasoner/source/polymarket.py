@@ -3,7 +3,8 @@
 Their ids carry the Polymarket market (condition) id (72 single markets) or event id (16
 multi-outcome events). ``fetch`` gets the wording from Polymarket's public Gamma API into
 data_raw/worldreasoner/recovered/markets.jsonl; ``fetch_prices`` the daily price of every outcome
-over the market's life from its data API into prices.jsonl (one row per outcome token). ``apply``
+over the market's life from its data API into prices.jsonl (one row per outcome token). Both ask
+through the client of expectations/polymarket.py. ``apply``
 fills the question, the criteria (the market's description) and the options (its outcomes) of the
 cases, marks them ``meta.hydrated_from = "polymarket"``, and puts the prices in
 ``meta.market.prices``: {option: [[day, price], ...]}. A price is the market's probability of the
@@ -18,18 +19,13 @@ import json
 from collections import defaultdict
 from datetime import date
 
-from dataset_creation.datasets.common import day, decode_json
 from dataset_creation.datasets.worldreasoner import OUT
-from dataset_creation.pipeline import console
-from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
+from dataset_creation.expectations.polymarket import DAY, GAMMA, Client, stamp
 from dataset_creation.schema import Case
+from utils import console
 from utils.io import append_jsonl, iter_jsonl
+from utils.normalize import day, decode_json
 
-GAMMA = "https://gamma-api.polymarket.com/markets"
-PRICES = "https://data-api.polymarket.com/v2/prices-history"   # the CLOB prices-history was retired in 2026
-PRICE_SPAN_DAYS = 15   # the longest span one request may ask for
-DAY = 86400
-EVENTS = "https://gamma-api.polymarket.com/events"
 MARKET_FIELDS = ("question", "description", "outcomes", "startDate", "endDate", "closedTime", "slug", "clobTokenIds")
 
 
@@ -64,32 +60,25 @@ def markets() -> dict[str, dict]:
 def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
     """Fetch the markets not fetched yet; returns counts. ``failed``: Polymarket did not answer
     (worth another run); ``not_found``: it answered and has no such market."""
-    import requests
-
-    have, session, counts = markets(), requests.Session(), defaultdict(int)
-    session.headers["User-Agent"] = USER_AGENT
-    throttle = Throttle(interval)
+    have, client, counts = markets(), Client(interval, timeout=40), defaultdict(int)
 
     def ask(url: str, **params):
         """(the JSON answer or None, whether Polymarket answered)."""
-        r, status = get(session, url, throttle, params=params or None)
-        try:
-            return (r.json() if r is not None else None), status != "error"
-        except ValueError:
-            return None, False
+        found, status = client.ask(url, **params)
+        return found, status != "error"
 
     def one(qid: str) -> str:
         """Fetch one question; returns what happened to it."""
         cid, eid = market_id(qid), event_id(qid)
         if eid is not None:
-            event, answered = ask(f"{EVENTS}/{eid}")
+            event, answered = ask(f"{GAMMA}/events/{eid}")
             if not isinstance(event, dict) or not event.get("title"):
                 return "not_found" if answered else "failed"
             append_jsonl(OUT / "markets.jsonl", {"question_id": qid, "kind": "event", **_event_row(event)})
             return "fetched"
-        rows, answered = ask(GAMMA, condition_ids=cid, closed="true")
+        rows, answered = ask(f"{GAMMA}/markets", condition_ids=cid, closed="true")
         if not rows and answered:  # a market still open is not returned with closed=true
-            rows, answered = ask(GAMMA, condition_ids=cid)
+            rows, answered = ask(f"{GAMMA}/markets", condition_ids=cid)
         market = next((m for m in rows or [] if (m.get("conditionId") or "").lower() == cid.lower()), None)
         if market is None:
             return "not_found" if answered else "failed"
@@ -146,42 +135,25 @@ def prices() -> dict[str, dict[str, list]]:
 
 
 def _span(market: dict) -> tuple[int, int] | None:
-    from datetime import datetime, timezone
-
     def ts(value) -> int | None:
         d = day(value)
-        return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp()) if d else None
+        return stamp(d) if d else None
     start, end = ts(market.get("startDate")), ts(market.get("closedTime")) or ts(market.get("endDate"))
     return (start, end + DAY) if start and end and end >= start else None
 
 
 def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
-    """The daily prices of the outcomes not fetched yet, over each market's life (start to close), in
-    spans of PRICE_SPAN_DAYS. Returns counts; ``failed``: the API did not answer (worth another run)."""
-    import requests
-    from datetime import datetime, timezone
-
+    """The daily prices of the outcomes not fetched yet, over each market's life (start to close).
+    Returns counts; ``failed``: the API did not answer (worth another run)."""
     have = {(r["question_id"], r["token_id"]) for r in iter_jsonl(OUT / "prices.jsonl")} \
         if (OUT / "prices.jsonl").is_file() else set()
-    fetched, session, counts = markets(), requests.Session(), defaultdict(int)
-    session.headers["User-Agent"] = USER_AGENT
-    throttle = Throttle(interval)
+    fetched, client, counts = markets(), Client(interval, timeout=40), defaultdict(int)
 
     def one(qid: str, outcomes: list[tuple[str, str]], span: tuple[int, int]) -> None:
         """Fetch the prices of the outcomes of one question not fetched yet."""
         for option, token in outcomes:
-            points, ok = {}, True
-            for start in range(span[0], span[1], PRICE_SPAN_DAYS * DAY):
-                end = min(start + PRICE_SPAN_DAYS * DAY, span[1])
-                r, status = get(session, PRICES, throttle, params={"tokenId": token, "start": start, "end": end,
-                                                                   "bucketSeconds": DAY})
-                if r is None:
-                    ok = status != "error"
-                    break
-                for p in (r.json().get("data") or []):
-                    d = datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()
-                    points[d] = p["price"]
-            if not ok:
+            points, status = client.price_history(token, *span)
+            if status == "error":
                 counts["failed"] += 1
                 continue
             append_jsonl(OUT / "prices.jsonl", {"question_id": qid, "option": option, "token_id": token,

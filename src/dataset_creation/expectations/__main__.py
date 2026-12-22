@@ -3,10 +3,10 @@
 import argparse
 
 from dataset_creation import registry
-from dataset_creation.expectations import fetch as fetching, matches
+from dataset_creation.expectations import matches
+from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import Case
 from utils.io import iter_jsonl
-from utils.paths import DatasetPaths
 
 
 def cases_of(dataset: str) -> list[Case]:
@@ -19,7 +19,9 @@ def main() -> None:
     ap.add_argument("--dataset", choices=registry.DATASETS)
     args = ap.parse_args()
     if args.what == "fetch":
-        print(fetching.run({d: cases_of(d) for d in registry.DATASETS}, print))
+        from dataset_creation.stages.source import expectations as step   # the pipeline's own step
+
+        print(step.run({d: cases_of(d) for d in registry.DATASETS}, print)[1])
         return
     if not args.dataset:
         ap.error(f"{args.what} needs --dataset")

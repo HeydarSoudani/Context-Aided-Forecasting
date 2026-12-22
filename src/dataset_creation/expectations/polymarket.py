@@ -5,7 +5,8 @@ outcomes), in which matches.py looks for matches: far fewer requests than a sear
 (data_raw/expectations/polymarket/events.jsonl) and the daily prices of the outcomes they need
 (prices.jsonl). An outcome is known by its label: the group title in an event of several yes/no
 markets (its price is that of "yes"), the outcome's name in an event of one market.
-(The 88 questions WorldReasoner took from Polymarket are fetched by its own step complete.)
+(The 88 questions WorldReasoner took from Polymarket are fetched by its own step complete, with the
+``Client`` of this module: the one place that knows Polymarket's APIs.)
 """
 
 import gzip
@@ -17,10 +18,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
-from dataset_creation.datasets.common import day, decode_json
 from dataset_creation.expectations import ROOT
-from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
 from utils.io import append_jsonl, iter_jsonl
+from utils.normalize import day, decode_json
+from utils.web import USER_AGENT, Throttle, fetch as get
 
 OUT = ROOT / "polymarket"
 GAMMA = "https://gamma-api.polymarket.com"
@@ -56,21 +57,48 @@ def slim(event: dict) -> dict:
 
 
 class Client:
-    """Requests from several threads, one session each, under one throttle."""
+    """Polymarket's public APIs. Requests from several threads, one session each, under one throttle."""
 
-    def __init__(self, interval: float):
-        self.throttle, self.local, self.failed = Throttle(interval), threading.local(), 0
+    def __init__(self, interval: float, timeout: int = 20):
+        self.throttle, self.timeout, self.local, self.failed = Throttle(interval), timeout, threading.local(), 0
 
-    def json(self, url: str, **params):
+    def ask(self, url: str, **params) -> tuple[object, str]:
+        """(the JSON answer or None, status): ``ok``; ``gone`` (Polymarket answered: no such thing);
+        ``error`` (it did not answer: worth another run)."""
         import requests
         if not hasattr(self.local, "session"):
             self.local.session = requests.Session()
             self.local.session.headers["User-Agent"] = USER_AGENT
-        r, status = get(self.local.session, url, self.throttle, timeout=20, params=params or None)
+        r, status = get(self.local.session, url, self.throttle, timeout=self.timeout, params=params or None)
         if r is None:
             self.failed += status == "error"
-            return None
-        return r.json()
+            return None, status
+        try:
+            return r.json(), "ok"
+        except ValueError:
+            self.failed += 1
+            return None, "error"
+
+    def json(self, url: str, **params):
+        return self.ask(url, **params)[0]
+
+    def price_history(self, token: str, start: int, end: int) -> tuple[dict[str, float], str]:
+        """The daily price of one outcome token from ``start`` to ``end`` (Unix seconds), asked in spans of
+        SPAN_DAYS: ({day: price}, status). A status other than ``ok`` is that of the span the API did
+        not give; the days before it are returned."""
+        points: dict[str, float] = {}
+        for first in range(start, end, SPAN_DAYS * DAY):
+            got, status = self.ask(PRICES, tokenId=token, start=first, end=min(first + SPAN_DAYS * DAY, end), bucketSeconds=DAY)
+            if got is None:
+                return points, status
+            for p in got.get("data") or []:
+                points[datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()] = p["price"]
+        return points, "ok"
+
+
+def stamp(d: str) -> int:
+    """A day as Unix seconds (UTC midnight)."""
+    return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp())
 
 
 @lru_cache(maxsize=1)
@@ -155,20 +183,10 @@ def fetch(matches: list[dict], say, workers: int = 6) -> dict:
         events.cache_clear()
         counts["events"] += 1
 
-    def stamp(d: str) -> int:
-        return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp())
-
     def one(item: tuple[dict, dict]) -> tuple[dict, dict, dict | None]:
         event, outcome = item
-        points: dict[str, float] = {}
-        end = stamp(event["closed"]) + DAY
-        for start in range(stamp(event["start"]), end, SPAN_DAYS * DAY):
-            got = client.json(PRICES, tokenId=outcome["token"], start=start, end=min(start + SPAN_DAYS * DAY, end), bucketSeconds=DAY)
-            if got is None:
-                return event, outcome, None
-            for p in got.get("data") or []:
-                points[datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()] = p["price"]
-        return event, outcome, points
+        points, status = client.price_history(outcome["token"], stamp(event["start"]), stamp(event["closed"]) + DAY)
+        return event, outcome, points if status == "ok" else None
 
     todo = {}
     for match in matches:

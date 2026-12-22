@@ -40,7 +40,7 @@ from datetime import date
 from dataset_creation.expectations import guidance, kalshi, official
 from dataset_creation.expectations.survival import Survival
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference.hooks import Expectation, Found, found, impossible, shift, still_open
+from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
 from dataset_creation.stages.reference.markets import from_prices
 
 KALSHI = {"us_cpi_monthly_change": "cpi", "us_core_cpi_monthly_change": "core_cpi", "us_payroll_monthly_growth": "payrolls",

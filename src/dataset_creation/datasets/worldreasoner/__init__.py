@@ -7,8 +7,8 @@ In stage source:
   load       the questions, their events and causal links, and every article of their pools
              (URL, date; no text);
   complete   what the release withholds: the wording of the 88 Polymarket questions
-             (``polymarket.py``) and the article text, fetched again and verified against the
-             release's hashes (``complete.py``, ``spans.py``).
+             (``source/polymarket.py``) and the article text, fetched again and verified against the
+             release's hashes (``source/complete.py``, ``source/spans.py``).
 
 What the release gives us (checked 2026-12-17):
   - NO article text: only URLs, dates and hashes. A document has text only once ``complete``

@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 
 from dataset_creation.expectations import ROOT
-from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
+from utils.web import USER_AGENT, Throttle, fetch as get
 
 STEO = ROOT / "steo"
 STEO_URL = "https://www.eia.gov/outlooks/steo/archives/{issue}_base.xlsx"

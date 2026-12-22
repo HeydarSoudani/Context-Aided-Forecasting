@@ -17,10 +17,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import quantiles
 
+from dataset_creation.pipeline.paths import BUILD_ROOT, CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
 from dataset_creation.registry import NO_CASES
 from utils.io import file_signature, read_json, write_json
-from utils.paths import BUILD_ROOT, CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
 
 
 @dataclass
@@ -91,3 +92,11 @@ def stale(entry: dict) -> bool:
     if source and file_signature(Path(source["file"])) != source["signature"]:
         return True
     return "corpus_version" in entry and entry["corpus_version"] != corpus_version()
+
+
+def quartiles(numbers: list[float]) -> dict | None:
+    """min, the three quartiles and max of a metric; None without values."""
+    if not numbers:
+        return None
+    q = quantiles(numbers, n=4, method="inclusive") if len(numbers) > 1 else [numbers[0]] * 3
+    return {"min": min(numbers), "q1": q[0], "median": q[1], "q3": q[2], "max": max(numbers)}

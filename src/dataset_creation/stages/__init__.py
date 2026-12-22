@@ -1,11 +1,8 @@
-"""The stages, in the order of ``registry.STAGES``. Each one's docstring is its spec: its steps,
-its exclusion reasons, its metrics and what its sample shows.
+"""The stages, in the order of ``registry.STAGES`` (the one list of them, with what each does).
 
-    source/      every dataset in our format, completed, checked      (all datasets at once)
-    corpus/      the merged corpus and each case's coverage            (all datasets at once)
-    reference/   y_hat, T0, y != y_hat                                 (per dataset; LLM)
-    causes       causes of the deviation, from post-T0 material        (per dataset; stub)
-    relevance    pre-T0 documents per cause                            (per dataset; stub)
-    filter       validity and difficulty rules                         (per dataset; stub)
-    export       the Task-1 and Task-2 releases                        (per dataset; stub)
+A stage is a package: its ``__init__`` is its spec (its steps, its exclusion reasons, its metrics, what
+its sample shows) and runs the steps in order; each step is a module of the same name; ``contract.py``
+says what a dataset provides for it; ``report.py`` holds what it prints and its part of ``--status``.
+``source`` and ``corpus`` run on all datasets at once (``run_all(run)``), the others per dataset
+(``run(ctx)``). causes, relevance, filter and export are specs only so far, one module each.
 """

@@ -28,9 +28,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.corpus.build import CORPUS_FILE, selected_for
-from dataset_creation.stages.reference.hooks import Hooks, shift
-from dataset_creation.pipeline import console
+from dataset_creation.stages.corpus.outputs import CORPUS_FILE, selected_for
+from dataset_creation.stages.reference.contract import Hooks, shift
+from utils import console
 
 CUES = re.compile(
     r"\b(expect(?:s|ed|ing|ation|ations)?|forecast(?:s|ed|ers?|ing)?|predict(?:s|ed|ion|ions)?|"

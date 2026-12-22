@@ -7,9 +7,10 @@ article_maintext, article_publish_date, article_download_date, news_source).
 
 import pandas as pd
 
-from dataset_creation.datasets.common import day, short_hash
-from dataset_creation.datasets.openforesight.download import split_file, splits
+from dataset_creation.datasets.common import short_hash
+from dataset_creation.datasets.openforesight.source.download import split_file, splits
 from dataset_creation.schema import Case, Doc, DocRef
+from utils.normalize import day
 
 
 def _s(v) -> str:

@@ -17,7 +17,7 @@ from typing import Any, Callable, Sequence, TypeVar
 
 from pydantic import BaseModel
 
-from dataset_creation.pipeline import console
+from utils import console
 from utils.io import iter_jsonl
 
 T = TypeVar("T", bound=BaseModel)

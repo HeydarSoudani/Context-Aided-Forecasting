@@ -10,9 +10,10 @@ that document has ``min_words`` words.
 import re
 from urllib.parse import urljoin, urlsplit
 
-from dataset_creation.recovery import web
-from dataset_creation.recovery.extract import ACCEPTED, extract_html
 from dataset_creation.schema import Doc
+from dataset_creation.stages.source.recovery import wayback
+from dataset_creation.stages.source.recovery.extract import ACCEPTED, extract_html
+from utils import web
 
 
 def host(url: str) -> str:
@@ -59,10 +60,10 @@ def _filing_page(session, url: str, sec_session, sec_throttle, throttle, tried: 
         tried.append(f"sec:{status}")
         if r is not None and r.text:
             return r.text, "sec", False
-    rows, answered = web.cdx(session, throttle, url, tries=6 if extended else 4)
+    rows, answered = wayback.cdx(session, throttle, url, tries=6 if extended else 4)
     transient = not answered
     for stamp in reversed(rows[-(4 if extended else 2):]):   # filings do not change: latest first
-        r, status = web.fetch(session, web.capture_url(stamp, url), throttle, tries=3)
+        r, status = web.fetch(session, wayback.capture_url(stamp, url), throttle, tries=3)
         tried.append(f"wayback:{stamp}:{status}")
         transient |= status == "error"
         if r is not None and r.text:

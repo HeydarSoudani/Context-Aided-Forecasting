@@ -3,10 +3,10 @@
 import csv
 import json
 
-from dataset_creation.datasets.common import day
 from dataset_creation.datasets.drcik import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import read_json
+from utils.normalize import day
 
 QUESTION = "What will the {variable} of {entity} be from {start} to {end} ({steps} values, one every {frequency})?"
 

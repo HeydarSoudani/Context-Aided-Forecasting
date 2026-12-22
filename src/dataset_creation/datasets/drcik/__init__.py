@@ -8,7 +8,7 @@ In stage source:
              is unpacked (Dr-CiK_public/: tasks/, documents/, benchmark_manifest.json);
   load       one case per task, with its documents and their roles;
   complete   nothing to fetch (the answers of the 80 human tasks are withheld for good); every
-             document gets a date: its header's, else the forecast date (complete.py).
+             document gets a date: its header's, else the forecast date (source/complete.py).
 
 What the release gives us (checked 2026-12-17):
   - no question in words: a history, a horizon and a description of the series. The
@@ -16,7 +16,7 @@ What the release gives us (checked 2026-12-17):
   - the answer is the future series (a JSON list). It is public for the 199 synthetic
     tasks (split dev) and withheld for the 80 human tasks (split test): empty answer;
   - the documents are synthetic and undated. The benchmark gives them to the forecaster
-    at forecast time, so they are ``available_by_design``; step complete dates them (complete.py); the forecast time
+    at forecast time, so they are ``available_by_design``; step complete dates them (source/complete.py); the forecast time
     (``question_start``) is the last timestamp of the history;
   - ``gt_evidence`` lists the statements a forecaster has to find (public tasks only).
 """

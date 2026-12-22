@@ -14,18 +14,21 @@ A forecast-deviation cause retrieval pipeline. It converts public forecasting da
 ```
 src/
 ├── dataset_creation/        the conversion pipeline
-│   ├── registry.py          source datasets (DATASETS) and the stages (order: STAGES in utils/paths.py)
+│   ├── registry.py          the source datasets (DATASETS) and the stages in run order (STAGES): the one list of each
 │   ├── schema.py            Case, Doc, Reference, Cause: the record every stage reads and writes
-│   ├── pipeline/            runner, stage context, funnel, sample, console (what a run prints)
-│   ├── stages/              one module per stage; source/ and corpus/ hold one file per step
-│   ├── datasets/<name>/     one package per source dataset: download.py, load.py, optional complete.py
-│   ├── recovery/            fetching and extracting text a release names by URL only (shared by the complete steps)
-│   ├── corpora/             external corpora (forecast-news), duplicate keys, language ID
-│   └── prompts/             the prompts of the LLM steps
-└── utils/                   paths, JSON(L) I/O, YAML configs, the LLM call
+│   ├── pipeline/            the framework, which knows no stage and no dataset: runner, stage context, funnel,
+│   │                        sample, the stage folders (paths.py), --status, LLM calls and their prompts
+│   ├── stages/<stage>/      one package per stage: __init__ (its spec; runs its steps), one module per step,
+│   │                        contract.py (what a dataset provides for it), report.py (what it prints)
+│   ├── datasets/<name>/     one package per source dataset, one part per stage: source/ (download, load,
+│   │                        complete and their helpers), reference.py (its rules and judge)
+│   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID
+│   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
+├── llm/                     the LLM backends (api through litellm, vllm)
+└── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
 ├── dataset_creation/        build_dataset.py (the CLI) and its README
-└── configs/                 build_dataset.yaml
+└── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
 data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_corpus/ (the merged
@@ -36,6 +39,8 @@ research/                    reports/, research_notes/, papers/, thesis/: not co
 
 `data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
+The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and a stage reads another stage's output only through that stage's `outputs.py`.
+
 ## Installation
 
 ```bash
@@ -44,7 +49,7 @@ source scripts/_activate.sh         # venv + src/ on PYTHONPATH (+ Snellius modu
 cp .env.example .env                # paths and OPENROUTER_API_KEY
 ```
 
-`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The data roots are set in `src/utils/paths.py`:
+`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`):
 
 - `CAF_RAW_ROOT` defaults to `data_raw/`.
 - `CAF_BUILD_ROOT` defaults to `data_build/`.

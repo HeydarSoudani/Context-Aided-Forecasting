@@ -16,26 +16,18 @@ T0 is not known yet, so the counts are an upper bound of a pre-T0 pool.
 
 The cases themselves are not written again: they are those of stage source, unchanged, and the
 stages after corpus read them there. ``run`` returns the rows of one dataset, its funnel entry and
-its sample; the stage writes them for all datasets at once (``stages/corpus/__init__.py``).
+its sample; the stage writes them for all datasets at once (``Run.collect`` and ``write_shared``, pipeline/runner.py).
 A case without coverage is counted, not excluded; an undated case has coverage null.
 """
 
 from datetime import date, timedelta
-from statistics import quantiles
 
 from dataset_creation.corpora import forecast_news
 from dataset_creation.pipeline.context import StageContext
-from dataset_creation.pipeline.funnel import StageResult
+from dataset_creation.pipeline.funnel import StageResult, quartiles
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.corpus import build, recall
+from dataset_creation.stages.corpus import outputs, recall
 from utils.io import iter_jsonl
-
-
-def _quartiles(values: list[int]) -> dict | None:
-    if not values:
-        return None
-    q = quantiles(values, n=4, method="inclusive") if len(values) > 1 else [values[0]] * 3
-    return {"min": min(values), "q1": q[0], "median": q[1], "q3": q[2], "max": max(values)}
 
 
 def coverage(case: Case, own: dict[str, Doc], selected: list, before: int, after: int,
@@ -66,7 +58,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     cfg = ctx.cfg["corpus"]
     cases = ctx.read_input()
     docs = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.inputs.docs_file("source")))}
-    selected = build.selected_for(f"{ctx.dataset}/")
+    selected = outputs.selected_for(f"{ctx.dataset}/")
     selects = cfg.get("select", True) and "forecast_news" in (cfg.get("external") or [])
     local = set(forecast_news.local_days()) if selects else None
     copies = {}
@@ -93,17 +85,17 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
         "corpus": {k: manifest.get(k) for k in ("version", "documents", "parts", "duplicates", "cases_with_selection",
                                                  "selection_overlap")}
         | {"selection_months": len(manifest["selection_months"]),
-           "selection_complete": manifest["selection_complete"], "file": str(build.CORPUS_FILE)},
+           "selection_complete": manifest["selection_complete"], "file": str(outputs.CORPUS_FILE)},
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),
-        "coverage_own": _quartiles([c["own"] for c in cov]),
-        "coverage_selected": _quartiles([c["selected"] for c in cov]),
-        "coverage_total": _quartiles([c["total"] for c in cov]),
-        "after_t1": _quartiles([c["after_t1"] for c in cov]),
+        "coverage_own": quartiles([c["own"] for c in cov]),
+        "coverage_selected": quartiles([c["selected"] for c in cov]),
+        "coverage_total": quartiles([c["total"] for c in cov]),
+        "after_t1": quartiles([c["after_t1"] for c in cov]),
         "missing_days": (None if not selects else
                          {"cases_with_missing": sum(c["missing_days"] > 0 for c in cov),
-                          "per_case": _quartiles([c["missing_days"] for c in cov])}),
+                          "per_case": quartiles([c["missing_days"] for c in cov])}),
         # how much of the cases' own documents (in forecast-news, reachable) the topic selection chose
         "selection_recall": recall.totals(recalls) if selects else None,
         "own_in_forecast_news": {"documents_with_copy": len(copies)} if selects else None,

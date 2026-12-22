@@ -7,8 +7,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import web
+from utils import console
+from utils import web
 
 
 class Budget:

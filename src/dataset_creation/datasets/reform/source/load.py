@@ -7,10 +7,11 @@ no text here: step complete adds it.
 import json
 import sqlite3
 
-from dataset_creation.datasets.common import day, strip_html, yes_no
+from dataset_creation.datasets.common import strip_html, yes_no
 from dataset_creation.datasets.reform import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
+from utils.normalize import day
 
 EVIDENCE_SETS = ("e0", "e1")
 

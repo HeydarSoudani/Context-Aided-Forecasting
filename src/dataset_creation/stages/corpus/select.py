@@ -41,11 +41,11 @@ from pathlib import Path
 import yaml
 
 from dataset_creation.corpora import forecast_news
-from dataset_creation.pipeline import console
+from dataset_creation.pipeline.paths import MERGED_CORPUS, DatasetPaths
 from dataset_creation.schema import DATE_RULE
+from utils import console
 from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
-from utils.paths import MERGED_CORPUS, DatasetPaths
 
 SELECTION_DIR = MERGED_CORPUS / "selection" / "forecast_news"
 

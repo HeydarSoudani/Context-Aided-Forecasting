@@ -1,0 +1,50 @@
+"""What a dataset gives stage source: the package ``datasets/<name>/source/``.
+
+    download.py   download(cfg) -> str               step 1: the release into data_raw/<name>/; returns the
+                                                     line to print. A release without a download says what
+                                                     to place where.
+    load.py       load(cfg) -> (cases, documents)    step 2: the release as it is, in our format
+    complete.py   optional, step 4: what the release withholds, fetched again and verified
+        DEFAULTS                                     its options (``datasets.<name>.source.complete`` of
+                                                     the config goes over them); ``enabled`` is one
+        FETCHES = False                              optional: nothing is fetched, only ``apply`` runs
+        fetch(cases, docs, opts, budget, online) -> dict   everything that needs our forecast-news download
+                                                     or the network; resumable; its metrics, with ``finished``
+        apply(cases, docs)                           what was recovered so far, into the loaded cases
+        report(cases, docs, opts) -> dict            how far the recovery is
+        summary(metrics) -> str                      the line to print
+
+Helpers of these steps sit beside them (worldreasoner: polymarket.py, spans.py; reform: filings.py).
+``cfg`` is the dataset's resolved config. Step expectations asks the dataset's reference module what
+to fetch (``expectations_needed``, stages/reference/contract.py).
+"""
+
+from types import ModuleType
+
+from dataset_creation import registry
+
+COMPLETE = ("DEFAULTS", "fetch", "apply", "report", "summary")
+
+
+def _required(dataset: str, name: str) -> ModuleType:
+    module = registry.module(dataset, f"source.{name}")
+    if module is None or not hasattr(module, name):
+        raise ImportError(f"datasets/{dataset}/source/{name}.py must define {name}(cfg)")
+    return module
+
+
+def download(dataset: str):
+    return _required(dataset, "download").download
+
+
+def load(dataset: str):
+    return _required(dataset, "load").load
+
+
+def complete(dataset: str) -> ModuleType | None:
+    """The dataset's ``complete`` module; None when its release is complete."""
+    module = registry.module(dataset, "source.complete")
+    missing = [n for n in COMPLETE if module is not None and not hasattr(module, n)]
+    if missing:
+        raise ImportError(f"datasets/{dataset}/source/complete.py lacks {', '.join(missing)}")
+    return module

@@ -14,8 +14,9 @@ from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
+from dataset_creation.pipeline.paths import MERGED_CORPUS
+from dataset_creation.stages.corpus.outputs import CORPUS_FILE, MANIFEST_FILE
 from utils.io import iter_jsonl, write_jsonl
-from utils.paths import CORPUS_MANIFEST, MERGED_CORPUS
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),
              "AMZN": re.compile(r"\bamazon|\bamzn", re.I)}
@@ -52,7 +53,7 @@ def _find(text: str, company: str) -> dict | None:
 
 def _scan() -> list[dict]:
     out = []
-    with open(MERGED_CORPUS / "corpus.jsonl", "rb") as f:
+    with open(CORPUS_FILE, "rb") as f:
         for raw in f:
             if b"illion" not in raw or not any(n in raw for n in (b"vidia", b"VIDIA", b"NVDA", b"Meta", b"META", b"mazon", b"AMZN")):
                 continue
@@ -68,9 +69,9 @@ def _scan() -> list[dict]:
 @lru_cache(maxsize=1)
 def statements() -> list[dict]:
     """Every guidance statement of the corpus: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
-    if not CORPUS_MANIFEST.is_file():
+    if not MANIFEST_FILE.is_file():
         return []
-    path = MERGED_CORPUS / "guidance" / f"{json.loads(CORPUS_MANIFEST.read_text())['version']}.jsonl"
+    path = MERGED_CORPUS / "guidance" / f"{json.loads(MANIFEST_FILE.read_text())['version']}.jsonl"
     if not path.is_file():
         write_jsonl(path, _scan())
     return list(iter_jsonl(path))

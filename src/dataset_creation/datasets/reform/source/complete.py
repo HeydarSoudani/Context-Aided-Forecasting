@@ -33,14 +33,16 @@ import os
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from dataset_creation.corpora import lookup
 from dataset_creation.datasets.reform import OUT
-from dataset_creation.datasets.reform.filings import filing_one, host, is_filing
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import lookup, web
-from dataset_creation.recovery.extract import ACCEPTED, extract, judge
-from dataset_creation.recovery.passes import Budget, run_pass
-from dataset_creation.recovery.state import Store
+from dataset_creation.datasets.reform.source.filings import filing_one, host, is_filing
 from dataset_creation.schema import Case, Doc
+from dataset_creation.stages.source.recovery import wayback
+from dataset_creation.stages.source.recovery.extract import ACCEPTED, extract, judge
+from dataset_creation.stages.source.recovery.passes import Budget, run_pass
+from dataset_creation.stages.source.recovery.state import Store
+from utils import console
+from utils import web
 
 # Overridden by the config's datasets.reform.source.complete.
 DEFAULTS = {
@@ -157,9 +159,9 @@ _RANK = {"title_mismatch": 2, "too_short": 1}
 
 def page_one(session, throttle, doc: Doc, opts: dict, extended: bool, status=None):
     tried = []
-    stamps, _, transient = web.find_captures(session, throttle, doc.url, doc.published,
+    stamps, _, transient = wayback.find_captures(session, throttle, doc.url, doc.published,
                                              opts["max_captures"] * (3 if extended else 1), extended, status=status)
-    sources = [(f"wayback:{t}", web.capture_url(t, u), throttle, t) for t, u in stamps]
+    sources = [(f"wayback:{t}", wayback.capture_url(t, u), throttle, t) for t, u in stamps]
     if opts["live"]:
         sources.append(("live", web.original_url(doc.url)[0], None, None))
     best: tuple[str, float | None, int] = ("", None, 0)

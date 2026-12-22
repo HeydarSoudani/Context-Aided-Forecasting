@@ -7,7 +7,7 @@ it did choose says whether selecting by the question's words reaches the materia
 It is counted only over the copies the selection could reach: English (P >= ``english_min_prob``),
 at least ``min_words`` words, and dated in the case's window [T1 - window_before_days, T1].
 
-``lookup``: the forecast-news copies of a dataset's documents, found by URL (``recovery/lookup.py``)
+``lookup``: the forecast-news copies of a dataset's documents, found by URL (``corpora/lookup.py``)
 on the downloaded days [date - own_lookup_days, date + own_lookup_days] around each document's date.
 Cached in data_build/1_corpus/own_in_forecast_news/<dataset>.json until the documents, the downloaded
 days, the options or the date rule (``schema.DATE_RULE``) change. It looks up the documents of every case of the dataset, also in a
@@ -23,11 +23,11 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from dataset_creation.corpora import forecast_news
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import lookup as url_lookup
+from dataset_creation.corpora import lookup as url_lookup
+from dataset_creation.pipeline.paths import MERGED_CORPUS
 from dataset_creation.schema import DATE_RULE, Case, Doc
+from utils import console
 from utils.io import read_json, write_json
-from utils.paths import MERGED_CORPUS
 
 CACHE_DIR = MERGED_CORPUS / "own_in_forecast_news"
 SKIP_ROLES = ("outcome",)   # reports the answer: not material to select before it

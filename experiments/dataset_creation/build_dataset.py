@@ -6,8 +6,8 @@
     python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --backend vllm
     python experiments/dataset_creation/build_dataset.py --status
 
-Stages (in order): source, corpus, reference, causes, relevance, filter, export.
---stage takes one stage, 'all', or a range 'from:to' (either end may be empty).
+--stage takes one stage, 'all', or a range 'from:to' (either end may be empty). --help lists the stages
+in order; the one list of them is dataset_creation/registry.py.
 
 source and corpus run on all datasets at once (the forecast-news download and the merged corpus
 are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
@@ -28,8 +28,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # works without _activate.sh
 
-from dataset_creation import registry, status  # noqa: E402
-from dataset_creation.pipeline import console, runner  # noqa: E402
+from dataset_creation import registry  # noqa: E402
+from dataset_creation.pipeline import runner, status  # noqa: E402
+from utils import console  # noqa: E402
 from utils.paths import CONFIG_DIR  # noqa: E402
 
 
@@ -50,9 +51,10 @@ def _config_llm(argv: list[str]) -> dict:
 
 def main() -> None:
     llm_cfg = _config_llm(sys.argv[1:])
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
+    ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
     # ── Stage ───────────────────────────────────────────────────────────────
-    ap.add_argument("--stage", default="all", help="a stage (source, corpus, reference, causes, relevance, filter, export), 'all', or 'from:to'")
+    ap.add_argument("--stage", default="all", help=f"a stage ({', '.join(registry.STAGES)}), 'all', or 'from:to'")
     ap.add_argument("--status", action="store_true", help="print how far every stage and step is, and run nothing")
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
     # ── Reference ───────────────────────────────────────────────────────────

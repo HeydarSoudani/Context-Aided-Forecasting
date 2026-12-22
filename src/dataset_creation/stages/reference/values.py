@@ -13,22 +13,15 @@ date in the unit y is given in. ``compare`` says how y differs from y_hat:
 
 import math
 import re
-import unicodedata
 from datetime import date
 
-from dataset_creation.datasets.common import day
+from utils.normalize import day, name_key
 
 OPTION_TYPES = ("binary", "mcq", "range", "time_series")
 _NUMBER = re.compile(r"[-+]?(?:\d[\d,]*\.?\d*|\.\d+)(?:e[-+]?\d+)?", re.I)
 _QUARTER = re.compile(r"Q([1-4])\s+(\d{4})", re.I)
 _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billion": 1e9, "bn": 1e9, "b": 1e9,
           "trillion": 1e12, "tn": 1e12}
-
-
-def name_key(text: str) -> str:
-    s = unicodedata.normalize("NFKD", text or "")
-    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
 def number(text: str) -> float | None:

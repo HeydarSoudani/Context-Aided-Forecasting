@@ -5,24 +5,29 @@ A stage is a module of ``stages/``. Two kinds:
     download and the merged corpus are shared, so one dataset cannot be built alone;
   - the later stages run per dataset (``run(ctx)``).
 
-A dataset is a package of ``datasets/`` (see its docstring for the modules it has).
+A dataset is a package of ``datasets/``: one sub-package or module per stage it takes part in
+(``source/``, ``reference.py``, ...), each written against that stage's contract
+(``stages/<stage>/contract.py``).
 """
 
 import importlib
 from types import ModuleType
 
-from utils.paths import STAGES   # the run order; also numbers the stage folders of data_build/
-
 DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
 
+# The stages in run order, each with what it does: the one list of them (the command line's help and
+# ``--status`` print it). The order also numbers the stage folders of data_build/ (pipeline/paths.py).
 # Each stage reads the cases of the last stage before it that writes cases, and writes its own.
-#   source            every dataset in our format, completed, invalid records removed
-#   corpus            stage 1: the merged corpus + each case's coverage (writes no cases)
-#   reference         stage 2: y_hat, T0, y != y_hat
-#   causes            stage 3: causes of the deviation, from post-T0 material
-#   relevance         stage 4: pre-T0 documents per cause
-#   filter            stage 5: difficulty rules (designed once we have data)
-#   export            the Task-1 and Task-2 releases
+STAGE_INFO = {
+    "source": "every dataset in our format, completed, invalid records removed",
+    "corpus": "stage 1: the merged corpus and each case's coverage (writes no cases)",
+    "reference": "stage 2: y_hat, T0, y != y_hat",
+    "causes": "stage 3: causes of the deviation, from post-T0 material",
+    "relevance": "stage 4: pre-T0 documents per cause",
+    "filter": "stage 5: validity and difficulty rules (designed once we have data)",
+    "export": "the Task-1 and Task-2 releases",
+}
+STAGES = tuple(STAGE_INFO)
 SHARED = ("source", "corpus")   # run over all datasets at once
 # Stages that write no cases: their output is shared and sits at their folder's root only, and the
 # next stage reads the cases of the stage before them. Stage corpus changes no case: it builds the
@@ -47,15 +52,16 @@ def dataset(name: str) -> ModuleType:
     return importlib.import_module(f"{__package__}.datasets.{name}")
 
 
-def step(dataset: str, name: str) -> ModuleType | None:
-    """The dataset's module for a step (stage source: download, load, complete) or a stage's hooks
-    (reference); None without one."""
+def module(dataset: str, name: str) -> ModuleType | None:
+    """A module of the dataset's package, ``datasets/<dataset>/<name>.py`` (``name`` may be dotted:
+    "source.load", "reference"); None without one. What each must hold is the contract of the stage
+    that asks for it (``stages/<stage>/contract.py``)."""
     _check(dataset)
-    module = f"{__package__}.datasets.{dataset}.{name}"
+    full = f"{__package__}.datasets.{dataset}.{name}"
     try:
-        return importlib.import_module(module)
+        return importlib.import_module(full)
     except ModuleNotFoundError as e:
-        if e.name != module:
+        if e.name != full:
             raise
     return None
 

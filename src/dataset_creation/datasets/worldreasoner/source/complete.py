@@ -31,15 +31,18 @@ import gzip
 import json
 from collections import Counter, defaultdict
 
-from dataset_creation.datasets.worldreasoner import OUT, RAW, polymarket
-from dataset_creation.datasets.worldreasoner.spans import coverage_pct, prior_spans, try_page, verify
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import lookup, web
-from dataset_creation.recovery.passes import Budget, run_pass
-from dataset_creation.recovery.state import Store
-from dataset_creation.recovery.web import BROWSER_AGENT, Throttle, original_url
+from dataset_creation.corpora import lookup
+from dataset_creation.datasets.worldreasoner import OUT, RAW
+from dataset_creation.datasets.worldreasoner.source import polymarket
+from dataset_creation.datasets.worldreasoner.source.spans import coverage_pct, prior_spans, try_page, verify
 from dataset_creation.schema import Case, Doc
+from dataset_creation.stages.source.recovery import wayback
+from dataset_creation.stages.source.recovery.passes import Budget, run_pass
+from dataset_creation.stages.source.recovery.state import Store
+from utils import console
+from utils import web
 from utils.io import iter_jsonl
+from utils.web import BROWSER_AGENT, Throttle, original_url
 
 # Overridden by the config's datasets.worldreasoner.source.complete.
 DEFAULTS = {
@@ -72,9 +75,9 @@ def fetch_one(session, throttle: Throttle, manifest: dict, spans: list[dict], pi
     ``no_capture`` (no capture found), ``mismatch`` (captures fetched, no span matched)."""
     have = dict(have or {})
     start, tried, verdict = len(have), [], ""
-    stamps, how, transient = web.find_captures(session, throttle, manifest["url"], manifest.get("published_date"),
+    stamps, how, transient = wayback.find_captures(session, throttle, manifest["url"], manifest.get("published_date"),
                                                max_captures, extended, pinned=(pin or {}).get("timestamp"), status=status)
-    sources = [(f"wayback:{t}", web.capture_url(t, u), throttle) for t, u in stamps]
+    sources = [(f"wayback:{t}", wayback.capture_url(t, u), throttle) for t, u in stamps]
     if live:
         sources.append(("live", original_url(manifest["url"])[0], None))
     for k, (name, target, th) in enumerate(sources, 1):

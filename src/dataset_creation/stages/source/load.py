@@ -1,6 +1,6 @@
 """Stage source, step 2, load: each release as it is, in our format (``schema.py``).
 
-The dataset's loader (``datasets/<name>/load.py``) maps the release's own keys to ours. It records
+The dataset's loader (``datasets/<name>/source/load.py``) maps the release's own keys to ours. It records
 and does not interpret: no T0, no pre- or post-T0 label. A field the dataset lacks stays empty;
 the only fields built here are template-based and listed in ``case.derived``. What a release
 withholds (text, wording) is still missing after this step: step complete adds it.
@@ -8,9 +8,9 @@ withholds (text, wording) is still missing after this step: step complete adds i
 
 from collections import Counter
 
-from dataset_creation import registry
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import ANSWER_TYPES, ROLES, Case, Doc
+from dataset_creation.stages.source import contract
 
 
 def consistent(cases: list[Case], docs: list[Doc]) -> None:
@@ -31,7 +31,7 @@ def consistent(cases: list[Case], docs: list[Doc]) -> None:
 
 
 def run(ctx: StageContext) -> tuple[list[Case], list[Doc]]:
-    cases, docs = registry.step(ctx.dataset, "load").load(ctx.cfg)
+    cases, docs = contract.load(ctx.dataset)(ctx.cfg)
     docs = list(docs)
     if ctx.limit is not None:
         cases = cases[:ctx.limit]

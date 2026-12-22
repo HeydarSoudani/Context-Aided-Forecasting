@@ -112,7 +112,7 @@ datasets:
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
     # stage source, step complete: the text of the documents the release names by URL only
-    # (datasets/reform/complete.py; every option and its default: DEFAULTS there). FRED series
+    # (datasets/reform/source/complete.py; every option and its default: DEFAULTS there). FRED series
     # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
     source:
       complete:
@@ -127,7 +127,7 @@ datasets:
         min_title_match: 0.6   # ... and this share of the title's words
 
   worldreasoner:
-    # stage source, step complete: what the release withholds (datasets/worldreasoner/complete.py;
+    # stage source, step complete: what the release withholds (datasets/worldreasoner/source/complete.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
     # stopped (funnel: complete.finished = false when the time budget ended it). Needs internet.
     source:

@@ -7,7 +7,7 @@ award), the event's daily favourite is what was expected. The others are open.
 
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets
-from dataset_creation.stages.reference.hooks import Found
+from dataset_creation.stages.reference.contract import Found
 
 
 def rules(case: Case, cfg: dict, docs: dict) -> Found:

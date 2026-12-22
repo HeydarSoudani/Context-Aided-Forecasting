@@ -8,7 +8,7 @@ id, title, source, date (crawl date), date_publish, date_modify, url, content, a
 We do not copy the whole corpus. Stage source downloads the parquet files of the days the cases
 need (``days_needed``: the union of [T1 - window_before_days, T1 + window_after_days] over the
 dated datasets) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``recovery/lookup.py``). Stage corpus chooses from these days the
+own documents up in them (``corpora/lookup.py``). Stage corpus chooses from these days the
 articles that enter the merged corpus (``stages/corpus/select.py``).
 """
 
@@ -17,8 +17,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Iterable, Iterator
 
-from dataset_creation.pipeline import console
 from dataset_creation.schema import Doc
+from utils import console
 from utils.paths import CORPUS_ROOT
 
 HF_REPO = "shash42/forecast-news"

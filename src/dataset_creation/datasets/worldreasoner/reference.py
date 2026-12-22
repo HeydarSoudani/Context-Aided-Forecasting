@@ -40,10 +40,10 @@ itself (the fight, the vote), not what moved the market.
 
 from datetime import date
 
-from dataset_creation.datasets.worldreasoner import polymarket
+from dataset_creation.datasets.worldreasoner.source import polymarket
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets, values
-from dataset_creation.stages.reference.hooks import Expectation, Found, found, impossible, shift, still_open
+from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
 from dataset_creation.stages.reference.markets import timeline
 
 SEVERAL_SUM = 1.5   # outcome prices summing to more at close: several options won (not one answer)

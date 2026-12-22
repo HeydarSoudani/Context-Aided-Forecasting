@@ -17,10 +17,11 @@ import gzip
 import json
 from collections import defaultdict
 
-from dataset_creation.datasets.common import day, decode_json, yes_no
+from dataset_creation.datasets.common import yes_no
 from dataset_creation.datasets.worldreasoner import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
+from utils.normalize import day, decode_json
 
 ANSWER_TYPE = {"binary": "binary", "mcq": "mcq", "quantity": "numeric", "timeframe": "timeframe"}
 

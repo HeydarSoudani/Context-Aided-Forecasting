@@ -13,10 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.pipeline import console, sample
+from dataset_creation.pipeline import sample
+from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
-from utils.paths import BUILD_ROOT, LIMIT_ROOT, DatasetPaths
+from dataset_creation.pipeline.paths import BUILD_ROOT, LIMIT_ROOT, DatasetPaths
+from utils import console
+from utils.io import write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
 
 
@@ -66,6 +69,7 @@ class Run:
     contexts: dict[str, StageContext]
     failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
     summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
+    samples: dict[str, list[dict]] = field(default_factory=dict)   # dataset -> its sample rows (``collect``)
 
     def active(self) -> list[StageContext]:
         return [c for d, c in self.contexts.items() if d not in self.failed]
@@ -83,6 +87,21 @@ class Run:
     def finish(self, ctx: StageContext, result: StageResult, view=None) -> dict:
         self.summaries[ctx.dataset] = finish(ctx, result, view)
         return self.summaries[ctx.dataset]
+
+    def collect(self, ctx: StageContext, result: StageResult, cases: list, view) -> dict:
+        """``finish`` for a stage that writes no cases (``registry.NO_CASES``): the dataset's funnel
+        entry and its sample of ``cases`` are kept, and ``write_shared`` writes them once for all
+        datasets. Returns the entry."""
+        self.summaries[ctx.dataset] = funnel.make_entry(ctx.stage, result, ctx.cfg.get(ctx.stage, {}), ctx.input_file(), ctx.limit)
+        self.samples[ctx.dataset] = [view(c) for c in sample.draw(ctx.cfg, cases)]
+        return self.summaries[ctx.dataset]
+
+    def write_shared(self, sample_file: Path) -> None:
+        """The stage's one funnel file ({dataset: entry}) and one sample file, at the stage's root. A
+        dataset that failed keeps no entry and no sample."""
+        root = next(iter(self.contexts.values())).paths.root
+        write_json(funnel.shared_file(self.stage, root), {d: self.summaries[d] for d in self.contexts if d in self.summaries})
+        write_jsonl(sample_file, (r for d in self.contexts if d in self.samples for r in self.samples[d]))
 
 
 def describe(summary: dict) -> str:

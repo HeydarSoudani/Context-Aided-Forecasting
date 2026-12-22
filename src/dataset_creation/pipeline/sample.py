@@ -29,10 +29,13 @@ def default_view(case: Case) -> dict:
     return cut(case.to_dict())
 
 
+def draw(cfg: dict, cases: list[Case]) -> list[Case]:
+    """``report.sample_size`` of the cases, with the config's seed."""
+    report = cfg.get("report") or {}
+    return random.Random(report.get("seed", 0)).sample(cases, min(report.get("sample_size", 50), len(cases)))
+
+
 def write(ctx, view: Callable[[Case], dict] | None = None) -> int:
-    cfg = ctx.cfg.get("report") or {}
     prefix = f"{ctx.stage}/"
     worked_on = [c for c in ctx.written if c.task2_excluded is None or c.task2_excluded.startswith(prefix)]
-    rng = random.Random(cfg.get("seed", 0))
-    picked = rng.sample(worked_on, min(cfg.get("sample_size", 50), len(worked_on)))
-    return write_jsonl(ctx.paths.sample_file(ctx.stage), ((view or default_view)(c) for c in picked))
+    return write_jsonl(ctx.paths.sample_file(ctx.stage), ((view or default_view)(c) for c in draw(ctx.cfg, worked_on)))

@@ -27,7 +27,7 @@ import yaml
 
 from dataset_creation.expectations import polymarket
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference.values import name_key
+from utils.normalize import name_key
 from utils.paths import CONFIG_DIR
 
 FOLDER = CONFIG_DIR / "market_matches"

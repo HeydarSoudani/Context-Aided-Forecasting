@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Iterable
 
 from dataset_creation.pipeline.funnel import StageResult
+from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import Case, Doc
 from utils.io import iter_jsonl, write_jsonl
-from utils.paths import DatasetPaths
 
 
 @dataclass

@@ -1,6 +1,6 @@
 """Stage source, step 4, complete: what a release withholds, fetched again and verified.
 
-For a dataset with a ``complete.py`` (worldreasoner: article text, Polymarket wording and prices;
+For a dataset with a ``source/complete.py`` (contract.py) (worldreasoner: article text, Polymarket wording and prices;
 reform: the documents named by URL only; drcik: a date for every document, nothing fetched):
 
   fetch    everything that needs our forecast-news download or the network, within the time
@@ -22,12 +22,12 @@ Metrics, in the funnel under ``complete``: what each pass did, how far the recov
 
 import time
 
-from dataset_creation import registry
-from dataset_creation.pipeline import console
 from dataset_creation.pipeline.context import StageContext
-from dataset_creation.recovery.passes import Budget, job_hours_left
-from dataset_creation.recovery.web import Online
 from dataset_creation.schema import Case, Doc
+from dataset_creation.stages.source import contract
+from dataset_creation.stages.source.recovery.passes import Budget, job_hours_left
+from utils import console
+from utils.web import Online
 
 
 def options(ctx: StageContext, module) -> dict:
@@ -47,7 +47,7 @@ def budget(cfg: dict) -> Budget:
 def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, budget: Budget) -> tuple[dict | None, dict | None, str]:
     """(the step's metrics, the options used, the line to print); the first two are None when the
     dataset has nothing to complete."""
-    module = registry.step(ctx.dataset, "complete")
+    module = contract.complete(ctx.dataset)
     if module is None:
         return None, None, "nothing to complete"
     opts = options(ctx, module)

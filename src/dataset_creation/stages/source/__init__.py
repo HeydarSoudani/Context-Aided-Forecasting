@@ -6,8 +6,7 @@ Seven steps, each over every dataset before the next begins; each skips what is 
   2. load            each release as it is, in our format                         (load.py)
   3. forecast-news   the days of the external corpus the cases need, once         (forecast_news.py)
   4. complete        what a release withholds, fetched again and verified         (complete.py)
-  5. expectations    what people expected, from outside records: prices of matched markets, official
-                     forecasts (dataset_creation/expectations), once, for the rules of stage reference
+  5. expectations    what people expected, from outside records, once                (expectations.py)
   6. check           invalid cases removed; cases without an answer leave Task 2  (check.py)
   7. write           cases, documents, removed cases, sample, funnel              (write.py)
 
@@ -21,18 +20,18 @@ A dataset that fails a step is reported and left out of the following steps; the
 and the run ends with an error. This is the only stage that removes cases.
 
 Files, per dataset, in data_build/0_source/<dataset>/ (``write.py``); a ``--limit`` run writes
-them under data_build/_limit/ and leaves the real output alone.
+them under data_build/_limit/ and leaves the real output alone. What a dataset provides for the
+steps: contract.py; the closing table and ``--status``: report.py.
 """
 
 from collections import Counter
 from dataclasses import dataclass, field
 
-from dataset_creation import registry
-from dataset_creation.expectations import fetch as expectations
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import web
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source import check, complete, download, forecast_news, load, write
+from dataset_creation.stages.source import check, complete, download, expectations, forecast_news, load, report, write
+from utils import console
+from utils import web
+from dataset_creation.stages.source.report import status  # noqa: F401  (``--status``)
 
 STEPS = ("download", "load", "forecast-news", "complete", "expectations", "check", "write")
 
@@ -85,13 +84,8 @@ def run_all(run) -> None:
     run.each("complete", complete_one)
 
     steps.start("expectations")
-    try:
-        found = expectations.run({ctx.dataset: data[ctx.dataset].cases for ctx in run.active()}, lambda t: console.line("", t))
-        text = "; ".join(f"{k} {v}" for k, v in found.items() if isinstance(v, dict) and v) or "nothing needed"
-        console.line("all datasets", text + ("" if found["finished"] else "; NOT finished: run again"))
-    except Exception as e:   # an outside service must not stop the stage; the cases concerned stay open
-        found = {"error": f"{type(e).__name__}: {e}", "finished": False}
-        console.line("all datasets", f"failed ({found['error']}); run again")
+    found, text = expectations.run({ctx.dataset: data[ctx.dataset].cases for ctx in run.active()}, lambda t: console.line("", t))
+    console.line("all datasets", text)
     for ctx in run.active():
         data[ctx.dataset].metrics["expectations"] = found
 
@@ -114,41 +108,5 @@ def run_all(run) -> None:
         return f"{ctx.paths.stage_dir('source')}  (sample of {summary['sample']})"
     run.each("write", write_one)
 
-    rows = []
-    for dataset in run.contexts:
-        if dataset in run.failed:
-            rows.append([dataset, "FAILED", "", "", "", "", run.failed[dataset].split(":")[0]])
-            continue
-        s, m = run.summaries[dataset], run.summaries[dataset]["metrics"]
-        done = m.get("complete")
-        rows.append([dataset, s["n_in"], s["n_out"], s["task2_out"], m["documents"]["n"], m["documents"]["with_text"],
-                     "-" if done is None else "off" if not done["enabled"] else "finished" if done["finished"]
-                     else "NOT finished"])
     console.say("source: done" if not run.failed else "source: done, with failures")
-    console.table(["dataset", "cases", "kept", "task 2", "documents", "with text", "complete"], rows)
-
-
-def status(config) -> None:
-    """Steps 3 and 4 from the files on disk (readable while the stage runs elsewhere)."""
-    from dataset_creation.corpora import forecast_news as corpus_fn
-    from dataset_creation.pipeline import runner
-    from utils.io import iter_jsonl
-
-    have, absent, days = set(corpus_fn.local_days()), corpus_fn.absent_days(), set()
-    lines = []
-    for dataset in registry.DATASETS:
-        ctx = runner.context(dataset, "source", config)
-        if not ctx.paths.stage_file("source").is_file():
-            continue
-        cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("source"))]
-        days.update(forecast_news.days_of(cases, ctx.cfg))
-        module = registry.step(dataset, "complete")
-        if module is not None:
-            docs = [Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source"))]
-            lines.append(f"      {dataset:<14} " + module.summary(module.report(cases, docs, complete.options(ctx, module))))
-    missing = len(days - have - absent)
-    print(f"  3 forecast-news  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the "
-          f"repository" + (f"; {missing} MISSING" if missing else ""))
-    print("  4 complete       what was recovered so far:")
-    print("\n".join(lines) or "      (stage source has not run)")
-    print("  7 write          per dataset:")
+    report.table(run)

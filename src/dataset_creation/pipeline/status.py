@@ -3,8 +3,9 @@
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.pipeline import console, funnel
-from utils.paths import DatasetPaths, stage_root
+from dataset_creation.pipeline import funnel
+from dataset_creation.pipeline.paths import DatasetPaths, stage_root
+from utils import console
 
 
 def show(stages: list[str], config: Path) -> None:

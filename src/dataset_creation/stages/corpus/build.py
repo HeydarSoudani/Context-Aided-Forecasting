@@ -41,15 +41,13 @@ from pathlib import Path
 
 from dataset_creation import registry
 from dataset_creation.corpora.keys import text_key, url_key
-from dataset_creation.pipeline import console
+from dataset_creation.pipeline.paths import BUILD_ROOT, STAGES, DatasetPaths, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.corpus import select as selection
+from dataset_creation.stages.corpus.outputs import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
+from utils import console
 from utils.io import file_signature, iter_jsonl, read_json, write_json, write_jsonl
-from utils.paths import BUILD_ROOT, CORPUS_MANIFEST, MERGED_CORPUS, STAGES, DatasetPaths, stage_root
 
-CORPUS_FILE = MERGED_CORPUS / "corpus.jsonl"
-SELECTED_FILE = MERGED_CORPUS / "selected.jsonl"
-MANIFEST_FILE = CORPUS_MANIFEST
 KEYS = ("id", "title", "content", "date", "url", "part", "available_by_design")
 TOP = 10   # best selected documents per case listed with their title (selected.jsonl "top")
 
@@ -234,10 +232,3 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
                 "external": list(external), "selection_months": months, "selection_complete": complete, "inputs": sig}
     write_json(MANIFEST_FILE, manifest)
     return manifest
-
-
-def selected_for(prefix: str = "") -> dict[str, dict]:
-    """case_id -> its row of selected.jsonl ({docs, top}) for the cases whose id starts with ``prefix``."""
-    if not SELECTED_FILE.is_file():
-        return {}
-    return {r["case_id"]: r for r in iter_jsonl(SELECTED_FILE) if r["case_id"].startswith(prefix)}

@@ -11,8 +11,8 @@ from typing import Callable
 
 from dataset_creation.corpora import forecast_news
 from dataset_creation.corpora.keys import url_key
-from dataset_creation.pipeline import console
-from dataset_creation.recovery import web
+from utils import console
+from utils import web
 
 
 def keys_of(url: str) -> set[str]:
