@@ -1,33 +1,69 @@
-"""Stage reference for Dr-CiK: y_hat is an in-world forecast in the case's own documents.
+"""Stage reference for Dr-CiK: y_hat from forecast sentences in its distractor documents. No judge yet.
 
-Dr-CiK has no news and no documents after the forecast: the outcome is the future series itself.
-So, unlike the other datasets:
-  - candidates are the case's own documents only (no forecast-news selection), dated at most the
-    forecast date (``question_start``, the end of the history; stage source dates them);
-  - T0 is the forecast date (``fixed_t0``): the document counts of step t0 do not apply;
-  - the question is put as a direction (``framing``): will the mean of the series over the forecast
-    window be above, about the same as, or below its recent level? y_hat is the direction a document
-    forecasts ("projected growth +5.2%" -> increase), y the direction the series took (``outcome``).
+What is settled. Dr-CiK has no news and no documents after the forecast: the outcome is the future
+series itself. So, unlike the other datasets:
+  - its documents are the case's own only (no forecast-news selection), dated at most the forecast
+    date (``question_start``, the end of the history; stage source dates them);
+  - T0 is the forecast date (``fixed_t0``);
+  - y and y_hat are directions (``framing``, ``outcome``): is the mean of the series over the forecast
+    window above, about the same as, or below its recent level? The mean of the future values against
+    the mean of the last ``prediction_length`` history values, in units of the standard deviation of the
+    history: above ``ts_band_std`` -> increase, below minus it -> decrease, else stable.
 
-The direction of the series: the mean of the future values against the mean of the last
-``prediction_length`` history values, in units of the standard deviation of the history:
-above ``ts_band_std`` -> increase, below minus it -> decrease, else stable.
-
-The documents that state such forecasts are mostly the dataset's distractors (confounders):
-written to mislead, so a deviation is likely by construction. Report Dr-CiK apart (kind plan, a
-synthetic in-world expectation).
+y_hat is an in-world forecast its distractor documents state. ``rules`` accepts only a sentence of the
+form "<the series> is expected to / will <go up, go down, stay flat>" (``stated``), in a document that
+names the series' entity. Sentences with a condition, a negation, a part of the period (weekends, peaks)
+or a level without a comparison ("remain low", "stabilize at a higher level") are left out. When the
+sentences do not all give the same direction the case is open. The distractors are written to mislead, so
+a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
 """
 
 import json
+import re
 import statistics
 
 from dataset_creation.schema import Case
+from dataset_creation.stages.reference.candidates import day_of
+from dataset_creation.stages.reference.hooks import Expectation, Found, found, still_open
 
 OPTIONS = ["increase", "stable", "decrease"]
 USE_CORPUS = False
 
+# the series (what the question asks "What will the <...> of" about) -> how documents name it
+NAMES = {
+    "electricity consumption": r"(?:electricity|power|energy) (?:consumption|demand|usage)|consumption",
+    "electricity usage": r"(?:electricity|power|energy) (?:consumption|demand|usage)|consumption",
+    "number of cash withdrawals": r"(?:cash )?withdrawals?(?: volumes?| rates?| activity| counts?| numbers?)?",
+    "CPU usage": r"(?:cpu|processor|system) (?:usage|utili[sz]ation|load)",
+    "road occupancy rates": r"(?:road )?occupancy(?: rates?| levels?)?",
+    "occupancy rate": r"occupancy(?: rates?| levels?)?",
+    "traffic": r"(?:visitor |foot )?traffic(?: volumes?| flows?| levels?)?|visitor (?:numbers|counts)",
+    "sales volume": r"sales(?: volumes?| figures| levels| performance)?",
+    "sales": r"sales(?: volumes?| figures| levels| performance)?",
+    "speed": r"(?:speed|velocity)(?: profile| trends?)?",
+    "temperature reading": r"temperatures?(?: readings?| levels?)?",
+    "Direct Normal Irradiance": r"(?:direct normal irradiance|dni)(?: levels| values)?",
+    "Diffuse Horizontal Irradiance": r"(?:diffuse horizontal irradiance|dhi)(?: levels| values)?",
+    "Global Horizontal Irradiance": r"(?:global horizontal irradiance|ghi)(?: levels| values)?",
+}
+_AHEAD = (r"(?:(?:is|are) (?:currently |now )?(?:expected|projected|predicted|forecast(?:ed)?|anticipated|likely) to|will)"
+          r"(?: likely| gradually| steadily)?(?: continue to| continue its| continue)?")
+_MOVES = {
+    "increase": r"(?:increase|rise|grow|climb|rising|increasing|growing|climbing|trend(?:ing)? (?:\w+ )?upwards?|"
+                r"(?:its |an? )?(?:steady )?upward (?:trajectory|trend|momentum))",
+    "decrease": r"(?:decrease|decline|drop|fall|dropping|falling|declining|decreasing|trend(?:ing)? (?:\w+ )?downwards?|"
+                r"(?:its |a )?(?:steady )?(?:downward (?:trajectory|trend)|decline))",
+    "stable": r"(?:(?:remain|stay|hold|maintain|level off and remain)(?: \w+){0,2} (?:stable|flat|constant|steady|unchanged|"
+              r"(?:at|near) (?:the |its |this |these |their )?current (?:\w+ )?levels?)|level off|plateau)",
+}
+_NOT = re.compile(r"\b(?:not|no longer|if|unless|when|while|once|until|as (?:external|temperatures?)|weekends?|weekdays?|"
+                  r"weekly|peaks?|overnight|night(?:time)?|morning|afternoon|evening|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|holidays?|"
+                  r"higher|lower|elevated|reduced|minim\w+|low|high|or|before|but|temporar\w+|then|initially|previously)\b|^during (?:this|these)\b", re.I)
+# "maintain a steady climb" is no stable series; "remain flat rather than declining" is
+_MOVING = re.compile(r"(?<!rather than )(?<!without )(?<!no )\b(?:climb|growth|upward|ascent|decline|downward|descent|above|below)\b", re.I)
 
-def latest_date(case: Case, cfg: dict) -> str | None:
+
+def latest_date(case: Case, cfg: dict, known: str) -> str | None:
     return case.question_start
 
 
@@ -35,12 +71,47 @@ def fixed_t0(case: Case) -> str | None:
     return case.question_start
 
 
-def framing(case: Case) -> tuple[str, list[str], str]:
-    n = (case.meta.get("task_metadata") or {}).get("prediction_length")
-    return ("time_series", OPTIONS,
-            "Answer with the direction the document expects: will the mean of the series over the forecast "
-            f"window be above (increase), about the same as (stable) or below (decrease) its recent level "
-            f"(the last {n or 'few'} values before the window)?")
+def framing(case: Case) -> tuple[str, list[str]]:
+    return "time_series", OPTIONS
+
+
+def _series(case: Case) -> str:
+    m = re.match(r"What will the (.+?) (?:of|at|in) ", case.question)
+    asked = m.group(1) if m else ""
+    return "number of cash withdrawals" if asked == "number" and "cash withdrawals" in case.question else asked
+
+
+def stated(sentence: str, series: str) -> str | None:
+    """The direction a sentence forecasts for the whole series, else None."""
+    if series not in NAMES or _NOT.search(sentence):
+        return None
+    said = set()
+    for way, move in _MOVES.items():
+        m = re.search(rf"\b(?:{NAMES[series]})(?: \w+){{0,5}} {_AHEAD} {move}\b", sentence, re.I)
+        if m and not (way == "stable" and _MOVING.search(sentence, m.start())):
+            said.add(way)
+    return said.pop() if len(said) == 1 else None
+
+
+def rules(case: Case, cfg: dict, docs: dict) -> Found:
+    series, name = _series(case), case.meta["entity"]["name"].lower()
+    out = []
+    for ref in case.docs:
+        doc = docs.get(ref.doc_id)
+        if doc is None or ref.role != "distractor" or name not in doc.text.lower():
+            continue
+        day = day_of(doc, case)
+        if day is None or day > case.question_start:
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", doc.text):
+            way = stated(sentence, series)
+            if way:
+                out.append(Expectation(date=case.question_start, value=way, source="own", kind="forecast", doc_id=ref.doc_id,
+                                       holder="in-world document", quote=sentence.strip()))
+    said = {e.value for e in out}
+    if len(said) != 1:
+        return still_open(**({"forecasts_disagree": sorted(said)} if said else {}))
+    return found(out, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
 
 
 def direction(history: list[float], future: list[float], band_std: float) -> str | None:

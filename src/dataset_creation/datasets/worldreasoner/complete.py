@@ -323,7 +323,11 @@ def report(cases: list[Case], docs: list[Doc], opts: dict) -> dict:
     everyone = list(dict.fromkeys(a for ids in by_role.values() for a in ids))   # an article can have both roles
     return {"articles": {**{r: _report(ids, last) for r, ids in by_role.items()}, "all": _report(everyone, last)},
             "polymarket_questions": sum(c.meta.get("hydrated_from") == "polymarket" for c in cases),
-            "polymarket_with_prices": sum(bool((c.meta.get("market") or {}).get("prices")) for c in cases)}
+            "polymarket_with_prices": sum(bool((c.meta.get("market") or {}).get("prices")) for c in cases),
+            "polymarket_resolved": dict(Counter(((c.meta.get("market") or {}).get("resolved") or {}).get("how")
+                                                for c in cases if c.meta.get("hydrated_from") == "polymarket")),
+            "polymarket_answer_from_market": sum("answer" in c.derived for c in cases),
+            "polymarket_t1_from_market": sum("t1" in c.derived for c in cases)}
 
 
 def summary(metrics: dict) -> str:
@@ -331,4 +335,6 @@ def summary(metrics: dict) -> str:
     return (f"{a['all']['recovered']:,}/{a['all']['articles']:,} articles with text "
             f"(supporting {a['supporting']['recovered']}/{a['supporting']['articles']}), "
             f"{metrics['polymarket_questions']} Polymarket questions worded, "
-            f"{metrics.get('polymarket_with_prices', 0)} with daily prices")
+            f"{metrics.get('polymarket_with_prices', 0)} with daily prices, "
+            f"{metrics.get('polymarket_answer_from_market', 0)} answers and "
+            f"{metrics.get('polymarket_t1_from_market', 0)} T1s taken from the market")

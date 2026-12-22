@@ -78,6 +78,8 @@ class StageContext:
         prefix = f"{self.stage}/"
         excluded = Counter(c.task2_excluded[len(prefix):] for c in cases_out
                            if c.task2_excluded and c.task2_excluded.startswith(prefix))
+        # cases_in may be the very objects the stage has marked since: its own exclusions came in eligible
+        task2_in = sum(c.task2_excluded is None or c.task2_excluded.startswith(prefix) for c in cases_in)
         return StageResult(n_in=len(cases_in), n_out=len(cases_out), removed=removed or Counter(),
-                           task2_in=len(self.eligible(cases_in)), task2_out=len(self.eligible(cases_out)),
+                           task2_in=task2_in, task2_out=len(self.eligible(cases_out)),
                            excluded=excluded, metrics=metrics or {})

@@ -1,32 +1,31 @@
-"""Stage reference, step 1, candidates: the documents of a case that may state y_hat. No search.
+"""Stage reference: the documents of a case that may state y_hat, for a dataset's judge
+(``JudgeTools.documents``). No search.
 
 A case's candidates come only from what it already has:
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;
   - the forecast-news articles stage corpus selected for it (data_build/1_corpus/selected.jsonl).
-Cases the dataset decides from its own data (``hooks.decide``: market prices) have none.
 
-A document is a candidate when it is dated by the hook's latest date (default T1 - buffer_days) and,
-for a selected article, not before T1 - window_days (an own document has no lower bound: the dataset
-gave it to the case, and Dr-CiK's T1 can be years after its forecast date); undated ones only if
-available by design; and its title or text has an
-expectation word (``CUES``: expected, forecast, consensus, odds, favourite, poll, guidance, ...) at
-least ``min_cues`` times. Per case: the own documents first (supporting before the others, newest
+A document is a candidate when it is dated by the hook's latest date (default: buffer_days before the
+outcome became known) and, for a selected article, not before T1 - window_days (an own document has no
+lower bound: the dataset gave it to the case, and Dr-CiK's T1 can be years after its forecast date);
+undated ones only if available by design; and its title or text has an expectation word (``CUES``:
+expected, forecast, consensus, odds, favourite, poll, guidance, ...) at least ``min_cues`` times. Per case: the own documents first (supporting before the others, newest
 first, at most ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score
-from stage corpus: ``recent_share`` of them from the last ``recent_days`` before T1 (previews of the
+from stage corpus: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
 event: where expectations are, and where T0 lands), the rest from the whole window, at most
 ``max_per_month`` per month (``pick_corpus``).
 
-The LLM reads an excerpt of each (``excerpt``): the whole text up to ``max_doc_chars``, else the
+Each has an excerpt to read (``excerpt``): the whole text up to ``max_doc_chars``, else the
 paragraphs with the most expectation words and question words, in document order.
 
 Also here (``case_dates``): the dates of every document of a case (own ones with text, and the
-selected articles), from which step t0 counts the documents before and after a candidate T0.
+selected articles), from which the documents before and after T0 are counted.
 """
 
 import json
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.corpus.build import CORPUS_FILE, selected_for
@@ -55,12 +54,6 @@ class Candidate:
     cues: int = 0
     title: str = ""
     excerpt: str = ""
-    expectations: list[dict] = field(default_factory=list)   # filled by steps extract and verify
-
-    def to_dict(self) -> dict:
-        d = dict(self.__dict__)
-        d["excerpt_chars"] = len(d.pop("excerpt"))
-        return d
 
 
 def cue_count(text: str) -> int:
@@ -72,7 +65,7 @@ def question_words(case: Case) -> set[str]:
 
 
 def excerpt(title: str, text: str, words: set[str], max_chars: int) -> str:
-    """The text the LLM reads: all of it when short, else the best paragraphs in document order."""
+    """The text the judge reads: all of it when short, else the best paragraphs in document order."""
     text = (text or "").strip()
     if len(text) <= max_chars:
         return text
@@ -132,10 +125,10 @@ def scan_corpus(ids: set[str], label: str, keep_text: bool):
     return out
 
 
-def pick_corpus(rows: list[tuple[str, str, float]], cues: dict, inside, skip: set[str], t1: str,
+def pick_corpus(rows: list[tuple[str, str, float]], cues: dict, inside, skip: set[str], known: str,
                 cfg: dict) -> list[Candidate]:
     """The selected articles to read: ``recent_share`` of ``max_corpus_docs`` from the last
-    ``recent_days`` before T1 (where expectations about the event are, and where T0 lands), the rest
+    ``recent_days`` before the outcome was known (where expectations about the event are), the rest
     from the whole window, at most ``max_per_month`` a month; best BM25 score first in each."""
     ok, seen = [], set()
     for i, d, s in sorted(rows, key=lambda r: -r[2]):
@@ -146,7 +139,7 @@ def pick_corpus(rows: list[tuple[str, str, float]], cues: dict, inside, skip: se
         seen.add(key)
         ok.append((i, d, s))
     total = int(cfg["max_corpus_docs"])
-    recent_from = shift(t1, -int(cfg["recent_days"]))
+    recent_from = shift(known, -int(cfg["recent_days"]))
     out: list[Candidate] = []
     taken: set[str] = set()
     per_month: dict[str, int] = defaultdict(int)
@@ -187,8 +180,8 @@ def case_dates(cases: list[Case], docs: dict[str, Doc], selected: dict[str, dict
 
 
 def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
-           selected: dict[str, dict]) -> tuple[dict, dict]:
-    """(case_id -> [Candidate], metrics)."""
+           selected: dict[str, dict], known: dict[str, str]) -> tuple[dict, dict]:
+    """(case_id -> [Candidate], metrics). ``known``: case_id -> the day the outcome became known."""
     window, max_chars = int(cfg["window_days"]), int(cfg["max_doc_chars"])
     roles = set(cfg["own_roles"])
     wanted = {c.case_id: [(r[0], r[1], float(r[2])) for r in (selected.get(c.case_id) or {}).get("docs") or [] if r[1]]
@@ -203,7 +196,7 @@ def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
         if not case.t1:
             picked[case.case_id] = []
             continue
-        first, last = shift(case.t1, -window), hooks.latest_date(case, cfg)
+        first, last = shift(case.t1, -window), hooks.latest_date(case, cfg, known[case.case_id])
         inside = lambda day: day is not None and first <= day <= last   # noqa: E731
         own_inside = lambda day: day is not None and day <= last         # noqa: E731
         own = []
@@ -222,7 +215,8 @@ def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
             own.append(Candidate(ref.doc_id, day, "own", ref.role, cues=n, title=doc.title))
         own.sort(key=lambda c: (c.role == "supporting", c.date or ""), reverse=True)
         own = own[:cfg["max_own_docs"]]
-        corpus = pick_corpus(wanted[case.case_id], cues, inside, {c.doc_id for c in own}, case.t1, cfg)
+        corpus = pick_corpus(wanted[case.case_id], cues, inside, {c.doc_id for c in own},
+                             known[case.case_id], cfg)
         picked[case.case_id] = own + corpus
         counts["own"] += len(own)
         counts["corpus"] += len(corpus)

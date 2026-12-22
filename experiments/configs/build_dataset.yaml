@@ -13,8 +13,7 @@ defaults:
   #    --model, --backend, --workers. Keys come from the environment or .env, never from here.
   llm:
     model: Qwen/Qwen3.8-27B-FP8   # vllm: a Hugging Face id; api: litellm's name (openrouter/<vendor>/<model>, anthropic/<model>, ...)
-    backend: null          # vllm (this node's GPUs) | api (hosted, through litellm); null: from the model's name
-                           #   (openrouter/, anthropic/, openai/, ... -> api; a Hugging Face id -> vllm)
+    backend: null          # null: rules only, no LLM is called | vllm (this node's GPUs) | api (hosted, through litellm)
     api_base: null         # an OpenAI-compatible server already running (http://host:port/v1): nothing is started
     workers: 32            # calls at once (vllm: up to max_num_seqs; api: mind the provider's rate limit)
     temperature: 0.0
@@ -63,31 +62,28 @@ defaults:
 
   # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
-    # (WorldReasoner's Polymarket questions skip steps 1-4: y_hat and T0 from the prices)
-    # step 1 candidates: the case's own documents, the articles stage corpus selected for it
+    # the documents a judge gets: the case's own, the articles stage corpus selected for it (no search)
     own_roles: [supporting, unlabelled, distractor]   # never outcome
-    window_days: 365       # candidates dated in [T1 - window_days, T1 - buffer_days]
+    window_days: 365       # candidates dated from T1 - window_days to buffer_days before the outcome was known (<= T1)
     buffer_days: 2
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
-    max_own_docs: 12       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 16    # ... and selected articles (best BM25 of stage corpus first):
-    recent_share: 0.5      #   this share of them from the last recent_days before T1 (previews: where T0 lands),
+    max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
+    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage corpus first):
+    recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews),
     recent_days: 60
     max_per_month: 4       #   the rest from the whole window, at most this many per month
-    max_doc_chars: 5000    # the excerpt the LLM reads
-    # step 3 verify
-    verify: true           # second LLM pass: the passage states the value, as an expectation, about this question
-    # step 4 t0
-    min_confidence: 0.6    # a probability (market price, odds) at least this; without one, strength "clear"
-    pre_window_days: 365   # pre(t): documents dated in [t - pre_window_days, t - buffer_days] ...
-    min_pre_docs: 20       # ... at least this many
-    post_days: 30          # post(t): documents dated in [t, T1 + post_days] ...
-    min_post_docs: 10      # ... at least this many
-    min_gap_days: 2        # T1 - T0 at least
-    # step 5 deviation
+    max_doc_chars: 5000    # the excerpt the judge reads
+    # step rules
+    unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
+    #                              (experiments/configs/market_matches/<dataset>.yaml), for a trial only
+    # step select
+    view_days: 30          # the prevailing expectation on a day, when single sources state it: over the statements of the last view_days
+    min_gap_days: 2        # days from T0 to the day the outcome was known, at least (no leaked outcome)
+    pre_window_days: 365   # counted and recorded, no minimum: documents in [T0 - pre_window_days, T0 - buffer_days]
+    post_days: 30          #   and in [T0, T1 + post_days]
+    # y against y_hat (steps select and check)
     min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
     timeframe_tolerance_days: 3   # timeframe: dates closer than this are no deviation
-    entity_judge: true     # entity: names that differ are checked by the LLM (same entity?)
     ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────

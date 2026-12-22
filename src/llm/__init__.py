@@ -12,7 +12,8 @@ The options are the config's ``llm`` section; the command line overrides them (`
 
     model         api: litellm's name (openrouter/<vendor>/<model>, anthropic/<model>, ...);
                   vllm: the Hugging Face id (a "vllm/" prefix is dropped)
-    backend       api | vllm; null: from the model's name (``backend_of``)
+    backend       api | vllm; null: from the model's name (``backend_of``). Stage reference opens no
+                  model at all without a backend
     api_base      a running OpenAI-compatible server (vllm) or a proxy (api); nothing is started
     temperature, max_tokens, max_retries, timeout, thinking (false: a reasoning model's thinking off)
     workers       calls at once

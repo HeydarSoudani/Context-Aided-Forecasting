@@ -1,0 +1,116 @@
+"""Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
+every dataset, whether the rules or the judge found them.
+
+``days_of`` turns the expectations into a timeline of the prevailing expectation, one ``Day`` each:
+  daily        the expectation of the day as it is (a market's favourite);
+  statements   on each day with a statement, over those of the last ``view_days``: the answer most of
+               them give (options, names; a tie: none that day) or their median (numbers, dates; the
+               lower of the two middle ones: always a stated value).
+``pick`` takes T0 among the days the prevailing expectation was wrong (not y): the one it was held
+most strongly against y (``Day.against``), the latest of equal ones:
+  daily        the day the source gave y the lowest probability;
+  statements   the day it led y by the most statements; for numbers and dates, where nearly every
+               forecast differs from y, the latest day.
+y_hat is that day's expectation, quoted from its newest document. y only picks the day: a minority view
+cannot be picked, and when the prevailing expectation was never wrong there is no miss to explain. With
+a T0 the dataset fixes, that is the day, over all the statements up to it.
+
+Reasons when there is none:
+  value_not_comparable          no expected value has the form of y
+  no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
+  no_prevailing_view            the sources are split on every day
+  expectation_right_throughout  the prevailing expectation was y on every day
+No thresholds: how strong the expectation was and the documents around T0 are recorded for stage filter.
+"""
+
+import bisect
+from collections import Counter
+from dataclasses import dataclass
+
+from dataset_creation.stages.reference import values
+from dataset_creation.stages.reference.hooks import Expectation, Found, shift
+
+
+@dataclass
+class Day:
+    date: str
+    value: str | None              # the prevailing expectation (None: none)
+    wrong: bool                    # it is not y
+    against: float                 # how strongly it was held against y (only compared within a case)
+    support: float | None          # its probability (daily), or its share of the statements
+    expectation: Expectation       # the newest one that states it
+
+
+def counts(dates: list[str], t0: str, t1: str, cfg: dict) -> tuple[int, int]:
+    """The case's documents before and after T0."""
+    pre = bisect.bisect_right(dates, shift(t0, -int(cfg["buffer_days"]))) - \
+        bisect.bisect_left(dates, shift(t0, -int(cfg["pre_window_days"])))
+    post = bisect.bisect_right(dates, shift(t1, int(cfg["post_days"]))) - bisect.bisect_left(dates, t0)
+    return pre, post
+
+
+def comparable(expectations: list[Expectation], y: str, answer: str, answer_type: str, options: list[str]) -> list[Expectation]:
+    """The expectations with their value in y's form and unit; those that have none are left out."""
+    out = []
+    for e in expectations:
+        if e.value is not None and e.wrong is None:
+            e.value = values.normalize(e.value, answer_type, options)
+            if e.value is None:
+                continue
+            e.value = values.align(e.value, answer, y, answer_type)
+        out.append(e)
+    return out
+
+
+def _view(stated: list[Expectation], day: str, answer_type: str, wrong) -> Day:
+    """The prevailing expectation over ``stated``, as of ``day``."""
+    if answer_type in ("numeric", "timeframe"):
+        ranked = sorted((e.value for e in stated), key=float if answer_type == "numeric" else str)
+        value, against = ranked[(len(ranked) - 1) // 2], 0.0
+    else:
+        votes = Counter(e.value for e in stated).most_common(2)
+        value = None if len(votes) == 2 and votes[0][1] == votes[1][1] else votes[0][0]
+        against = float(votes[0][1] - sum(not wrong(e.value) for e in stated))
+    own = [e for e in stated if e.value == value] or stated
+    return Day(day, value, value is not None and wrong(value), against,
+               None if value is None else len(own) / len(stated),
+               max(own, key=lambda e: (e.date, e.probability or 0)))
+
+
+def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None = None) -> list[Day]:
+    """``wrong(value)``: the value is not y."""
+    es = sorted(found.expectations, key=lambda e: e.date)
+    if found.daily:
+        days = [Day(e.date, e.value, e.value is not None and (wrong(e.value) if e.wrong is None else e.wrong),
+                    -(e.y_probability or 0.0), e.probability, e) for e in es]
+        return days if fixed is None else [d for d in days if d.date <= fixed][-1:]
+    es = [e for e in es if e.value is not None]
+    if fixed is not None:
+        es = [e for e in es if e.date <= fixed]
+        return [_view(es, fixed, answer_type, wrong)] if es else []
+    view = int(cfg["view_days"])
+    return [_view([e for e in es if shift(t, -view) <= e.date <= t], t, answer_type, wrong)
+            for t in sorted({e.date for e in es})]
+
+
+def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str], known: str, cfg: dict,
+         fixed: str | None = None) -> tuple[Day | None, list[Day], str | None]:
+    """(the day of T0, the timeline, the reason when there is none). ``known``: the day the outcome
+    became known; ``answer``: y as the dataset writes it (its unit)."""
+    def wrong(value: str) -> bool:
+        return values.compare(y, value, answer_type, cfg)[0] is not None
+
+    es = comparable(found.expectations, y, answer, answer_type, options)
+    if not es:
+        return None, [], "value_not_comparable"
+    if fixed is None:
+        es = [e for e in es if e.date <= shift(known, -int(cfg["min_gap_days"]))]
+    days = days_of(Found(found.status, es, found.daily), answer_type, wrong, cfg, fixed) if es else []
+    if not days:
+        return None, [], "no_valid_t0"
+    if all(d.value is None for d in days):
+        return None, days, "no_prevailing_view"
+    against = [d for d in days if d.wrong]
+    if not against:
+        return None, days, "expectation_right_throughout"
+    return max(against, key=lambda d: (d.against, d.date)), days, None

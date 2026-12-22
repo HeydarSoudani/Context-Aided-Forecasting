@@ -1,0 +1,293 @@
+# Which Polymarket event is about which question. See src/dataset_creation/expectations/matches.py.
+# Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
+# Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
+
+- case: worldreasoner/benchmark/q_climate_20260131_025_5be26807
+  question: Will the global average temperature for 2025 be higher than the global average temperature for 2024?
+  answer: 'No'
+  t1: '2026-01-31'
+  event: '16171'
+  title: Will 2025 be the hottest year on record?
+  closed: '2026-01-15'
+  won: 'No'
+  options:
+    'Yes':
+    - 'Yes'
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_culture_20250209_008_4d66fb3a
+  question: Did the Philadelphia Eagles win Super Bowl LIX (59) against the Kansas City Chiefs in February 2025?
+  answer: 'Yes'
+  t1: '2025-02-09'
+  event: '17330'
+  title: Super Bowl LIX Winner
+  closed: '2025-02-10'
+  won: Eagles
+  options:
+    'Yes':
+    - Eagles
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_culture_20250302_011_4b11d22d
+  question: Which film will win the 'Best Picture' award at the 97th Academy Awards?
+  answer: Anora
+  t1: '2025-03-02'
+  event: '17043'
+  title: 'Oscars: Best Picture'
+  closed: '2025-03-03'
+  won: Anora
+  options:
+    Anora:
+    - Anora
+    The Brutalist:
+    - The Brutalist
+    A Real Pain:
+    - A Real Pain
+    Emilia Pérez:
+    - Emilia Pérez
+    Other: rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_culture_20260219_003_2b36f0d3
+  question: Which film won the Best Film award at the 2026 BAFTA Film Awards?
+  answer: One Battle After Another
+  t1: '2026-02-19'
+  event: '153718'
+  title: 'BAFTA Film Awards: Best Film Winner'
+  closed: '2026-02-22'
+  won: One Battle After Another
+  options:
+    One Battle After Another:
+    - One Battle After Another
+    Sinners:
+    - Sinners
+    I Swear:
+    - I Swear
+    Hamnet:
+    - Hamnet
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_culture_20260315_006_b2348b72
+  question: Did the film 'One Battle After Another' win the Academy Award for Best Picture at the 98th Oscar ceremony in 2026?
+  answer: 'Yes'
+  t1: '2026-03-15'
+  event: '50251'
+  title: 'Oscars 2026: Best Picture Winner'
+  closed: '2026-03-16'
+  won: One Battle After Another
+  options:
+    'Yes':
+    - One Battle After Another
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_finance_20251231_007_ea7430e9
+  question: Will the US Federal Reserve cut interest rates at any point in 2025?
+  answer: 'Yes'
+  t1: '2025-12-31'
+  event: '16085'
+  title: How many Fed rate cuts in 2025?
+  closed: '2025-12-10'
+  won: 3 (75 bps)
+  options:
+    'Yes': rest
+    'No':
+    - '0'
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_finance_20251231_016_df6977ca
+  question: Will the US national debt have surpassed $40 trillion by the end of 2025?
+  answer: 'No'
+  t1: '2025-12-31'
+  event: '31563'
+  title: Peak US National Debt this year?
+  closed: '2026-01-03'
+  won: $37 trillion, $38 trillion
+  options:
+    'Yes':
+    - $40 trillion
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_health_20251231_005_04f72cac
+  question: Will the World Health Organization declare a new global pandemic by December 31, 2025?
+  answer: 'No'
+  t1: '2025-12-31'
+  event: '16151'
+  title: New pandemic in 2025?
+  closed: '2026-01-01'
+  won: 'No'
+  options:
+    'Yes':
+    - 'Yes'
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20241106_004_a38e26cc
+  question: Who will win the 2024 U.S. Presidential Election?
+  answer: Donald Trump
+  t1: '2024-11-06'
+  event: '903193'
+  title: Presidential Election Winner 2024
+  closed: '2024-11-06'
+  won: Donald Trump
+  options:
+    Donald Trump:
+    - Donald Trump
+    Kamala Harris:
+    - Kamala Harris
+    Joe Biden:
+    - Joe Biden
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20241106_041_0b38c65c
+  question: Will there be a change in the party that controls the US Senate after the 2024 elections?
+  answer: 'Yes'
+  t1: '2024-11-06'
+  event: '902520'
+  title: Senate control after 2024 election?
+  closed: '2024-11-08'
+  won: Republicans
+  options:
+    'Yes':
+    - Republicans
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20241106_042_a35af80f
+  question: Will there be a change in the party that controls the US House of Representatives after the 2024 elections?
+  answer: 'No'
+  t1: '2024-11-06'
+  event: '903514'
+  title: House control after 2024 election?
+  closed: '2024-11-22'
+  won: Republican
+  options:
+    'Yes':
+    - Democratic
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20241120_014_0cc82b41
+  question: Who will win the 2024 U.S. Presidential Election in Pennsylvania?
+  answer: Donald Trump
+  t1: '2024-11-20'
+  event: '903667'
+  title: Who will win Pennsylvania?
+  closed: '2024-11-07'
+  won: Donald Trump
+  options:
+    Donald Trump:
+    - Donald Trump
+    Kamala Harris:
+    - Kamala Harris
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20251231_013_3178b8a9
+  question: Will the UK hold a general election in 2025?
+  answer: 'No'
+  t1: '2025-12-31'
+  event: '16423'
+  title: UK election called by...?
+  closed: '2026-07-01'
+  won: ''
+  options:
+    'Yes':
+    - December 31
+    'No': rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_politics_20251231_043_fc1f9ccc
+  question: Will the current Speaker of the US House of Representatives still hold that position at the end of 2025?
+  answer: 'Yes'
+  t1: '2025-12-31'
+  event: '22527'
+  title: Mike Johnson out as Speaker by...?
+  closed: '2026-11-01'
+  won: ''
+  options:
+    'Yes': rest
+    'No':
+    - December 31, 2025
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_sports_20240714_073_7fc9514b
+  question: Will a team from a country other than Brazil or Argentina win the 2024 Copa América?
+  answer: 'No'
+  t1: '2024-07-14'
+  event: '11044'
+  title: Copa America Winner
+  closed: '2024-07-15'
+  won: Argentina
+  options:
+    'Yes': rest
+    'No':
+    - Brazil
+    - Argentina
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_sports_20250515_008_223eb658
+  question: Who will win the 2024-2025 NBA Coach of the Year award?
+  answer: Kenny Atkinson
+  t1: '2025-05-15'
+  event: '14610'
+  title: NBA Coach of the Year
+  closed: '2025-05-06'
+  won: Kenny Atkinson
+  options:
+    Kenny Atkinson:
+    - Kenny Atkinson
+    Ime Udoka:
+    - Ime Udoka
+    Other: rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_sports_20250630_071_555322d0
+  question: Who will win the 2025 Stanley Cup?
+  answer: Other
+  t1: '2025-06-30'
+  event: '13241'
+  title: Stanley Cup Champion 2025
+  closed: '2025-06-18'
+  won: Florida Panthers
+  options:
+    Colorado Avalanche:
+    - Colorado Avalanche
+    Edmonton Oilers:
+    - Edmonton Oilers
+    Other: rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_sports_20250727_047_63df6289
+  question: Who will win the 2025 Tour de France?
+  answer: Tadej Pogačar
+  t1: '2025-07-27'
+  event: '24804'
+  title: Tour de France 2025 Winner
+  closed: '2025-07-28'
+  won: Tadej Pogacar
+  options:
+    Tadej Pogačar:
+    - Tadej Pogacar
+    Jonas Vingegaard:
+    - Jonas Vingegaard
+    Other: rest
+  confirmed: null
+
+- case: worldreasoner/benchmark/q_sports_20251231_074_d77c5177
+  question: Will any F1 driver win their first World Drivers' Championship in 2025?
+  answer: 'Yes'
+  t1: '2025-12-31'
+  event: '19696'
+  title: F1 Drivers Champion
+  closed: '2025-12-07'
+  won: Lando Norris
+  options:
+    'Yes': rest
+    'No':
+    - Max Verstappen
+    - Lewis Hamilton
+    - Fernando Alonso
+  confirmed: null

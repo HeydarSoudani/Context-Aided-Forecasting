@@ -17,8 +17,9 @@ it out of Task 2 ("reference/no_deviation"); unset means it is still on the way.
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
-# What the answer is. Stage reference defines "y differs from y_hat" per type.
-ANSWER_TYPES = ("binary", "mcq", "entity", "numeric", "range", "timeframe", "time_series", "text")
+# What the answer is. Stage reference defines "y differs from y_hat" per type. "multi": several of
+# the options came true; the answer is a JSON list of them, in the order of the options.
+ANSWER_TYPES = ("binary", "mcq", "multi", "entity", "numeric", "range", "timeframe", "time_series", "text")
 
 # The role a dataset gives a document for a case. Source records it and does not
 # interpret it: whether a document is before or after T0 is decided later.

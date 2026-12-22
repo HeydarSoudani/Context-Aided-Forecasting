@@ -1,0 +1,712 @@
+# Which Polymarket event is about which question. See src/dataset_creation/expectations/matches.py.
+# Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
+# Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
+
+- case: openforesight/aljazeera2026Q1/703511
+  question: Which team will knock DR Congo out of AFCON 2025 in January 2026?
+  answer: Algeria
+  t1: '2026-01-05'
+  event: '141016'
+  title: Algeria vs. DR Congo
+  closed: '2026-01-06'
+  won: Draw (Algeria vs. DR Congo)
+  options: all
+  confirmed: null
+  note: 'check: the market is on the result after 90 minutes (a draw)'
+
+- case: openforesight/aljazeera2026Q1/758920
+  question: Who will be sworn in as Nepal's prime minister on March 27, 2026?
+  answer: Balendra Shah
+  t1: '2026-03-06'
+  event: '211818'
+  title: Next Prime Minister of Nepal
+  closed: '2026-03-27'
+  won: Balendra “Balen” Shah
+  options: all
+  confirmed: null
+
+- case: openforesight/aljazeera2026Q1/333107
+  question: Who will South Africa play in the first ICC Men's T20 World Cup semifinal on Wednesday, 4 March 2026?
+  answer: New Zealand
+  t1: '2026-02-27'
+  event: '108178'
+  title: '2026 ICC T20 Men’s World Cup: 2nd Place'
+  closed: '2026-03-08'
+  won: New Zealand
+  options: all
+  confirmed: null
+  note: 'looks wrong: second place of the tournament, not the semifinal opponent'
+
+- case: openforesight/aljazeera2026Q1/951896
+  question: Who will win the 2026 Australian Open men's singles title by 1 February 2026?
+  answer: Carlos Alcaraz
+  t1: '2026-01-31'
+  event: '193709'
+  title: 'Australian Open Men''s: Carlos Alcaraz vs Novak Djokovic'
+  closed: '2026-02-01'
+  won: Alcaraz
+  options: all
+  confirmed: null
+  note: 'check: a market on the final only, open for a few days'
+
+- case: openforesight/aljazeera2026Q1/221278
+  question: Which country will win the men's ice hockey gold medal at the Milano Cortina Winter Olympics by February 22, 2026?
+  answer: United States
+  t1: '2026-02-21'
+  event: '100300'
+  title: 'Winter Games 2026: Ice Hockey Gold Medal Winner'
+  closed: '2026-02-22'
+  won: United States
+  options: all
+  confirmed: null
+
+- case: openforesight/aljazeera2026Q1/55315
+  question: Who will be elected MP for Gorton and Denton in the UK parliamentary by-election by 27 February 2026?
+  answer: Hannah Spencer
+  t1: '2026-02-26'
+  event: '189839'
+  title: Gorton and Denton by-election Winner
+  closed: '2026-02-27'
+  won: Hannah Spencer - Green Party
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/360663
+  question: Which NBA team will acquire Giannis Antetokounmpo by June 30, 2026?
+  answer: Miami Heat
+  t1: '2026-06-21'
+  event: '315342'
+  title: 'NBA: Giannis Antetokounmpo Next Team'
+  closed: '2026-07-06'
+  won: Miami Heat
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/368203
+  question: Who will Hungary’s lawmakers elect as prime minister by 13 May 2026?
+  answer: Peter Magyar
+  t1: '2026-04-11'
+  event: '34038'
+  title: Next Prime Minister of Hungary
+  closed: '2026-05-09'
+  won: Péter Magyar
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/32537
+  question: Who will win the 2026 Democratic primary for U.S. Senate in Maine by June 2026?
+  answer: Graham Platner
+  t1: '2026-06-07'
+  event: '45018'
+  title: Maine Democratic Senate Primary Winner
+  closed: '2026-06-10'
+  won: Graham Platner
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/287636
+  question: Who will Slovenia’s parliament approve as prime minister by 22 May 2026?
+  answer: Janez Jansa
+  t1: '2026-05-18'
+  event: '166459'
+  title: Next Prime Minister of Slovenia
+  closed: '2026-05-31'
+  won: Janez Janša
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/464226
+  question: Which party will secure the most seats in Tamil Nadu’s 2026 Legislative Assembly election by 8 May 2026?
+  answer: TVK
+  t1: '2026-05-03'
+  event: '119296'
+  title: Tamil Nadu Legislative Assembly Election Winner
+  closed: '2026-05-04'
+  won: TVK
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/519536
+  question: Who will win the 2026 Austrian Grand Prix on 28 June 2026?
+  answer: George Russell
+  t1: '2026-06-27'
+  event: '541059'
+  title: 'Austrian Grand Prix: Driver Winner'
+  closed: '2026-06-28'
+  won: George Russell
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/188803
+  question: Who will lead the 2026 Formula One drivers' championship after the Canadian Grand Prix by May 25, 2026?
+  answer: Kimi Antonelli
+  t1: '2026-05-23'
+  event: '416480'
+  title: 'Canadian Grand Prix: Driver Winner'
+  closed: '2026-05-25'
+  won: Kimi Antonelli
+  options: all
+  confirmed: null
+  note: 'looks wrong: the race winner, not the championship lead'
+
+- case: openforesight/futureSim2026Q2/34985
+  question: Who will win Louisiana’s Republican U.S. Senate runoff by June 24, 2026?
+  answer: Julia Letlow
+  t1: '2026-06-24'
+  event: '111063'
+  title: Louisiana Republican Senate Primary Winner
+  closed: '2026-06-28'
+  won: Julia Letlow
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/984668
+  question: Who will lead Colombia’s first-round presidential vote count by June 10, 2026?
+  answer: de la Espriella
+  t1: '2026-05-30'
+  event: '34582'
+  title: Colombia Presidential Election 1st round winner?
+  closed: '2026-06-08'
+  won: Abelardo de la Espriella
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/795702
+  question: Who will win Georgia’s Democratic gubernatorial primary by May 2026?
+  answer: Keisha Lance Bottoms
+  t1: '2026-05-18'
+  event: '98213'
+  title: Georgia Governor Democratic Primary Winner
+  closed: '2026-05-20'
+  won: Keisha Lance Bottoms
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/399152
+  question: Who will win the Republican gubernatorial primary in Iowa by June 3, 2026?
+  answer: Zach Lahn
+  t1: '2026-06-01'
+  event: '101224'
+  title: Iowa Governor Republican Primary Winner
+  closed: '2026-06-03'
+  won: Zach Lahn
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/221686
+  question: Who will take pole position for the 2026 Miami Grand Prix on 2 May 2026?
+  answer: Kimi Antonelli
+  t1: '2026-05-01'
+  event: '406202'
+  title: 'Miami Grand Prix: Driver Pole Position'
+  closed: '2026-05-03'
+  won: Kimi Antonelli
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/254200
+  question: Who will win the 2026 U.S. Open by 22 June 2026?
+  answer: Wyndham Clark
+  t1: '2026-06-20'
+  event: '597987'
+  title: 'PGA Tour: U.S. Open Winner'
+  closed: '2026-06-22'
+  won: Wyndham Clark
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/726490
+  question: Which team will win the 2026 Pakistan Super League title by May 4, 2026?
+  answer: Peshawar Zalmi
+  t1: '2026-05-02'
+  event: '382402'
+  title: 'Pakistan Super League: Karachi Kings vs Peshawar Zalmi'
+  closed: '2026-04-22'
+  won: Peshawar Zalmi
+  options: all
+  confirmed: null
+  note: 'looks wrong: one group match, not the title'
+
+- case: openforesight/futureSim2026Q2/593643
+  question: Who will be Labour’s nominee for the Makerfield by-election by 3 June 2026?
+  answer: Andy Burnham
+  t1: '2026-05-18'
+  event: '485538'
+  title: Makerfield by-election Winner
+  closed: '2026-06-19'
+  won: Andy Burnham
+  options: all
+  confirmed: null
+  note: 'looks wrong: winner of the by-election, not the nominee'
+
+- case: openforesight/futureSim2026Q2/583390
+  question: Who will be selected first overall in the 2026 NBA Draft by June 30, 2026?
+  answer: AJ Dybantsa
+  t1: '2026-06-22'
+  event: '133220'
+  title: '2026 NBA Draft: 1st Overall pick'
+  closed: '2026-06-24'
+  won: AJ Dybantsa
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/666275
+  question: Who will defeat Cameron Norrie in the 2026 Wimbledon men’s singles first round by June 30, 2026?
+  answer: Michael Zheng
+  t1: '2026-06-28'
+  event: '639429'
+  title: 'Wimbledon ATP: Michael Zheng vs Cameron Norrie'
+  closed: '2026-06-29'
+  won: Michael Zheng
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/692616
+  question: Which party will win the 2026 West Bengal legislative election by 4 May 2026?
+  answer: BJP
+  t1: '2026-05-03'
+  event: '107010'
+  title: West Bengal Legislative Assembly Election Winner
+  closed: '2026-05-04'
+  won: BJP
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q2/665320
+  question: Which constructor will win the 2026 Miami Grand Prix on 3 May 2026?
+  answer: Mercedes
+  t1: '2026-05-02'
+  event: '406201'
+  title: 'Miami Grand Prix: Which Constructor Scores 1st?'
+  closed: '2026-05-04'
+  won: Mercedes
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/258607
+  question: Which country will win the 2026 ICC Women's T20 World Cup?
+  answer: Australia
+  t1: '2026-07-05'
+  event: '633633'
+  title: 'ICC T20 World Cup, Women: Australia vs India'
+  closed: '2026-06-28'
+  won: Australia
+  options: all
+  confirmed: null
+  note: 'looks wrong: one earlier match, not the title'
+
+- case: openforesight/futureSim2026Q3/747581
+  question: Who will win the 2026 Formula One British Grand Prix?
+  answer: Charles Leclerc
+  t1: '2026-07-05'
+  event: '565506'
+  title: 'British Grand Prix: Driver Winner'
+  closed: '2026-07-05'
+  won: Charles Leclerc
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/562262
+  question: Which team will win the England–India T20 international series in July 2026?
+  answer: England
+  t1: '2026-07-09'
+  event: '657389'
+  title: 'T20 Series England vs India: England vs India'
+  closed: '2026-07-04'
+  won: England
+  options: all
+  confirmed: null
+  note: 'looks wrong: one match, not the series'
+
+- case: openforesight/futureSim2026Q3/846335
+  question: Who will win the women's singles title at Wimbledon in 2026?
+  answer: Noskova
+  t1: '2026-07-11'
+  event: '139182'
+  title: 2026 Women's Wimbledon Winner
+  closed: '2026-07-11'
+  won: Linda Nosková
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/742225
+  question: Who will win the men's singles title at Wimbledon in 2026?
+  answer: Jannik Sinner
+  t1: '2026-07-12'
+  event: '139122'
+  title: 2026 Men’s Wimbledon Winner
+  closed: '2026-07-12'
+  won: Jannik Sinner
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/607314
+  question: Who will win the Most Valuable Player award at the 2026 MLB All-Star Game?
+  answer: Cody Bellinger
+  t1: '2026-07-14'
+  event: '688453'
+  title: '2026 MLB All-Star Game: MVP'
+  closed: '2026-07-15'
+  won: Cody Bellinger
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/674079
+  question: Who will win the middleweight main event at UFC Fight Night in Oklahoma City on July 18, 2026?
+  answer: Dricus du Plessis
+  t1: '2026-07-18'
+  event: '667534'
+  title: 'UFC Fight Night: Kamaru Usman vs. Dricus Du Plessis (Middleweight, Main Card)'
+  closed: '2026-07-19'
+  won: Dricus Du Plessis
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/201629
+  question: Who will win the Golden Boot at the 2026 FIFA World Cup?
+  answer: Kylian Mbappe
+  t1: '2026-07-19'
+  event: '413862'
+  title: 'World Cup: Golden Boot Winner'
+  closed: '2026-07-20'
+  won: Kylian Mbappe
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/241292
+  question: Which country will win the 2026 men's FIFA World Cup?
+  answer: Spain
+  t1: '2026-07-19'
+  event: '30615'
+  title: World Cup Winner
+  closed: '2026-07-20'
+  won: Spain
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/581542
+  question: Which player will win the Golden Ball at the 2026 men's FIFA World Cup?
+  answer: Rodri
+  t1: '2026-07-19'
+  event: '556270'
+  title: 'World Cup: Golden Ball Winner'
+  closed: '2026-07-20'
+  won: Rodri
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/981188
+  question: Which NBA team will LeBron James choose for the 2026–27 season?
+  answer: Philadelphia 76ers
+  t1: '2026-07-24'
+  event: '362004'
+  title: 'NBA: LeBron James Next Team'
+  closed: '2026-07-27'
+  won: Philadelphia 76ers
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/475441
+  question: Which driver will be fastest in final practice for the 2026 Formula One Hungarian Grand Prix?
+  answer: Lando Norris
+  t1: '2026-07-25'
+  event: '615065'
+  title: 'Belgian Grand Prix: Driver Fastest Lap'
+  closed: '2026-07-19'
+  won: Lando Norris
+  options: all
+  confirmed: null
+  note: 'looks wrong: another race (Belgian, fastest lap)'
+
+- case: openforesight/futureSim2026Q3/594916
+  question: Who will win the 2026 Formula One Hungarian Grand Prix?
+  answer: Lando Norris
+  t1: '2026-07-26'
+  event: '640575'
+  title: 'Hungarian Grand Prix: Driver Winner'
+  closed: '2026-07-26'
+  won: Lando Norris
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/696503
+  question: Which club will sign Yan Diomande from RB Leipzig in summer 2026?
+  answer: Real Madrid
+  t1: '2026-07-26'
+  event: '598471'
+  title: Where will Yan Diomande transfer?
+  closed: '2026-08-07'
+  won: Real Madrid
+  options: all
+  confirmed: null
+  note: 'check: the market also has "stays at RB Leipzig", the question does not'
+
+- case: openforesight/futureSim2026Q3/992842
+  question: Who will win the 2026 Rocket Classic on the PGA Tour?
+  answer: Michael Thorbjornsen
+  t1: '2026-08-02'
+  event: '773544'
+  title: 'PGA Tour: Rocket Classic Winner'
+  closed: '2026-08-03'
+  won: Michael Thorbjornsen
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/356778
+  question: Who will win the men's singles title at the 2026 Mubadala DC Open?
+  answer: Taylor Fritz
+  t1: '2026-08-03'
+  event: '784598'
+  title: 'Mubadala Citi DC Open: Taylor Fritz vs Rafael Jodar'
+  closed: '2026-08-03'
+  won: Taylor Fritz
+  options: all
+  confirmed: null
+  note: 'check: a market on the final only, open for a few days'
+
+- case: openforesight/futureSim2026Q3/443143
+  question: Who will win the women's singles title at the 2026 Mubadala DC Open?
+  answer: Alexandra Eala
+  t1: '2026-08-03'
+  event: '783588'
+  title: 'Mubadala Citi DC Open: Jessica Pegula vs Alexandra Eala'
+  closed: '2026-08-03'
+  won: Alexandra Eala
+  options: all
+  confirmed: null
+  note: 'check: a market on the final only, open for a few days'
+
+- case: openforesight/futureSim2026Q3/716751
+  question: Who will win the Democratic nomination for U.S. Senate in Kansas in 2026?
+  answer: Adam Hamilton
+  t1: '2026-08-04'
+  event: '91205'
+  title: Kansas Democratic Senate Primary Winner
+  closed: '2026-08-05'
+  won: Adam Hamilton
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/883794
+  question: Who will win Michigan’s 2026 Democratic primary for U.S. Senate?
+  answer: Abdul El-Sayed
+  t1: '2026-08-05'
+  event: '45017'
+  title: Michigan Democratic Senate Primary Winner
+  closed: '2026-08-05'
+  won: Abdul El-Sayed
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/113668
+  question: Who will leave UFC 330 as the UFC women's strawweight champion?
+  answer: Mackenzie Dern
+  t1: '2026-08-15'
+  event: '783597'
+  title: 'UFC 330: Mackenzie Dern vs. Gillian Robertson (Women''s Strawweight, Main Card)'
+  closed: '2026-08-16'
+  won: Mackenzie Dern
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/277746
+  question: If Novak Djokovic loses a men's singles match at the 2026 Cincinnati Open, which player will defeat him?
+  answer: Thiago Tirante
+  t1: '2026-08-15'
+  event: '845983'
+  title: 'Cincinnati Open: Novak Djokovic vs Thiago Agustin Tirante'
+  closed: '2026-08-15'
+  won: Thiago Agustin Tirante
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/40115
+  question: Who will win the welterweight championship main event at UFC 330?
+  answer: Islam Makhachev
+  t1: '2026-08-15'
+  event: '783582'
+  title: 'UFC 330: Islam Makhachev vs. Ian Machado Garry (Welterweight, Main Card)'
+  closed: '2026-08-16'
+  won: Islam Makhachev
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/418046
+  question: If Daniil Medvedev loses a men's singles match at the 2026 Cincinnati Open, which player will defeat him?
+  answer: Brandon Nakashima
+  t1: '2026-08-18'
+  event: '862069'
+  title: 'Cincinnati Open: Brandon Nakashima vs Daniil Medvedev'
+  closed: '2026-08-18'
+  won: Brandon Nakashima
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/260735
+  question: Who will win the women's singles title at the 2026 Cincinnati Open?
+  answer: Coco Gauff
+  t1: '2026-08-23'
+  event: '888357'
+  title: 'Cincinnati Open: Sara Bejlek vs Coco Gauff'
+  closed: '2026-08-23'
+  won: Coco Gauff
+  options: all
+  confirmed: null
+  note: 'check: a market on the final only, open for a few days'
+
+- case: openforesight/futureSim2026Q3/372528
+  question: Who will win the men's singles title at the 2026 Cincinnati Open?
+  answer: Arthur Fils
+  t1: '2026-08-23'
+  event: '857577'
+  title: 'Cincinnati Open: Jiri Lehecka vs Arthur Fils'
+  closed: '2026-08-18'
+  won: Arthur Fils
+  options: all
+  confirmed: null
+  note: 'looks wrong: an earlier round, not the final'
+
+- case: openforesight/futureSim2026Q3/669987
+  question: Who will win the 2026 Formula One Dutch Grand Prix?
+  answer: Lando Norris
+  t1: '2026-08-23'
+  event: '853105'
+  title: 'Spanish Grand Prix: Driver Pole Position'
+  closed: '2026-09-28'
+  won: Lando Norris
+  options: all
+  confirmed: null
+  note: 'looks wrong: another race (Spanish, pole position)'
+
+- case: openforesight/futureSim2026Q3/668636
+  question: Who will win the 2026 Formula One Italian Grand Prix?
+  answer: Kimi Antonelli
+  t1: '2026-09-06'
+  event: '815310'
+  title: 'Italian Grand Prix: Driver Winner'
+  closed: '2026-09-28'
+  won: Kimi Antonelli
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/5814
+  question: Which club will win the Premier League match between Aston Villa and Nottingham Forest on September 12, 2026?
+  answer: Nottingham Forest
+  t1: '2026-09-12'
+  event: '934170'
+  title: Aston Villa FC vs. Nottingham Forest FC
+  closed: '2026-09-12'
+  won: Nottingham Forest FC
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/608158
+  question: Who will win the women's singles title at the 2026 US Open?
+  answer: Elena Rybakina
+  t1: '2026-09-12'
+  event: '1002537'
+  title: 'US Open WTA: Aryna Sabalenka vs Elena Rybakina'
+  closed: '2026-09-12'
+  won: Elena Rybakina
+  options: all
+  confirmed: null
+  note: 'check: a market on the final only, open for a few days'
+
+- case: openforesight/futureSim2026Q3/48458
+  question: Which driver will win the 2026 Formula One Spanish Grand Prix?
+  answer: Kimi Antonelli
+  t1: '2026-09-13'
+  event: '853103'
+  title: 'Spanish Grand Prix: Driver Winner'
+  closed: '2026-09-28'
+  won: Kimi Antonelli
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/581343
+  question: Who will win Okinawa's 2026 gubernatorial election?
+  answer: Genta Koja
+  t1: '2026-09-13'
+  event: '839250'
+  title: Okinawa Governor Election Winner
+  closed: '2026-09-28'
+  won: Genta Koja
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/891014
+  question: Who will win the men's singles title at the 2026 US Open?
+  answer: Alexander Zverev
+  t1: '2026-09-13'
+  event: '139236'
+  title: 2026 Men’s US Open Winner (Tennis)
+  closed: '2026-10-14'
+  won: Alexander Zverev
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/216881
+  question: Which television series will win Outstanding Comedy Series at the 2026 Primetime Emmy Awards?
+  answer: Widow’s Bay
+  t1: '2026-09-14'
+  event: '688066'
+  title: 'Emmys 2026: Outstanding comedy series'
+  closed: '2026-09-15'
+  won: “Widow’s Bay”
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/440552
+  question: Who will win Outstanding Lead Actress in a Drama Series at the 2026 Primetime Emmy Awards?
+  answer: Rhea Seehorn
+  t1: '2026-09-14'
+  event: '686150'
+  title: 'Emmys 2026: Outstanding lead actress in a drama series'
+  closed: '2026-09-15'
+  won: Rhea Seehorn – “Pluribus”
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/873349
+  question: Which television series will win Outstanding Drama Series at the 2026 Primetime Emmy Awards?
+  answer: The Pitt
+  t1: '2026-09-14'
+  event: '688074'
+  title: 'Emmys 2026: Outstanding drama series'
+  closed: '2026-09-15'
+  won: “The Pitt”
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/425800
+  question: Who will win the UFC flyweight title fight at UFC 331?
+  answer: Joshua Van
+  t1: '2026-09-19'
+  event: '972399'
+  title: 'UFC 331: Alexandre Pantoja vs. Joshua Van (Flyweight, Main Card)'
+  closed: '2026-09-22'
+  won: Joshua Van
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/574553
+  question: Who will win the lightweight co-main event at UFC 331?
+  answer: Arman Tsarukyan
+  t1: '2026-09-19'
+  event: '972401'
+  title: 'UFC 331: Arman Tsarukyan vs. Mauricio Ruffy (Lightweight, Main Card)'
+  closed: '2026-09-20'
+  won: Arman Tsarukyan
+  options: all
+  confirmed: null
+
+- case: openforesight/futureSim2026Q3/447470
+  question: Who will win the 2026 Formula One Azerbaijan Grand Prix?
+  answer: George Russell
+  t1: '2026-09-26'
+  event: '925483'
+  title: 'Azerbaijan Grand Prix: Driver Winner'
+  closed: '2026-09-26'
+  won: George Russell
+  options: all
+  confirmed: null

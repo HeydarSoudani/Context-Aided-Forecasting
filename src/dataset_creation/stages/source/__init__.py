@@ -1,19 +1,21 @@
 """Stage source: every release, completed, in one format, and checked. Runs on all datasets at once.
 
-Six steps, each over every dataset before the next begins; each skips what is already done:
+Seven steps, each over every dataset before the next begins; each skips what is already done:
 
   1. download        each release into data_raw/<dataset>/                        (download.py)
   2. load            each release as it is, in our format                         (load.py)
   3. forecast-news   the days of the external corpus the cases need, once         (forecast_news.py)
   4. complete        what a release withholds, fetched again and verified         (complete.py)
-  5. check           invalid cases removed; cases without an answer leave Task 2  (check.py)
-  6. write           cases, documents, removed cases, sample, funnel              (write.py)
+  5. expectations    what people expected, from outside records: prices of matched markets, official
+                     forecasts (dataset_creation/expectations), once, for the rules of stage reference
+  6. check           invalid cases removed; cases without an answer leave Task 2  (check.py)
+  7. write           cases, documents, removed cases, sample, funnel              (write.py)
 
 Every download and fetch of the pipeline is here: run this stage on a node with internet (on
 Snellius the ``staging`` partition). The services are checked one by one (huggingface.co, the
 Wayback Machine): a step whose service does not answer fetches nothing and says so, and the stage
 still writes what it has. Step 4 has one time budget for all datasets, which leaves time for
-steps 5 and 6 inside a Slurm job (``complete.py``).
+steps 5 to 7 inside a Slurm job (``complete.py``).
 
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. This is the only stage that removes cases.
@@ -26,12 +28,13 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from dataset_creation import registry
+from dataset_creation.expectations import fetch as expectations
 from dataset_creation.pipeline import console
 from dataset_creation.recovery import web
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.source import check, complete, download, forecast_news, load, write
 
-STEPS = ("download", "load", "forecast-news", "complete", "check", "write")
+STEPS = ("download", "load", "forecast-news", "complete", "expectations", "check", "write")
 
 
 @dataclass
@@ -80,6 +83,17 @@ def run_all(run) -> None:
         d.config["max_hours"] = budget.hours
         return text
     run.each("complete", complete_one)
+
+    steps.start("expectations")
+    try:
+        found = expectations.run({ctx.dataset: data[ctx.dataset].cases for ctx in run.active()}, lambda t: console.line("", t))
+        text = "; ".join(f"{k} {v}" for k, v in found.items() if isinstance(v, dict) and v) or "nothing needed"
+        console.line("all datasets", text + ("" if found["finished"] else "; NOT finished: run again"))
+    except Exception as e:   # an outside service must not stop the stage; the cases concerned stay open
+        found = {"error": f"{type(e).__name__}: {e}", "finished": False}
+        console.line("all datasets", f"failed ({found['error']}); run again")
+    for ctx in run.active():
+        data[ctx.dataset].metrics["expectations"] = found
 
     steps.start("check")
 
@@ -137,4 +151,4 @@ def status(config) -> None:
           f"repository" + (f"; {missing} MISSING" if missing else ""))
     print("  4 complete       what was recovered so far:")
     print("\n".join(lines) or "      (stage source has not run)")
-    print("  6 write          per dataset:")
+    print("  7 write          per dataset:")

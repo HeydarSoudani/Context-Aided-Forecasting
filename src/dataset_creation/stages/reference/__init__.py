@@ -1,289 +1,213 @@
-"""Stage reference (stage 2): the reference prediction y_hat, T0, and whether y differs from y_hat.
+"""Stage reference (stage 2): the reference prediction y_hat, T0, and how y differs from y_hat.
 
-y_hat is never generated: it is an expectation a person or institution published before the outcome
-(an analyst consensus, a poll, bookmakers' odds, a market price, guidance, a plan), quoted from a
-dated document of the case, or a market price. Its date is T0.
+y_hat is never generated: it is what people expected before the outcome, as a real source recorded it
+(a market price, an analyst consensus, a poll, odds, guidance, a plan). T0 is a day it was the
+prevailing expectation and was wrong. Every dataset goes through the same steps:
 
-A case takes one of two paths:
-  direct  the dataset's data gives y_hat and T0 without an LLM (``hooks.decide``; WorldReasoner's
-          Polymarket questions: the market's favourite on the day it was most confident against y).
-          It may see y, to pick among the expectations the data records.
-  LLM     steps 1 to 4 below, which never see y.
+  1. prepare   the cases (the first N with --limit; both parts work on the same ones), and y in the form
+               y_hat is compared in                                                 (values.py)
+  2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
+               expectations), impossible (with a reason) or open     (datasets/<name>/reference.py)
+  3. judge     only with --backend, only the open cases, only if the dataset has one: an LLM answers the
+               closed question the dataset defines; the same three results          (the same module)
+  4. select    T0 and y_hat from the dated expectations                             (select.py)
+  5. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
+  6. write     cases.jsonl, judged.jsonl (what the judge returned), sample.jsonl, funnel.json
 
-  1. candidates  the case's own documents and the articles stage corpus selected for it: those
-                 dated in its window with expectation words. No search               (candidates.py)
-  2. extract     LLM: the expectations each candidate states, with a verbatim quote (extract.py)
-  3. verify      the quote is in the document, the value fits the answer type, and a second LLM
-                 pass confirms the passage states it, as an expectation, about this question
-  4. t0          the confident verified expectation whose date leaves enough documents before and
-                 after it, the latest of them; its date is T0                      (choose.py)
-  5. deviation   y against y_hat, per answer type (the only step that sees y)  (deviation.py)
-  6. write       cases.jsonl, candidates.jsonl, sample.jsonl, funnel.json
+What a dataset provides, and the defaults: hooks.py. Without --backend nothing calls an LLM and the
+cases the rules leave open are reported as ``open``.
 
-A dataset changes the defaults with ``datasets/<name>/reference.py`` (hooks.py): WorldReasoner decides
-its Polymarket questions directly, Dr-CiK takes only its own documents and fixes T0 at its forecast date.
-
-Excludes (``task2_excluded = "reference/<reason>"``), in this order:
-  no_market_prices       direct: the market has no daily prices
-  options_not_exclusive  direct: several options of the market won (no single favourite)
-  answer_disagrees_with_market direct: the market resolved to another answer than the release's
-  market_right_throughout direct: the favourite was y every day (no miss to explain)
-  no_candidates          no candidate document
-  no_reference_found     the candidates state no expectation about the question
-  reference_unverified   none passed step verify (or none fits the answer type)
-  low_confidence         none is confident (probability below min_confidence, or not "clear")
-  no_valid_t0            none leaves min_pre_docs / min_post_docs documents and min_gap_days
-  answer_not_comparable  y cannot be put in the form of y_hat
-  no_deviation           y = y_hat
-Metrics: cases at each step; candidates per case; expectations by verdict; y_hat by kind and source;
-days from T0 to T1, documents before and after T0 (quartiles); the LLM calls and tokens.
+Excludes (``task2_excluded = "reference/<reason>"``):
+  answer_not_comparable   y has not the form of its answer type
+  <the dataset's reasons> its rules or judge say no y_hat is possible
+  open                    no y_hat yet: no rule covers the case, and no judge ran or it could not tell
+  value_not_comparable, no_valid_t0, no_prevailing_view, expectation_right_throughout   select.py
+  no_deviation, not_prevailing, t0_after_outcome                                        check.py
+Metrics: found, impossible (by reason) and open, for the rules and for the judge; y_hat by part, kind and
+source; days from T0 to T1, documents before and after T0, and every number the dataset records about
+its chosen cases (quartiles); the LLM calls and tokens.
 Sample: question, y_hat (value, kind, holder, quote, source, date, probability), T0, T1, y, deviation.
-
-Options: ``reference`` of the config (its comments say what each does), the LLM: ``llm`` and the
-command line (``--model``, ``--backend``, ``--workers``).
 """
 
 from collections import Counter
+from dataclasses import asdict, replace
 from datetime import date
 from statistics import quantiles
-
-from pydantic import BaseModel
 
 import llm
 from dataset_creation.pipeline import console
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.prompts import messages
 from dataset_creation.schema import Case, Doc, Reference
-from dataset_creation.stages.reference import candidates as cand_step
-from dataset_creation.stages.reference import choose, deviation, extract
-from dataset_creation.stages.reference.hooks import Hooks
+from dataset_creation.stages.reference import candidates, check, select, values
+from dataset_creation.stages.reference.hooks import FOUND, IMPOSSIBLE, OPEN, Found, Hooks, JudgeTools, still_open
 from utils.io import iter_jsonl, write_jsonl
 
-STEPS = ("candidates", "extract", "verify", "t0", "deviation", "write")
-REASONS = ("no_market_prices", "options_not_exclusive", "answer_disagrees_with_market", "market_right_throughout", "no_candidates", "no_reference_found", "reference_unverified", "low_confidence", "no_valid_t0",
-           "answer_not_comparable", "no_deviation")
-
-
-def _quartiles(values: list[float]) -> dict | None:
-    if not values:
-        return None
-    if len(values) == 1:
-        return {"min": values[0], "q1": values[0], "median": values[0], "q3": values[0], "max": values[0]}
-    q = quantiles(values, n=4, method="inclusive")
-    return {"min": min(values), "q1": q[0], "median": q[1], "q3": q[2], "max": max(values)}
+STEPS = ("prepare", "rules", "judge", "select", "check", "write")
 
 
 def run(ctx) -> StageResult:
     cfg, steps = ctx.cfg["reference"], console.Steps("reference", STEPS)
     hooks = Hooks.of(ctx.dataset)
+    reasons: Counter = Counter()
+
+    def exclude(case: Case, reason: str) -> None:
+        ctx.exclude(case, reason)
+        reasons[reason] += 1
+
+    # ── 1 prepare ─────────────────────────────────────────────────────────────
+    steps.start("prepare")
     cases = ctx.read_input()
-    todo = ctx.eligible(cases)
+    eligible = ctx.eligible(cases)
     docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.inputs.docs_file("source"))}
-    framing = {c.case_id: hooks.framing(c) for c in todo}
-
-    # ── 1 candidates (and the direct path) ────────────────────────────────────
-    steps.start("candidates")
-    selected = cand_step.load_selected(todo, hooks)
-    dates = cand_step.case_dates(todo, docs, selected)
-    decided = {c.case_id: d for c in todo if (d := hooks.decide(c, cfg, dates[c.case_id])) is not None}
-    rest = [c for c in todo if c.case_id not in decided]
-    picked, cand_metrics = cand_step.gather(rest, docs, cfg, hooks, selected)
-    picked.update({cid: [] for cid in decided})
-    console.line(ctx.dataset, f"{len(todo):,} cases: {len(decided):,} decided from the data (no LLM); "
-                 f"{len(rest):,} to read: {cand_metrics['own']:,} own documents and "
-                 f"{cand_metrics['corpus']:,} selected articles")
-
-    # ── 2 extract ─────────────────────────────────────────────────────────────
-    steps.start("extract")
-    calls = LLMCalls(ctx, ctx.cfg["llm"])
-    by_case = {c.case_id: c for c in todo}
-    items = [(cid, cd) for cid, cs in picked.items() for cd in cs]
-    answers = calls.run("extract", items, lambda it: extract.extract_messages(by_case[it[0]], framing[it[0]], it[1]),
-                        extract.Extracted, label="extract")
-    for (cid, cd), a in zip(items, answers):
-        cd.expectations = [extract.check(by_case[cid], framing[cid], cd, e) for e in (a.expectations if a else [])]
-    found = sum(len(cd.expectations) for _, cd in items)
-    console.line(ctx.dataset, f"{len(items):,} documents read, {found:,} expectations stated; LLM {calls.counts}")
-
-    # ── 3 verify ──────────────────────────────────────────────────────────────
-    steps.start("verify")
-    pending = [(cid, cd, e) for cid, cd in items for e in cd.expectations if e["verdict"] == "pending"]
-    if cfg.get("verify", True):
-        verdicts = calls.run("verify", pending,
-                             lambda it: extract.verify_messages(by_case[it[0]], framing[it[0]], it[1], it[2]),
-                             extract.Verdict, label="verify")
-        for (_, _, e), v in zip(pending, verdicts):
-            extract.apply_verdict(e, v)
-    else:
-        for _, _, e in pending:
-            e["verdict"] = "ok"
-    verdict_counts = Counter(e["verdict"] for _, cd in items for e in cd.expectations)
-    console.line(ctx.dataset, f"verdicts {dict(verdict_counts.most_common())}")
-
-    # ── 4 t0 ──────────────────────────────────────────────────────────────────
-    steps.start("t0")
-    reached = Counter()
-    chosen: dict[str, tuple[dict, dict]] = {}
-    for case in todo:
-        cid = case.case_id
-        if cid in decided:
-            d = decided[cid]
-            case.meta["reference"] = {"path": "direct", **d["info"]}
-            if "reason" in d:
-                ctx.exclude(case, d["reason"])
-                reached[d["reason"]] += 1
-                continue
-            best = d["best"]
-            chosen[cid] = (best, case.meta["reference"])
-            _set_reference(case, best)
-            continue
-        exps = [{**e, "doc_id": cd.doc_id, "date": cd.date, "source": cd.source}
-                for cd in picked[cid] for e in cd.expectations]
-        ok = [e for e in exps if e["verdict"] == "ok"]
-        sure = [e for e in ok if choose.confident(e, float(cfg["min_confidence"]))]
-        reason = ("no_candidates" if not picked[cid] else
-                  "no_reference_found" if not exps else
-                  "reference_unverified" if not ok else
-                  "low_confidence" if not sure else None)
-        info: dict = {"path": "llm", "candidates": len(picked[cid]), "expectations": len(exps),
-                      "verified": len(ok), "confident": len(sure)}
-        answer_type, options, _ = framing[cid]
-        if (answer_type, options) != (case.answer_type, case.options):   # the dataset puts it otherwise (Dr-CiK)
-            info["compared_as"] = {"answer_type": answer_type, "options": options}
-        best = None
-        if reason is None:
-            best, more = choose.pick(case, sure, dates[cid], cfg, hooks.fixed_t0(case))
-            info.update(more)
-            if best is None:
-                reason = "no_valid_t0"
-        case.meta["reference"] = info
-        if reason:
-            ctx.exclude(case, reason)
-            reached[reason] += 1
-            continue
-        chosen[cid] = (best, info)
-        _set_reference(case, best)
-    console.line(ctx.dataset, f"{len(chosen):,}/{len(todo):,} cases with y_hat and T0; excluded {dict(reached)}")
-
-    # ── 5 deviation ───────────────────────────────────────────────────────────
-    steps.start("deviation")
-
-    ys = {cid: choose.normalize(hooks.outcome(by_case[cid], cfg) or "", framing[cid][0], framing[cid][1])
-          for cid in chosen}
-    # entity answers whose names differ: one LLM call each, all at once, before comparing
-    judged: dict[str, bool] = {}
-    if cfg.get("entity_judge", True):
-        pairs = [cid for cid, (best, _) in chosen.items() if framing[cid][0] == "entity" and ys[cid]
-                 and choose.name_key(ys[cid]) != choose.name_key(best["normalized"])]
-        same = calls.run("same_entity", pairs,
-                         lambda cid: messages("reference_same_entity", question=by_case[cid].question,
-                                              a=ys[cid], b=chosen[cid][0]["normalized"]),
-                         SameEntity, label="same entity")
-        judged = {cid: bool(r and r.same) for cid, r in zip(pairs, same)}
-
-    deviating = 0
-    for cid, (best, info) in chosen.items():
-        case = by_case[cid]
-        y = ys[cid]
-        dev, why = deviation.compare(y, best["normalized"], framing[cid][0], cfg,
-                                     (lambda a, b, c=cid: judged.get(c, False)) if judged else None)
-        info["y"] = y
-        if why:
-            ctx.exclude(case, why)
-            reached[why] += 1
-        elif dev is None:
-            ctx.exclude(case, "no_deviation")
-            reached["no_deviation"] += 1
+    selected = candidates.load_selected(eligible, hooks)
+    dates = candidates.case_dates(eligible, docs, selected)
+    framing = {c.case_id: hooks.framing(c) for c in eligible}
+    ys = {c.case_id: values.normalize(hooks.outcome(c, cfg) or "", *framing[c.case_id]) for c in eligible}
+    known = {c.case_id: hooks.known(c) for c in eligible}
+    todo = []
+    for case in eligible:
+        if ys[case.case_id] is None or not known[case.case_id]:
+            exclude(case, "answer_not_comparable")
         else:
-            case.deviation = dev
-            deviating += 1
-    console.line(ctx.dataset, f"{deviating:,}/{len(chosen):,} with y != y_hat")
+            todo.append(case)
+    console.line(ctx.dataset, f"{len(cases):,} cases, {len(todo):,} with an outcome y_hat can be compared with"
+                 + (f" [--limit {ctx.limit}]" if ctx.limit is not None else ""))
+
+    # ── 2 rules ───────────────────────────────────────────────────────────────
+    steps.start("rules")
+    results: dict[str, Found] = {c.case_id: hooks.rules(c, cfg, docs) for c in todo}
+    part = {cid: "rules" for cid in results}
+    by_rules = _tally(results.values())
+    console.line(ctx.dataset, _describe(by_rules))
+
+    # ── 3 judge ───────────────────────────────────────────────────────────────
+    steps.start("judge")
+    left = [c for c in todo if results[c.case_id].status == OPEN]
+    by_judge, calls = None, None
+    if not ctx.cfg["llm"].get("backend"):
+        console.line(ctx.dataset, f"not run (no --backend): {len(left):,} cases stay open")
+    elif hooks.judge is None:
+        console.line(ctx.dataset, f"this dataset has no judge yet: {len(left):,} cases stay open")
+    elif not left:
+        console.line(ctx.dataset, "no open cases")
+    else:
+        calls = LLMCalls(ctx, ctx.cfg["llm"])
+        tools = JudgeTools(cfg, calls, lambda cs: candidates.gather(cs, docs, cfg, hooks, selected, known)[0])
+        answers = hooks.judge([_blind(c) for c in left], tools)
+        judged = {c.case_id: answers.get(c.case_id) or still_open() for c in left}
+        results.update(judged)
+        part.update({cid: "judge" for cid, r in judged.items() if r.status != OPEN})
+        by_judge = _tally(judged.values())
+        console.line(ctx.dataset, f"{_describe(by_judge)}; LLM {calls.counts}")
+
+    # ── 4 select ──────────────────────────────────────────────────────────────
+    steps.start("select")
+    chosen: list[tuple[Case, select.Day, list[select.Day]]] = []
+    for case in todo:
+        cid, r = case.case_id, results[case.case_id]
+        info = case.meta["reference"] = {"part": None if r.status == OPEN else part[cid], **r.info, "y": ys[cid]}
+        if framing[cid] != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
+            info["compared_as"] = dict(zip(("answer_type", "options"), framing[cid]))
+        if r.status != FOUND:
+            exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
+            continue
+        fixed = hooks.fixed_t0(case)
+        day, days, reason = select.pick(r, ys[cid], case.answer, *framing[cid], known[cid], cfg, fixed)
+        info.update(days=len(days), wrong_days=sum(d.wrong for d in days),
+                    timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in days])
+        if day is None:
+            exclude(case, reason)
+            continue
+        case.t0 = fixed or day.date
+        chosen.append((case, day, days))
+    console.line(ctx.dataset, f"{len(chosen):,}/{len(todo):,} cases with T0 and y_hat")
+
+    # ── 5 check ───────────────────────────────────────────────────────────────
+    steps.start("check")
+    kept: list[Case] = []
+    for case, day, days in chosen:
+        cid, e, info = case.case_id, day.expectation, case.meta["reference"]
+        deviation, broken = check.check(day, days, case.t0, ys[cid], framing[cid][0], known[cid], cfg,
+                                        hooks.fixed_t0(case) is not None)
+        if broken:
+            case.t0 = None
+            exclude(case, broken)
+            continue
+        case.deviation = deviation
+        case.reference = Reference(value=day.value, kind=e.kind, doc_id=e.doc_id, quote=e.quote, date=e.date,
+                                   verified=True, probability=e.probability, source=e.source, holder=e.holder)
+        pre, post = select.counts(dates[cid], case.t0, case.t1 or known[cid], cfg)
+        info.update(t0=case.t0, support=round(day.support, 3) if day.support is not None else None, pre=pre, post=post,
+                    **hooks.report(case, case.t0, days, cfg))
+        kept.append(case)
+    console.line(ctx.dataset, f"{len(kept):,}/{len(chosen):,} pass; excluded in all {dict(reasons.most_common()) or 'none'}")
 
     # ── 6 write ───────────────────────────────────────────────────────────────
     steps.start("write")
     ctx.write_output(cases)
-    write_jsonl(ctx.paths.stage_dir(ctx.stage) / "candidates.jsonl",
-                ({"case_id": cid, "documents": [{**cd.to_dict(), "expectations": [_clean(e) for e in cd.expectations]}
-                                                for cd in picked[cid]]} for cid in picked if cid not in decided))
-    metrics = _metrics(todo, picked, verdict_counts, chosen, reached, cand_metrics, decided, calls, deviating)
+    file = ctx.paths.stage_dir(ctx.stage) / "judged.jsonl"
+    file.unlink(missing_ok=True)   # of an earlier run
+    if by_judge is not None:
+        write_jsonl(file, ({"case_id": c.case_id, **asdict(results[c.case_id])} for c in left))
+    metrics = {
+        "cases": len(eligible),
+        "rules": by_rules,
+        "judge": by_judge,
+        "with_y_hat": len(kept),
+        "y_hat_by_part": dict(Counter(part[c.case_id] for c in kept)),
+        "y_hat_kind": dict(Counter(c.reference.kind for c in kept).most_common()),
+        "y_hat_source": dict(Counter(c.reference.source for c in kept).most_common()),
+        "days_t0_to_t1": _quartiles([(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in kept if c.t1]),
+        "chosen": _numbers([c.meta["reference"] for c in kept]),
+        "llm": calls.report() if calls else None,
+    }
     console.line(ctx.dataset, f"-> {ctx.paths.stage_dir(ctx.stage)}")
     result = ctx.result(cases, cases, metrics=metrics)
-    result.config = {**cfg, "llm": llm.describe(ctx.cfg["llm"])}
+    result.config = {**cfg, "llm": llm.describe(ctx.cfg["llm"]) if calls else None}
     return result
 
 
-def _set_reference(case: Case, best: dict) -> None:
-    case.t0 = best["t0"]
-    case.reference = Reference(value=best["normalized"], kind=best.get("kind") or "other", doc_id=best["doc_id"],
-                               quote=best.get("quote") or "", date=best["date"], verified=True,
-                               probability=best.get("probability"), source=best["source"],
-                               holder=best.get("holder") or "")
+def _blind(case: Case) -> Case:
+    """The case as a judge gets it: no y, no reasoning of the dataset, no outcome documents."""
+    return replace(case, answer="", intermediate={}, docs=[d for d in case.docs if d.role != "outcome"])
 
 
-class SameEntity(BaseModel):
-    same: bool
+def _tally(results) -> dict:
+    results = list(results)
+    n = Counter(r.status for r in results)
+    return {FOUND: n[FOUND], IMPOSSIBLE: n[IMPOSSIBLE], OPEN: n[OPEN],
+            "impossible_by_reason": dict(Counter(r.reason for r in results if r.status == IMPOSSIBLE).most_common())}
 
 
-def _clean(e: dict) -> dict:
-    return {k: v for k, v in e.items() if not k.startswith("_")}
+def _describe(t: dict) -> str:
+    why = f" {t['impossible_by_reason']}" if t["impossible_by_reason"] else ""
+    return f"found {t[FOUND]:,}, impossible {t[IMPOSSIBLE]:,}{why}, open {t[OPEN]:,}"
 
 
-def _metrics(todo, picked, verdicts, chosen, reached, cand_metrics, decided, calls, deviating) -> dict:
-    llm_cases = [c for c in todo if c.case_id not in decided]
-    per_case = [len(picked[c.case_id]) for c in llm_cases]
-    gaps = [(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in todo if c.t0 and c.t1]
-    infos = [info for _, info in chosen.values()]
-    direct = [info for cid, (_, info) in chosen.items() if cid in decided]
-    return {
-        "cases": len(todo),
-        "reached": {"direct": len(decided),
-                    "direct_with_t0": len(direct),
-                    "llm": len(llm_cases),
-                    "llm_with_candidates": sum(1 for c in llm_cases if picked[c.case_id]),
-                    "llm_with_expectation": sum(1 for c in llm_cases if c.meta["reference"]["expectations"]),
-                    "llm_with_verified": sum(1 for c in llm_cases if c.meta["reference"]["verified"]),
-                    "llm_with_confident": sum(1 for c in llm_cases if c.meta["reference"]["confident"]),
-                    "with_t0": len(chosen), "deviating": deviating},
-        "excluded_by_reason": {r: reached.get(r, 0) for r in REASONS},
-        "direct": _direct_metrics(decided, direct) if decided else None,
-        "candidates": {**cand_metrics, "per_case": _quartiles(per_case)},
-        "expectations_by_verdict": dict(verdicts.most_common()),
-        "y_hat_kind": dict(Counter(b.get("kind") for b, _ in chosen.values()).most_common()),
-        "y_hat_source": dict(Counter(b["source"] for b, _ in chosen.values()).most_common()),
-        "days_t0_to_t1": _quartiles(gaps),
-        "documents_before_t0": _quartiles([i["pre"] for i in infos if i.get("pre") is not None]),
-        "documents_after_t0": _quartiles([i["post"] for i in infos if i.get("post") is not None]),
-        "same_day_disagreement": sum(bool(i.get("disagree_same_day")) for i in infos),
-        "llm": calls.report(),
-    }
+def _quartiles(numbers: list[float]) -> dict | None:
+    if not numbers:
+        return None
+    q = quantiles(numbers, n=4, method="inclusive") if len(numbers) > 1 else numbers * 3
+    return {"min": min(numbers), "q1": q[0], "median": q[1], "q3": q[2], "max": max(numbers)}
 
 
-def _direct_metrics(decided: dict, chosen: list[dict]) -> dict:
-    """What the direct path found (WorldReasoner Polymarket): how wrong the market was, where T0
-    fell, the gold key events on each side of T0."""
-    infos = [d["info"] for d in decided.values()]
-    rises = [max(i["y_price_rise_near_key_events"]) for i in chosen if i["y_price_rise_near_key_events"]]
-    return {"market_days": _quartiles([i["market_days"] for i in infos if "market_days" in i]),
-            "wrong_days": _quartiles([i["wrong_days"] for i in infos if "wrong_days" in i]),
-            "wrong_stretches": _quartiles([i["wrong_stretches"] for i in chosen]),
-            "stretch_days_at_t0": _quartiles([i["stretch_days"] for i in chosen]),
-            "days_from_market_start": _quartiles([i["days_from_market_start"] for i in chosen]),
-            "y_hat_price": _quartiles([i["y_hat_price"] for i in chosen]),
-            "y_price_at_t0": _quartiles([i["y_price_at_t0"] for i in chosen]),
-            "key_events_pre": _quartiles([i["key_events_pre"] for i in chosen]),
-            "key_events_post": _quartiles([i["key_events_post"] for i in chosen]),
-            "cases_without_key_event_after_t0": sum(1 for i in chosen if not i["key_events_post"]),
-            "max_y_price_rise_near_key_event": _quartiles(rises)}
+def _numbers(infos: list[dict]) -> dict:
+    """The quartiles of every number recorded about the chosen cases."""
+    out: dict[str, list[float]] = {}
+    for info in infos:
+        for k, v in info.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out.setdefault(k, []).append(v)
+    return {k: _quartiles(v) for k, v in out.items()}
 
 
 def sample_view(case: Case) -> dict:
-    r = case.reference
+    r, info = case.reference, case.meta.get("reference") or {}
     return {"case_id": case.case_id, "question": case.question, "answer_type": case.answer_type,
             "options": case.options, "t1": case.t1, "t0": case.t0,
-            "y_hat": None if r is None else {"value": r.value, "kind": r.kind, "holder": r.holder, "source": r.source,
-                                             "probability": r.probability, "date": r.date, "doc_id": r.doc_id,
-                                             "quote": r.quote},
-            "y": (case.meta.get("reference") or {}).get("y") or case.answer[:200],
+            "y_hat": None if r is None else {k: getattr(r, k) for k in ("value", "kind", "holder", "source",
+                                                                       "probability", "date", "doc_id", "quote")},
+            "y": info.get("y") or case.answer[:200],
             "deviation": case.deviation, "task2_excluded": case.task2_excluded,
-            "counts": {k: v for k, v in (case.meta.get("reference") or {}).items() if k not in ("y", "timeline")}}
+            "info": {k: v for k, v in info.items() if k not in ("y", "timeline")}}

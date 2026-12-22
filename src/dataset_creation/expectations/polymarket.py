@@ -1,0 +1,194 @@
+"""Polymarket events matched to questions of any dataset: their outcomes and daily prices.
+
+``index`` saves the list of closed events, day by day of their end (index/<day>.jsonl.gz: titles and
+outcomes), in which matches.py looks for matches: far fewer requests than a search per question. ``fetch`` saves the events the matches name
+(data_raw/expectations/polymarket/events.jsonl) and the daily prices of the outcomes they need
+(prices.jsonl). An outcome is known by its label: the group title in an event of several yes/no
+markets (its price is that of "yes"), the outcome's name in an event of one market.
+(The 88 questions WorldReasoner took from Polymarket are fetched by its own step complete.)
+"""
+
+import gzip
+import json
+import threading
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
+
+from dataset_creation.datasets.common import day, decode_json
+from dataset_creation.expectations import ROOT
+from dataset_creation.recovery.web import USER_AGENT, Throttle, fetch as get
+from utils.io import append_jsonl, iter_jsonl
+
+OUT = ROOT / "polymarket"
+GAMMA = "https://gamma-api.polymarket.com"
+PRICES = "https://data-api.polymarket.com/v2/prices-history"
+SPAN_DAYS, DAY = 15, 86400   # the longest span one price request may ask for
+INDEX_VOLUME = 10000   # dollars traded at least, for an event to be listed
+PAGE = 100
+
+
+def slim(event: dict) -> dict:
+    """What is kept of an event: {id, slug, title, description, start, closed, outcomes: [{label, token, volume, won}]}."""
+    members = event.get("markets") or []
+    title = (event.get("title") or "").strip()
+    # "A vs. B" with side markets (method, rounds): the event is its main market, whose outcomes are A and B
+    main = [m for m in members if (m.get("question") or "").strip() == title and set(decode_json(m.get("outcomes")) or []) != {"Yes", "No"}]
+    if len(main) == 1:
+        members = main
+    outcomes = []
+    for m in members:
+        names, tokens = decode_json(m.get("outcomes")) or [], decode_json(m.get("clobTokenIds")) or []
+        last = decode_json(m.get("outcomePrices")) or []
+        if len(members) > 1 and names[:1] != ["Yes"]:
+            continue   # a side market with outcomes of its own
+        rows = list(zip(names, tokens, last if len(last) == len(names) else [None] * len(names)))
+        for name, token, price in rows if len(members) == 1 else rows[:1]:
+            outcomes.append({"label": name if len(members) == 1 else (m.get("groupItemTitle") or m.get("question") or "").strip(),
+                             "token": token, "volume": float(m.get("volume") or 0),
+                             "won": price is not None and float(price) > 0.95})
+    closed = event.get("closedTime") or max((m.get("closedTime") or "" for m in members), default="") or event.get("endDate")
+    return {"id": str(event["id"]), "slug": event.get("slug"), "title": title,
+            "description": (event.get("description") or "").strip(), "start": day(event.get("startDate")),
+            "closed": day(closed), "outcomes": outcomes}
+
+
+class Client:
+    """Requests from several threads, one session each, under one throttle."""
+
+    def __init__(self, interval: float):
+        self.throttle, self.local, self.failed = Throttle(interval), threading.local(), 0
+
+    def json(self, url: str, **params):
+        import requests
+        if not hasattr(self.local, "session"):
+            self.local.session = requests.Session()
+            self.local.session.headers["User-Agent"] = USER_AGENT
+        r, status = get(self.local.session, url, self.throttle, timeout=20, params=params or None)
+        if r is None:
+            self.failed += status == "error"
+            return None
+        return r.json()
+
+
+@lru_cache(maxsize=1)
+def events() -> dict[str, dict]:
+    path = OUT / "events.jsonl"
+    return {r["id"]: r for r in iter_jsonl(path)} if path.is_file() else {}
+
+
+@lru_cache(maxsize=1)
+def prices() -> dict[tuple[str, str], list]:
+    """(event id, label) -> [[day, price], ...]"""
+    path = OUT / "prices.jsonl"
+    return {(r["event"], r["label"]): r["prices"] for r in iter_jsonl(path)} if path.is_file() else {}
+
+
+def index(first: str, last: str, say, workers: int = 3) -> list[dict]:
+    """The closed events that ended from ``first`` to ``last``: the days not listed yet are fetched. An event is
+    {id, title, start, closed, volume, won: [labels]}."""
+    folder, client = OUT / "index", Client(0.25)
+    folder.mkdir(parents=True, exist_ok=True)
+    days = [(date.fromisoformat(first) + timedelta(days=i)).isoformat()
+            for i in range((date.fromisoformat(last) - date.fromisoformat(first)).days + 1)]
+
+    def one(day_: str) -> None:
+        rows, offset = [], 0
+        while True:
+            page = client.json(f"{GAMMA}/events", closed="true", end_date_min=f"{day_}T00:00:00Z", end_date_max=f"{day_}T23:59:59Z",
+                               limit=PAGE, offset=offset, volume_min=INDEX_VOLUME, order="id", ascending="true")
+            if page is None:
+                return   # not written: asked again next time
+            for e in page:
+                if e.get("markets"):
+                    x = slim(e)
+                    rows.append({"id": x["id"], "title": x["title"], "start": x["start"], "closed": x["closed"],
+                                 "volume": float(e.get("volume") or 0), "won": [o["label"] for o in x["outcomes"] if o["won"]]})
+            if len(page) < PAGE:
+                break
+            offset += PAGE
+        tmp = folder / f"{day_}.tmp"
+        with gzip.open(tmp, "wt", encoding="utf-8") as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        tmp.replace(folder / f"{day_}.jsonl.gz")
+
+    todo = [d for d in days if not (folder / f"{d}.jsonl.gz").is_file()]
+    with ThreadPoolExecutor(workers) as pool:
+        for n, _ in enumerate(pool.map(one, todo), 1):
+            if n % 25 == 0:
+                say(f"events listed for {n}/{len(todo)} days")
+    out, missing = [], 0
+    for d in days:
+        path = folder / f"{d}.jsonl.gz"
+        if path.is_file():
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                out += [json.loads(line) for line in f]
+        else:
+            missing += 1
+    say(f"{len(out):,} events that ended {first} .. {last}" + (f"; {missing} days not read: run again" if missing else ""))
+    return out
+
+
+def labels_of(match: dict, event: dict) -> list[str]:
+    """The outcomes whose prices a match needs."""
+    if match["options"] == "all":
+        # every traded one: the favourite of a day can be any of them
+        return list(dict.fromkeys(o["label"] for o in event["outcomes"] if o["volume"] > 0 or o["won"]))
+    return [label for labels in match["options"].values() if labels != "rest" for label in labels]
+
+
+def fetch(matches: list[dict], say, workers: int = 6) -> dict:
+    """The events and prices of ``matches`` not there yet."""
+    client, counts = Client(0.08), defaultdict(int)
+    for match in matches:
+        eid = str(match["event"])
+        if eid in events():
+            continue
+        found = client.json(f"{GAMMA}/events/{eid}")
+        if not found:
+            say(f"polymarket event {eid} not read")
+            counts["failed"] += 1
+            continue
+        append_jsonl(OUT / "events.jsonl", slim(found))
+        events.cache_clear()
+        counts["events"] += 1
+
+    def stamp(d: str) -> int:
+        return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp())
+
+    def one(item: tuple[dict, dict]) -> tuple[dict, dict, dict | None]:
+        event, outcome = item
+        points: dict[str, float] = {}
+        end = stamp(event["closed"]) + DAY
+        for start in range(stamp(event["start"]), end, SPAN_DAYS * DAY):
+            got = client.json(PRICES, tokenId=outcome["token"], start=start, end=min(start + SPAN_DAYS * DAY, end), bucketSeconds=DAY)
+            if got is None:
+                return event, outcome, None
+            for p in got.get("data") or []:
+                points[datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()] = p["price"]
+        return event, outcome, points
+
+    todo = {}
+    for match in matches:
+        event = events().get(str(match["event"]))
+        if event is None or not event["start"] or not event["closed"]:
+            continue
+        by_label = {o["label"]: o for o in event["outcomes"]}
+        for label in labels_of(match, event):
+            if label not in by_label:
+                say(f"{match['case']}: event {event['id']} has no outcome {label!r}")
+                counts["no_such_outcome"] += 1
+            elif (event["id"], label) not in prices():
+                todo[(event["id"], label)] = (event, by_label[label])
+    with ThreadPoolExecutor(workers) as pool:
+        for event, outcome, points in pool.map(one, todo.values()):
+            if points is None:
+                counts["failed"] += 1
+                continue
+            append_jsonl(OUT / "prices.jsonl", {"event": event["id"], "label": outcome["label"], "fetched": time.strftime("%Y-%m-%d"),
+                                                "prices": sorted(points.items())})
+            counts["prices"] += 1
+    prices.cache_clear()
+    return dict(counts)

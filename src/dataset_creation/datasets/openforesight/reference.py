@@ -1,0 +1,14 @@
+"""Stage reference for OpenForesight: the questions a prediction market also asked. No judge yet.
+
+The release has nothing on what was expected, and its answers are names. For a question matched to a
+Polymarket event (experiments/configs/market_matches/openforesight.yaml: who wins a race, an election, an
+award), the event's daily favourite is what was expected. The others are open.
+"""
+
+from dataset_creation.schema import Case
+from dataset_creation.stages.reference import markets
+from dataset_creation.stages.reference.hooks import Found
+
+
+def rules(case: Case, cfg: dict, docs: dict) -> Found:
+    return markets.matched(case, cfg)

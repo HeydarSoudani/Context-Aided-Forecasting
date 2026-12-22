@@ -1,5 +1,0 @@
-QUESTION: $question
-NAME A: $a
-NAME B: $b
-
-Reply with JSON: {"same": true | false}

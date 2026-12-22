@@ -1,62 +1,143 @@
-"""What a dataset can change in stage reference: an optional module ``datasets/<name>/reference.py``.
+"""What a dataset gives stage reference: the module ``datasets/<name>/reference.py``, every part optional.
 
-Each of these, when the module defines it, replaces the default below:
+The two parts that find what was expected:
 
-    USE_CORPUS             False: no forecast-news candidates (the dataset selects none)
-    latest_date(case, cfg) the last date a candidate document may have (default: T1 - buffer_days)
-    fixed_t0(case)         a T0 the dataset sets (default None: chosen by the document counts)
-    decide(case, cfg, dates) y_hat and T0 from the dataset's own data, with no LLM (default None: the
-                           LLM path). Returns None (the LLM path takes the case), {"reason", "info"}
-                           (excluded) or {"best", "info"} (y_hat as an expectation with its "t0")
-    framing(case)          how the question is put to the LLM: (answer_type, options, note)
-    outcome(case, cfg)     y in the form y_hat is compared with (default: the answer as it is)
+    rules(case, cfg, docs) -> Found   from the dataset's gold fields, prices, annotations and the outside
+                           records of dataset_creation/expectations, no LLM. ``docs``: doc_id -> Doc, the
+                           dataset's documents. It may see y. Without it every case is open.
+    judge(cases, tools) -> {case_id: Found}   for the cases the rules left open, in one call so that its
+                           LLM calls run at once; only with --backend. A case missing from the answer
+                           stays open. Each dataset defines its own task (its question, what it reads,
+                           its closed set of answers, its prompt). ``cases`` come without y, the
+                           dataset's reasoning and the outcome documents; ``meta`` is kept, a judge must
+                           not put anything of it that tells the outcome in a prompt. ``tools``: ``JudgeTools``.
 
-On the LLM path only ``outcome`` sees y, and only step deviation calls it. ``decide`` may see y: it
-picks, among the expectations the data records (WorldReasoner: the market's favourite each day), a
-day the prevailing expectation was not y.
+Both return a ``Found``: found (dated expectations), impossible (a reason: the case leaves Task 2) or open.
+Neither picks T0 or y_hat: step select does, the same way for every dataset (select.py).
+
+What it can say about its cases (the default is below):
+
+    USE_CORPUS             False: the dataset has no selected forecast-news articles
+    framing(case)          (answer_type, options) in which y and y_hat are compared
+    outcome(case, cfg)     y in that form (default: the answer as it is)
+    expectations_needed(case)   the outside records to fetch for it, beside its market match
+                           (expectations/fetch.py, run by stage source)
+    known(case)            the day the outcome became known (default T1): T0 is before it
+    fixed_t0(case)         a T0 the dataset sets (default None: step select picks it)
+    latest_date(case, cfg, known)   the last date of a document given to the judge (default: buffer_days
+                           before ``known``)
+    report(case, t0, days, cfg)     more to record about a chosen T0 (``days``: select.Day)
 """
 
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from types import ModuleType
+from typing import Callable
 
 from dataset_creation import registry
 from dataset_creation.schema import Case
+
+FOUND, IMPOSSIBLE, OPEN = "found", "impossible", "open"
 
 
 def shift(day: str, days: int) -> str:
     return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
 
 
+@dataclass
+class Expectation:
+    """What was expected on a day, by whom, and where it says so."""
+
+    date: str
+    value: str | None              # the expected answer; None: that day's source favours none (a tie)
+    source: str                    # market | own | corpus
+    doc_id: str
+    kind: str = "other"            # market, consensus, poll, odds, guidance, plan, forecast, ...
+    holder: str = ""
+    quote: str = ""
+    probability: float | None = None     # the probability the source gives the value
+    y_probability: float | None = None   # and the one it gives y, when it prices every answer
+    wrong: bool | None = None      # set by the rules when comparing the value with y is not enough (a
+    #                                range); None: step select compares them
+
+
+@dataclass
+class Found:
+    status: str                    # FOUND | IMPOSSIBLE | OPEN
+    expectations: list[Expectation] = field(default_factory=list)
+    daily: bool = False            # True: one expectation a day, already the prevailing one (a market's
+    #                                favourite); False: statements of single sources
+    reason: str | None = None      # why it is impossible
+    info: dict = field(default_factory=dict)   # recorded in meta.reference
+
+    def __post_init__(self):
+        if self.status not in (FOUND, IMPOSSIBLE, OPEN):
+            raise ValueError(f"status {self.status!r}")
+        if self.status == FOUND and not self.expectations:
+            raise ValueError("found without expectations")
+        if self.status == IMPOSSIBLE and not self.reason:
+            raise ValueError("impossible without a reason")
+
+
+def found(expectations: list[Expectation], daily: bool = False, **info) -> Found:
+    return Found(FOUND, expectations, daily, info=info)
+
+
+def impossible(reason: str, **info) -> Found:
+    return Found(IMPOSSIBLE, reason=reason, info=info)
+
+
+def still_open(**info) -> Found:
+    return Found(OPEN, info=info)
+
+
+@dataclass
+class JudgeTools:
+    """What a judge works with."""
+
+    cfg: dict                      # the ``reference`` options of the config
+    calls: object                  # pipeline.llm_calls.LLMCalls: many calls at once, cached
+    documents: Callable[[list[Case]], dict]   # cases -> {case_id: [candidates.Candidate]}: dated before the
+    #                                outcome was known, with expectation words; no search
+
+
 class Hooks:
     USE_CORPUS = True
+    judge = None
 
     def __init__(self, module: ModuleType | None):
-        self.module = module
-        if module is not None:
-            for name in ("USE_CORPUS", "latest_date", "fixed_t0", "decide", "framing", "outcome"):
-                if hasattr(module, name):
-                    setattr(self, name, getattr(module, name))
+        for name in ("USE_CORPUS", "rules", "judge", "framing", "outcome", "known", "fixed_t0", "latest_date", "report"):
+            if hasattr(module, name):
+                setattr(self, name, getattr(module, name))
 
     @classmethod
     def of(cls, dataset: str) -> "Hooks":
         return cls(registry.step(dataset, "reference"))
 
     @staticmethod
-    def latest_date(case: Case, cfg: dict) -> str | None:
-        return shift(case.t1, -int(cfg["buffer_days"])) if case.t1 else None
+    def rules(case: Case, cfg: dict, docs: dict) -> Found:
+        return still_open()
+
+    @staticmethod
+    def framing(case: Case) -> tuple[str, list[str]]:
+        return case.answer_type, list(case.options) or (["Yes", "No"] if case.answer_type == "binary" else [])
+
+    @staticmethod
+    def outcome(case: Case, cfg: dict) -> str | None:
+        return case.answer
+
+    @staticmethod
+    def known(case: Case) -> str | None:
+        return case.t1
 
     @staticmethod
     def fixed_t0(case: Case) -> str | None:
         return None
 
     @staticmethod
-    def decide(case: Case, cfg: dict, dates: list[str]) -> dict | None:
-        return None
+    def latest_date(case: Case, cfg: dict, known: str) -> str | None:
+        return shift(known, -int(cfg["buffer_days"]))
 
     @staticmethod
-    def framing(case: Case) -> tuple[str, list[str], str]:
-        return case.answer_type, list(case.options), ""
-
-    @staticmethod
-    def outcome(case: Case, cfg: dict) -> str:
-        return case.answer
+    def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
+        return {}

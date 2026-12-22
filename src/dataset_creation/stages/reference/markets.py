@@ -1,0 +1,80 @@
+"""Stage reference: what a market expected each day, from the daily prices of its options. For the
+rules of any dataset (one expectation a day, ``daily``)."""
+
+from dataset_creation.expectations import matches
+from dataset_creation.schema import Case
+from dataset_creation.stages.reference import values
+from dataset_creation.stages.reference.hooks import Expectation, Found, found, impossible, shift, still_open
+
+
+MAX_SUM = 1.5   # prices of outcomes that exclude each other add up to about 1; far more: nobody trades yet and
+#                 the prices are the middle of an empty order book
+
+
+def certain(listed: dict[str, float], top: float) -> bool:
+    """Is the outcome with the highest price the favourite? Not when the prices are placeholders, nor when
+    the outcomes without a price yet could together hide a higher one."""
+    total = sum(listed.values())
+    return total <= MAX_SUM and 1 - total < top
+
+
+def timeline(prices: dict[str, list], last: str) -> list[tuple[str, str | None, float, dict[str, float]]]:
+    """[(day, favourite or None on a tie, its price, every option's price)] up to ``last``."""
+    series = {o: dict((d, float(p)) for d, p in s) for o, s in prices.items()}
+    days = sorted({d for s in series.values() for d in s if d <= last})
+    now: dict[str, float] = {}
+    out = []
+    for d in days:
+        for o, s in series.items():
+            if d in s:
+                now[o] = s[d]
+        if not now:
+            continue
+        top = max(now.values())
+        leaders = [o for o, p in now.items() if p == top]
+        out.append((d, leaders[0] if len(leaders) == 1 else None, top, dict(now)))
+    return out
+
+
+def quote(source: str, day: str, prices: dict[str, float], most: int | None = 4) -> str:
+    top = sorted(prices.items(), key=lambda kv: -kv[1])
+    return f"{source}, {day}: " + ", ".join(f"{o} {p:.3f}" for o, p in top[:most])
+
+
+def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, doc_id: str, source: str, holder: str, **info) -> Found:
+    """The favourite of each day up to ``last``; it is wrong when it is not ``y``. ``strict``: a day whose
+    favourite is not ``certain`` has none (events with many outcomes)."""
+    view = timeline(prices, last)
+    if strict:
+        view = [(d, f if certain(listed, p) else None, p, listed) for d, f, p, listed in view]
+    if not view:
+        return impossible("market_opened_too_late", **info)
+    return found([Expectation(date=d, value=favourite, source="market", doc_id=doc_id, kind="market", holder=holder,
+                              quote=quote(source, d, listed), probability=round(price, 4), y_probability=listed.get(y, 0.0),
+                              wrong=favourite is not None and favourite != y)
+                  for d, favourite, price, listed in view], daily=True, **info)
+
+
+def matched(case: Case, cfg: dict) -> Found:
+    """The case's Polymarket event of the match file; open without one, or while it is not confirmed."""
+    match = matches.load(case.dataset).get(case.case_id)
+    if match is None or match["confirmed"] is False:
+        return still_open()
+    if match["confirmed"] is None and not cfg.get("unconfirmed_matches"):
+        return still_open(market_match="not confirmed yet")
+    info = {"market": match["title"], "event": match["event"], "match_confirmed": bool(match["confirmed"])}
+    prices = matches.option_prices(match)
+    if not prices:
+        return still_open(**info, market_match="prices not fetched")
+    if match["options"] == "all":   # the event's outcomes are the answers: y is the one that won
+        y = case.answer
+        prices = {y if label == match["won"] else label: s for label, s in prices.items()}
+    else:
+        y = values.normalize(case.answer, case.answer_type, list(match["options"]))
+    if y not in prices:
+        return impossible("answer_not_in_market", **info)
+    close = timeline(prices, "9999-12-31")[-1]
+    if close[1] is not None and close[1] != y:
+        return impossible("answer_disagrees_with_market", **info, close=close[1])
+    return from_prices(prices, y, shift(case.t1, -int(cfg["min_gap_days"])), doc_id=f"polymarket/{match['event']}",
+                       source=f"Polymarket ({match['title']})", holder="Polymarket traders", strict=True, **info)

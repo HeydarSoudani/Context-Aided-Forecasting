@@ -5,7 +5,8 @@ neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.
 
   - a question;
   - an answer that fits its type, when there is one: Yes / No for binary, one of the options for mcq and
-    range (when options are given), a number for numeric, a JSON list for time_series;
+    range (when options are given), a JSON list of options for multi, a number for numeric, a JSON
+    list for time_series;
   - a parseable resolution date T1;
   - the dataset's question date not after T1;
   - duplicate questions (same normalised text and answer) kept once.
@@ -41,6 +42,13 @@ def answer_fits_type(case: Case) -> str | None:
         return "binary_answer_not_yes_no"
     if t in ("mcq", "range") and case.options and a not in case.options:
         return "answer_not_in_options"
+    if t == "multi":
+        try:
+            chosen = json.loads(a)
+        except ValueError:
+            return "multi_answer_unparseable"
+        if not isinstance(chosen, list) or not chosen or any(o not in case.options for o in chosen):
+            return "answer_not_in_options"
     if t == "numeric":
         try:
             float(a.replace(",", ""))

@@ -2,8 +2,8 @@
 
     python experiments/dataset_creation/build_dataset.py --stage source
     python experiments/dataset_creation/build_dataset.py --stage corpus
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 50
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --model Qwen/Qwen3.8-27B-FP8 --backend vllm
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 50
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --backend vllm
     python experiments/dataset_creation/build_dataset.py --status
 
 Stages (in order): source, corpus, reference, causes, relevance, filter, export.
@@ -57,11 +57,11 @@ def main() -> None:
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
     # ── Reference ───────────────────────────────────────────────────────────
     ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus: a source dataset, or 'all' (source and corpus always take all); each has its own setup in the config (default: %(default)s)")
-    ap.add_argument("--model", default=llm_cfg.get("model"), help="the LLM (overrides llm.model): vllm -> a Hugging Face id, e.g. Qwen/Qwen3.8-27B-FP8; api -> litellm's name, e.g. openrouter/<vendor>/<model>, anthropic/<model> (default: %(default)s)")
-    ap.add_argument("--backend", default=llm_cfg.get("backend"), choices=["api", "vllm"], help="vllm: serve the model on this node's GPUs (or at llm.api_base); api: a hosted model through litellm (overrides llm.backend; default: %(default)s, None = from the model's name)")
+    ap.add_argument("--model", default=llm_cfg.get("model"), help="the LLM (overrides llm.model): vllm -> a Hugging Face id, e.g. Qwen/Qwen3.8-27B-FP8; api -> litellm's name, e.g. openrouter/<vendor>/<model>, anthropic/<model> ; needs --backend (default: %(default)s)")
+    ap.add_argument("--backend", default="api", choices=["api", "vllm"], help="turns on the LLM part of a stage (reference: the judge, on the cases the rules leave open). vllm: serve the model on this node's GPUs (or at llm.api_base); api: a hosted model through litellm (overrides llm.backend; default: %(default)s, None = rules only, no LLM)")
     # ── Shared ──────────────────────────────────────────────────────────────
     ap.add_argument("--workers", default=llm_cfg.get("workers"), type=int, help="LLM calls at once (overrides llm.workers; default: %(default)s)")
-    ap.add_argument("--limit", type=int, default=None, help="at most N cases per dataset and stage (debugging); written to data_build/_limit/")
+    ap.add_argument("--limit", type=int, default=None, help="the first N cases per dataset and stage, the same ones for the rules and the judge (debugging); written to data_build/_limit/")
     ap.add_argument("--quiet", action="store_true", help="only the step and result lines and the closing table")
     args = ap.parse_args()
 
@@ -77,8 +77,8 @@ def main() -> None:
     datasets = registry.DATASETS if args.dataset == "all" else (args.dataset,)
     # only the flags given (a value other than the config's), so that datasets.<name>.llm still applies
     llm = {k: getattr(args, k) for k in LLM_FLAGS if getattr(args, k) != llm_cfg.get(k)}
-    if "model" in llm and "backend" not in llm:
-        llm["backend"] = None   # from the model's name, not the config's backend
+    if "model" in llm and not args.backend:
+        ap.error("--model needs --backend (api or vllm): without it no LLM is called")
     if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm} if llm else None):
         sys.exit(1)
 
@@ -93,5 +93,6 @@ if __name__ == "__main__":
 
 #   python experiments/dataset_creation/build_dataset.py --stage source
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20 --model Qwen/Qwen3.8-27B-FP8 --backend vllm
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --backend vllm
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --model openrouter/<vendor>/<model> --backend api --workers 16

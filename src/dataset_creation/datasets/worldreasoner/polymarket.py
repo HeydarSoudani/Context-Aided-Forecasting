@@ -7,13 +7,16 @@ over the market's life from its data API into prices.jsonl (one row per outcome 
 fills the question, the criteria (the market's description) and the options (its outcomes) of the
 cases, marks them ``meta.hydrated_from = "polymarket"``, and puts the prices in
 ``meta.market.prices``: {option: [[day, price], ...]}. A price is the market's probability of the
-option that day; stage reference takes it as y_hat (kind market).
+option that day; stage reference takes it as y_hat (kind market). The answer becomes the market's
+own resolution where the prices show one (``resolution``), over the release's label.
 
 An outcome's token: a single market has one per outcome, in the order of its outcomes; an event is a
 group of yes/no markets, one per outcome, and the outcome's price is that of its market's "yes".
 """
 
+import json
 from collections import defaultdict
+from datetime import date
 
 from dataset_creation.datasets.common import day, decode_json
 from dataset_creation.datasets.worldreasoner import OUT
@@ -200,8 +203,103 @@ def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
     return dict(counts)
 
 
+def _date_key(option: str, start: str | None):
+    """An option "February 28" as a date (the year from the market's start; past it, the next year), else None."""
+    from datetime import datetime
+    year = int(start[:4]) if start else 2000
+    for fmt in ("%B %d, %Y", "%b %d, %Y", "%B %d", "%b %d"):
+        try:
+            d = datetime.strptime(option.strip(), fmt).date()
+        except ValueError:
+            continue
+        if "%Y" not in fmt:
+            d = d.replace(year=year)
+            if start and d.isoformat() < start:
+                d = d.replace(year=year + 1)
+        return d.isoformat()
+    return None
+
+
+def _number_key(option: str):
+    """An option "75%" / "$100" / "1.5" as a number, else None (one number in the text, nothing else but units)."""
+    import re
+    found = re.fullmatch(r"\s*[<>≥≤]?\s*[$€£]?\s*([-+]?\d+(?:\.\d+)?)\s*(%|[kKmMbB])?\s*\+?\s*", option)
+    return float(found.group(1)) if found else None
+
+
+def ladder(options: list[str], start: str | None) -> tuple[list[str], bool] | None:
+    """The options in order when all are dates or all are numbers, no two equal: (ordered, are dates)."""
+    dates = {o: _date_key(o, start) for o in options}
+    numbers = {o: _number_key(o) for o in options}
+    key = dates if all(dates.values()) else numbers if all(v is not None for v in numbers.values()) else None
+    if key is None or len(set(key.values())) < len(options):
+        return None
+    return sorted(options, key=lambda o: key[o]), key is dates
+
+
+def resolution(prices: dict[str, list], options: list[str], start: str | None) -> tuple[str | None, str]:
+    """What the market resolved to: (answer or None, how).
+
+    An option won when its last price is above 0.5 (it settles at 1, a loser at 0). One winner:
+    that option ("single"). Several winners: a cumulative ladder, where the options are ordered
+    (dates, or numbers) and the winners are all the options from one point on: "by <date>" options
+    win from the event's date on, so the answer is the earliest winner ("ladder_earliest"); "how
+    high" thresholds win up to the value reached, so it is the highest winner ("ladder_highest");
+    a ladder of thresholds won from one point up gives the lowest ("ladder_lowest"). Several
+    winners that are not a ladder ("what will pass?"): all of them, as a JSON list in the order of
+    the options (``several_answers``; answer type "multi"). Otherwise None, with why: no prices, an
+    option without prices (the winners are then not all known), no winner, or every option won
+    (where a ladder starts is unknown).
+    """
+    if not prices:
+        return None, "no_prices"
+    last = {o: s[-1][1] for o, s in prices.items() if s}
+    winners = [o for o, p in last.items() if p is not None and float(p) > 0.5]
+    if not winners:
+        return None, "no_winner"
+    if len(winners) == 1:
+        return winners[0], "single"
+    if any(o not in last for o in options):
+        return None, "option_without_prices"
+    if len(winners) == len(options):
+        return None, "every_option_won"
+    several = json.dumps([o for o in options if o in winners], ensure_ascii=False)
+    steps = ladder(options, start)
+    if steps is None:
+        return several, "several_answers"
+    ordered, are_dates = steps
+    won = [o in winners for o in ordered]
+    k = won.index(True)
+    if all(won[k:]) and not any(won[:k]):   # winners from one point on
+        if are_dates:
+            return ordered[k], "ladder_earliest"
+        return ordered[k], "ladder_lowest"
+    j = len(won) - won[::-1].index(True)
+    if all(won[:j]) and not any(won[j:]) and not are_dates:   # winners up to one point
+        return ordered[j - 1], "ladder_highest"
+    return several, "several_answers"
+
+
+def settled(series: list) -> str | None:
+    """The last day before an option's price settled: the day before the first day from which it stays
+    at or above 0.95 (a winner's price settles at 1 once the outcome is known). None if it never does."""
+    from datetime import date, timedelta
+    points = [(d, float(p)) for d, p in series if p is not None]
+    for i, (d, _) in enumerate(points):
+        if all(p >= 0.95 for _, p in points[i:]):
+            return (date.fromisoformat(d) - timedelta(days=1)).isoformat()
+    return None
+
+
 def apply(cases: list[Case]) -> int:
-    """Fill the cases whose market was fetched; returns how many."""
+    """Fill the cases whose market was fetched; returns how many.
+
+    The answer is the market's resolution (``resolution``) when there is one: Polymarket's own
+    outcome is the ground truth, over the release's label. A changed answer keeps the release's in
+    ``meta.answer_release`` and lists "answer" in ``case.derived``; ``meta.market.resolved`` says what
+    the market resolved to and how. T1 likewise becomes the market's when y's price settled more
+    than a day after the release's T1 (``settled``; the release's in ``meta.t1_release``, "t1" in
+    ``case.derived``)."""
     fetched, n = markets(), 0
     price_of = prices()
     for case in cases:
@@ -220,4 +318,23 @@ def apply(cases: list[Case]) -> int:
                                "clob_token_ids": decode_json(market.get("clobTokenIds"))}
         if price_of.get(case.meta["qid"]):
             case.meta["market"]["prices"] = price_of[case.meta["qid"]]
+        answer, how = resolution(case.meta["market"].get("prices") or {}, case.options, case.meta["market"]["start"])
+        case.meta["market"]["resolved"] = {"answer": answer, "how": how}
+        if answer is not None and answer != case.answer:
+            case.meta.setdefault("answer_release", case.answer)
+            case.answer = answer
+            if how == "several_answers":
+                case.meta.setdefault("answer_type_release", case.answer_type)
+                case.answer_type = "multi"
+            if "answer" not in case.derived:
+                case.derived.append("answer")
+        # T1: the market's, where y's price settled more than a day after the release's T1 (the
+        # outcome was not known yet on it); a T1 earlier than the release's is left alone
+        known = settled((case.meta["market"].get("prices") or {}).get(case.answer) or [])
+        case.meta["market"]["y_settled_after"] = known
+        if known and case.t1 and (date.fromisoformat(known) - date.fromisoformat(case.t1)).days > 1:
+            case.meta.setdefault("t1_release", case.t1)
+            case.t1 = known
+            if "t1" not in case.derived:
+                case.derived.append("t1")
     return n

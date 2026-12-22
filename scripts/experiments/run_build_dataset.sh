@@ -10,21 +10,22 @@
 #
 #   STAGE=source bash scripts/experiments/run_build_dataset.sh                       # all datasets; needs internet
 #   STAGE=corpus bash scripts/experiments/run_build_dataset.sh                       # all datasets
-#   STAGE=reference DATASET=reform bash scripts/experiments/run_build_dataset.sh      # LLM on a GPU (vLLM)
-#   STAGE=reference DATASET=all LIMIT=20 bash scripts/experiments/run_build_dataset.sh
+#   STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh                # rules only, no LLM
+#   STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the judge, on a GPU
 #   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
 #
-# Partition. The stages without an LLM (source, corpus, export) run on staging: it has internet (stage
-# source needs it) and it is the CPU partition this account can submit to. The LLM stages (reference,
-# causes, relevance, filter) run on gpu_h100 with GPUS GPUs and serve the model there with vLLM (from
-# DRA_Uncertainty's vLLM venv, CAF_VLLM_PYTHON); with BACKEND=api they call a hosted model from staging.
+# Partition. Everything that calls no LLM runs on staging: it has internet (stage source needs it) and it
+# is the CPU partition this account can submit to. BACKEND turns on the LLM part of the stages reference,
+# causes, relevance and filter: with vllm they run on gpu_h100 with GPUS GPUs and serve the model there
+# (from DRA_Uncertainty's vLLM venv, CAF_VLLM_PYTHON), with api they call a hosted model from staging.
 # Time, CPUs and memory follow from the stage (override PARTITION, TIME, CPUS, MEM, GPUS the same way):
 #   source   26 h   16 CPUs  32 GB   downloads, and fetches what the releases withhold. The fetching stops
 #                                    30 minutes before the job's time limit (or after source.max_hours of
 #                                    the config), so the stage's files are always written; it is
 #                                    resumable: a run that stopped there is simply run again
 #   corpus    4 h   32 CPUs  84 GB   corpus.workers months of forecast-news in memory at once
-#   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with vLLM; with BACKEND=api: no GPU, staging
+#   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU
+#   the same stages without BACKEND (rules only): 1 h, 8 CPUs, 32 GB
 #   export    2 h    8 CPUs  16 GB
 # A run that includes source and corpus (STAGE=all, source:corpus) gets the larger of each.
 #
@@ -40,8 +41,8 @@ DATASET=${DATASET-}                        # for the stages after corpus: openfo
 LIMIT=${LIMIT-}                            # empty = all cases; else at most N per dataset and stage, written to data_build/_limit/
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
-MODEL=${MODEL-}                            # empty = llm.model of the config; else --model
-BACKEND=${BACKEND-}                        # empty = from the model (config); vllm | api: --backend
+MODEL=${MODEL-}                            # empty = llm.model of the config; else --model (needs BACKEND)
+BACKEND=${BACKEND-}                        # empty = rules only, no LLM; vllm | api: --backend
 WORKERS=${WORKERS-}                        # LLM calls at once: --workers
 
 # ── resources by stage ────────────────────────────────────────────────────────
@@ -54,7 +55,9 @@ case "$STAGE" in
     export)                     D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
-if [[ "$LLM_STAGE" == 1 && "$BACKEND" != api ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
+if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
+if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): without it no LLM is called" >&2; exit 1; fi
+if [[ "$LLM_STAGE" == 1 && "$BACKEND" == vllm ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
 PARTITION=${PARTITION-$D_PARTITION}
 GPUS=${GPUS-$D_GPUS}
 TIME=${TIME-$D_TIME}
