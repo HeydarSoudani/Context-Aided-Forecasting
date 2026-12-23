@@ -14,7 +14,7 @@ A case that passes gets its ``reference`` (y_hat) and ``deviation``, and what is
 
 When the judge also read a case the rules found, what its statements say at T0 is recorded beside the
 y_hat of the rules (``judge`` of the case's row in reference.jsonl: ``at_t0``, ``agrees``; None: no
-statement then). Nothing is decided on it: it is for the reader of sample.jsonl.
+statement then). Nothing is decided on it: it is for the reader of the case's file.
 """
 
 from dataset_creation.schema import Reference
@@ -22,7 +22,6 @@ from dataset_creation.stages.reference import select, values
 from dataset_creation.stages.reference.contract import shift
 from dataset_creation.stages.reference.select import Day
 from dataset_creation.stages.reference.work import State
-from utils import console
 
 
 def check(day: Day, days: list[Day], t0: str, y: str, answer_type: str, known: str, cfg: dict,
@@ -48,7 +47,6 @@ def run(state: State) -> None:
         e = day.expectation
         deviation, broken = check(day, w.days, case.t0, w.y, w.answer_type, w.known, cfg, hooks.fixed_t0(case) is not None)
         if broken:
-            console.detail(f"{case.case_id}  excluded: {broken}")
             case.t0 = None
             state.exclude(case, broken)
             continue
@@ -58,12 +56,8 @@ def run(state: State) -> None:
         pre, post = select.counts(state.dates[case.case_id], case.t0, case.t1 or w.known, cfg)
         info.update(support=round(day.support, 3) if day.support is not None else None,
                     pre=pre, post=post, **hooks.report(case, case.t0, w.days, cfg))
-        said = ""
         if w.judge is not None and w.part == "rules":
             view, n = select.judge_view(w, case.t0, cfg)
             info["judge"].update(at_t0=view, statements_at_t0=n, agrees=None if view is None else values.compare(view, day.value, w.answer_type, cfg)[0] is None)
-            said = f"; the judge at T0: {view if view is not None else 'no statement'}"
-        console.detail(f"{case.case_id}  pass: y_hat {day.value}, y {w.y} ({deviation}){said}")
         state.kept.append(case)
-    console.line(state.ctx.dataset, f"{len(state.kept):,}/{len(state.chosen):,} pass; excluded in all "
-                 f"{dict(state.reasons.most_common()) or 'none'}")
+    state.steps["check"] = {"cases": len(state.chosen), "pass": len(state.kept)}

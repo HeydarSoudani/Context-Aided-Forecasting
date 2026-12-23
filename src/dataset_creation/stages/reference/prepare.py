@@ -10,7 +10,6 @@ from dataset_creation.schema import Doc
 from dataset_creation.stages.reference import candidates, values
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.work import State, Work
-from utils import console
 from utils.io import iter_jsonl
 
 
@@ -29,5 +28,5 @@ def run(ctx, hooks: Hooks) -> State:
             state.exclude(case, "answer_not_comparable")
         else:
             state.todo.append(Work(case, framing, y, known, unit=float(hooks.unit(case)) if framing[0] == "numeric" else 1.0))
-    console.line(ctx.dataset, f"{len(cases):,} cases ({ctx.said()}), {len(state.todo):,} with an outcome y_hat can be compared with")
+    state.steps["prepare"] = {"cases": len(cases), "on_the_way_to_task2": len(eligible), "comparable": len(state.todo)}
     return state

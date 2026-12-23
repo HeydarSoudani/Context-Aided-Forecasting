@@ -39,7 +39,6 @@ from dataclasses import dataclass
 from dataset_creation.stages.reference import values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found, shift
 from dataset_creation.stages.reference.work import State
-from utils import console
 
 
 @dataclass
@@ -174,23 +173,11 @@ def versus(w, cfg: dict, fixed: str | None) -> dict | None:
     return {"days": n, "agree": agree} if n else None
 
 
-def runs(days: list[Day], last: int = 6) -> str:
-    """The timeline in a line: each stretch of days with the same prevailing expectation."""
-    out: list[list] = []
-    for d in days:
-        if out and out[-1][0] == d.value:
-            out[-1][2] = d.date
-        else:
-            out.append([d.value, d.date, d.date])
-    said = [f"{v if v is not None else 'none'} {a}" + (f"..{b}" if b != a else "") for v, a, b in out[-last:]]
-    return ("... " if len(out) > last else "") + ", ".join(said)
-
-
 def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     for w in state.todo:
         case, r = w.case, w.found
-        # what reference.jsonl records of the case (report.row); the judge's own findings go under "judge"
+        # what the stage records of the case (report.row, report.case_view); the judge's own findings go under "judge"
         info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part,
                                          **w.rules.info, "y": w.y, "known": w.known}
         if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
@@ -201,7 +188,6 @@ def run(state: State) -> None:
             info["judge"] = {"target": w.asked[0], "answer_form": w.asked[1],
                              **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
         if r.status != FOUND:
-            console.detail(f"{case.case_id}  {r.status}" + (f": {r.reason}" if r.reason else ""))
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
             continue
         fixed = hooks.fixed_t0(case)
@@ -213,10 +199,8 @@ def run(state: State) -> None:
             if seen:
                 info["judge"]["vs_rules"] = seen
         if w.day is None:
-            console.detail(f"{case.case_id}  no T0: {reason}" + (f"; y {w.y}; {runs(w.days)}" if w.days else ""))
             state.exclude(case, reason)
             continue
         case.t0 = fixed or w.day.date
-        console.detail(f"{case.case_id}  T0 {case.t0}, y_hat {w.day.value}, y {w.y} ({w.part}); {runs(w.days)}")
         state.chosen.append(w)
-    console.line(state.ctx.dataset, f"{len(state.chosen):,}/{len(state.todo):,} cases with T0 and y_hat")
+    state.steps["select"] = {"cases": len(state.todo), "with_t0": len(state.chosen)}

@@ -6,6 +6,7 @@ it writes per dataset in ``<dataset>/``. A ``--limit`` run writes there too: the
 to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...) are in utils/paths.py.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,14 @@ def stage_folder(stage: str) -> str:
 def stage_root(stage: str) -> Path:
     """data_build/<n>_<stage>/: what the stage shares at its root, and one folder per dataset."""
     return BUILD_ROOT / stage_folder(stage)
+
+
+def case_name(case_id: str) -> str:
+    """A short name of a case for a file and a line of the log: its id without the dataset, "/" as
+    "_", a long run of hex digits cut to 12 ("worldreasoner/benchmark/polymarket_0x03f39d85204b24..."
+    -> "benchmark_polymarket_0x03f39d85204b")."""
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", case_id.split("/", 1)[-1])
+    return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
 MERGED_CORPUS = stage_root("corpus")     # the merged corpus (corpus.jsonl) and the forecast-news selection
@@ -49,6 +58,14 @@ class DatasetPaths:
 
     def sample_file(self, stage: str) -> Path:
         return self.stage_dir(stage) / "sample.jsonl"
+
+    def cases_dir(self, stage: str) -> Path:
+        """One file per case, to read by hand (``<case_name>.json``), of a stage that writes them."""
+        return self.stage_dir(stage) / "cases"
+
+    def llm_cache(self, stage: str) -> Path:
+        """The cache of the stage's LLM calls (pipeline/llm_calls.py): not a result."""
+        return self.stage_dir(stage) / "cache" / "llm.jsonl"
 
     @property
     def out(self) -> Path:

@@ -5,7 +5,8 @@ when it started, so both its successes and its exclusions are in the sample. A s
 module may define ``sample_view(case) -> dict`` to show only what a reader has to
 check; without one, the whole case is written with long texts cut. It may also define
 ``sample_pick(cfg, cases) -> list[Case]`` to choose the cases itself (stage reference: every case
-with a y_hat, and a sample of the excluded ones by reason).
+with a y_hat, and a sample of the excluded ones by reason). A stage that leaves its own files to read
+writes no sample (``StageResult.sample = False``: stage reference, one file per case in cases/).
 """
 
 import random

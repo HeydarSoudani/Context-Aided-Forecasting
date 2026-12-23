@@ -3,6 +3,7 @@
     python -m unittest discover -s tests          (or: pytest tests)
 """
 
+import json
 import sys
 import unittest
 from collections import Counter
@@ -13,10 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dataset_creation.expectations.survival import Survival  # noqa: E402
 from dataset_creation.pipeline.context import take  # noqa: E402
+from dataset_creation.pipeline.funnel import prune  # noqa: E402
+from dataset_creation.pipeline.paths import case_name  # noqa: E402
 from dataset_creation.stages.reference import candidates, select, values  # noqa: E402
 from dataset_creation.stages.reference.candidates import Entry  # noqa: E402
 from dataset_creation.stages.reference.contract import FOUND, Expectation, Found  # noqa: E402
 from dataset_creation.stages.reference.values import DIFFERENT, SAME, UNCLEAR  # noqa: E402
+from utils.io import readable  # noqa: E402
 
 CFG = {"view_days": 30, "min_gap_days": 2, "min_surprise": None, "timeframe_tolerance_days": 3}
 
@@ -243,6 +247,23 @@ class NextCases(unittest.TestCase):
 
     def test_more_than_are_left(self):
         self.assertEqual(self.ids("acd", 5), ("abcdef", {"done": 3, "new": 1, "left": 0}))
+
+
+class Files(unittest.TestCase):
+    def test_case_name(self):
+        self.assertEqual(case_name("drcik/test/task_1"), "test_task_1")
+        self.assertEqual(case_name("worldreasoner/benchmark/polymarket_0x03f39d85204b2480747e2d199bc38b72"),
+                         "benchmark_polymarket_0x03f39d85204b")
+        self.assertEqual(case_name("worldreasoner/benchmark/q_tech_20260105_005_62e29e9b"), "benchmark_q_tech_20260105_005_62e29e9b")
+
+    def test_prune_keeps_zeros(self):
+        self.assertEqual(prune({"a": 0, "b": {}, "c": {"d": None, "e": []}, "f": {"g": 1}}), {"a": 0, "f": {"g": 1}})
+
+    def test_readable_is_json_with_short_parts_on_a_line(self):
+        obj = {"timeline": [["2025-07-26", "Yes", 0.7, False]] * 9, "text": "x" * 300, "none": None}
+        text = readable(obj)
+        self.assertEqual(json.loads(text), obj)
+        self.assertIn('  ["2025-07-26", "Yes", 0.7, false],', text.split("\n"))
 
 
 if __name__ == "__main__":

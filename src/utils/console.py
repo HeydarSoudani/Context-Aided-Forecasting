@@ -3,6 +3,8 @@
     21:04:10 source 4/6 complete                          a step of a stage (``Steps.start``)
     21:04:10   reform         588/679 documents ...       its result for one dataset (``line``)
     21:04:10     first pass: 0 to do; skipped {...}       how it got there (``detail``)
+                 found       12                           the counts of a step (``block``): the names and
+                 open         3                           numbers of its part of funnel.json
 
 Long loops show a bar (``step_bar``, ``worker_bars``; utils/progress.py): redrawn in place on a
 terminal; in a Slurm log one line every 10% of the loop.
@@ -26,12 +28,15 @@ def configure(quiet: bool) -> None:
     QUIET = quiet
 
 
-def say(text: str) -> None:
-    text = f"{time.strftime('%H:%M:%S')} {text}"
+def _out(text: str) -> None:
     if progress.live_bars():
         tqdm.write(text)   # above a bar that is being redrawn
     else:
         print(text, flush=True)
+
+
+def say(text: str) -> None:
+    _out(f"{time.strftime('%H:%M:%S')} {text}")
 
 
 def line(dataset: str, text: str) -> None:
@@ -43,6 +48,41 @@ def detail(text: str) -> None:
     """How a result came about; dropped by --quiet."""
     if not QUIET:
         say(f"    {text}")
+
+
+BLOCK_INDENT = " " * 13   # under the text of a ``detail`` line
+
+
+def _number(value) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value)
+    return f"{value:,}" if isinstance(value, int) else f"{value:g}"
+
+
+def block(counts: dict) -> None:
+    """The counts of a step, one per line under its header, as funnel.json holds them: a number or a
+    text on its line, a dict of them on one line ("found 3, open 1"), a deeper dict as lines of its
+    own with its name in front. Empty values are left out."""
+    rows: list[tuple[str, str]] = []
+
+    def walk(prefix: str, d: dict) -> None:
+        for key, value in d.items():
+            label = f"{prefix} {str(key).replace('_', ' ')}".strip()
+            if value is None or value == {} or value == []:
+                continue
+            if isinstance(value, dict) and any(isinstance(v, (dict, list)) for v in value.values()):
+                walk(label, value)
+            elif isinstance(value, dict):
+                rows.append((label, ", ".join(f"{str(k).replace('_', ' ')} {_number(v)}" for k, v in value.items())))
+            elif isinstance(value, list):
+                rows.append((label, ", ".join(map(str, value))))
+            else:
+                rows.append((label, _number(value)))
+
+    walk("", counts)
+    width = max((len(label) for label, _ in rows), default=0)
+    for label, value in rows:
+        _out(f"{BLOCK_INDENT}{label:<{width}}  {value}")
 
 
 def clip(text: str, width: int) -> str:

@@ -29,9 +29,9 @@ case the rules found nothing changes: its statements are only recorded (``Work.j
 compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
 A passage whose call failed counts as not read; the case records how many (``failed``).
 
-The passages are prepared, and written by step write, also with --llm-backend none (passages.jsonl: the
-text, once); with it, judged.jsonl has the answer on every passage and what came of it, by passage id.
-The target and the answer form are the case's (``Work.asked``; reference.jsonl, ``judge``).
+The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
+its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The target and
+the answer form are the case's (``Work.asked``), written once at the top of that file.
 """
 
 import re
@@ -48,9 +48,8 @@ from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report
-from dataset_creation.stages.reference.contract import IMPOSSIBLE, OPEN, Expectation, found, still_open
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, still_open
 from dataset_creation.stages.reference.work import State, Work
-from utils import console
 
 HERE = Path(__file__).parent / "prompts" / "judge"
 Label = Literal["EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET", "NO_EXPECTATION"]
@@ -85,11 +84,16 @@ class Passage:
     value: str | None = None       # the answer's value in the question's form
     used: str = ""                 # statement | outcome | after_outcome_reported | quote_not_in_passage | value_not_usable | failed | ""
 
-    def shown(self) -> dict:
-        """passages.jsonl: the passage as it was read. Its target and answer form are its case's
-        (reference.jsonl, ``judge``)."""
-        return {"passage": self.id, "case_id": self.case_id, "doc_id": self.doc_id, "date": self.date,
-                "source": self.source, "role": self.role, "title": self.title, "text": self.text}
+    def shown(self, ran: bool) -> dict:
+        """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
+        answer, the value in the question's form (``value_used``) and what came of it (``used``; None:
+        nothing). The text comes last: the answer is read first."""
+        answer = None
+        if ran:
+            answer = {**(self.answer.model_dump() if self.answer else {"label": None}),
+                      "value_used": self.value, "used": self.used or None}
+        return {"doc_id": self.doc_id, "date": self.date, "source": self.source, "role": self.role,
+                "title": self.title, "answer": answer, "text": self.text}
 
 
 def blind(case: Case) -> Case:
@@ -130,8 +134,8 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
         if said:
             asked.append((w, said))
     known = {w.case.case_id: w.known for w, _ in asked}
-    picked, state.candidates = candidates.gather([blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks,
-                                                 state.selected, known)
+    picked, state.steps["judge"]["candidates"] = candidates.gather(
+        [blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks, state.selected, known)
     out = []
     for w, (target, form) in asked:
         cid, w.asked = w.case.case_id, (target, form)
@@ -176,51 +180,37 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
             if p.used == "statement" and p.date >= first:
                 p.used = "after_outcome_reported"
     w.judge = found(stated, **info) if stated else still_open(**info)
-    by_rules = w.found.status != OPEN
-    if not by_rules:
+    if w.found.status == OPEN:
         w.found, w.part = w.judge, "judge"
         w.known = min(w.known, info.get("outcome_reported_from") or w.known)
-    show(w, passages, by_rules)
-
-
-def show(w: Work, passages: list[Passage], by_rules: bool) -> None:
-    """The case as the judge left it, one line per passage (not with --quiet)."""
-    if console.QUIET:
-        return
-    info = w.judge.info
-    console.detail(f"{w.case.case_id}  {console.clip(passages[0].target if passages else w.case.question, 110)}")
-    for p in sorted(passages, key=lambda p: p.date or ""):
-        a = p.answer
-        said = "no answer" if a is None else f"{a.label:<18} " + (
-            f"{console.clip(a.value or '', 30)}  \"{console.clip(a.quote or '', 90)}\"" if a.label in (EXPECTS, OUTCOME)
-            else console.clip(a.reason, 120))
-        console.detail(f"  {p.date or 'undated':<10} {p.source:<6} {said}" + (f"  -> {p.used}" if p.used else ""))
-    console.detail(f"  => {len(w.judge.expectations)} statements"
-                   + (f", outcome reported from {info['outcome_reported_from']}" if "outcome_reported_from" in info else "")
-                   + ("; the rules found this case: recorded only" if by_rules else f"; {w.judge.status}"))
 
 
 def run(state: State) -> None:
+    """The step's counts (``state.steps["judge"]``): ``read``, whether it ran, or why not; the cases
+    (open after the rules, with a target, of them open, without a passage); the passages, and the
+    documents behind them (``candidates``: read, and not read by reason); once it ran, the labels, what
+    came of the passages (``used``), the open cases it found, and the cases with an outcome reported
+    early or with failed calls."""
     ctx = state.ctx
     todo = [w for w in state.todo if w.found.status != IMPOSSIBLE]
     n_open = sum(w.found.status == OPEN for w in todo)
+    counts = state.steps["judge"] = {"read": "yes", "cases": {"open_after_rules": n_open}}
     if ctx.dataset not in PROMPTS:
-        console.line(ctx.dataset, f"this dataset has no judge prompt ({HERE.name}/{ctx.dataset}.txt): {n_open:,} cases stay open")
+        counts["read"] = f"no: this dataset has no judge prompt ({HERE.name}/{ctx.dataset}.txt)"
         return
     if not todo:
-        console.line(ctx.dataset, "no cases to read")
+        counts["read"] = "no: no cases to read"
         return
     asked = prepare(state)
     state.passages = [p for _, ps in asked for p in ps]
     asked_open = sum(w.found.status == OPEN for w, _ in asked)
-    summary = (f"{len(asked):,} cases with a target ({asked_open:,} of {n_open:,} open, {len(asked) - asked_open:,} the rules found), "
-               f"{len(state.passages):,} passages to read")
-    state.judge_report = {"open": n_open, "asked": len(asked), "asked_open": asked_open, "passages": len(state.passages),
-                          "cases_without_passage": sum(not ps for _, ps in asked), "candidates": state.candidates}
+    counts["cases"].update(with_target=len(asked), with_target_open=asked_open,
+                           with_target_found_by_rules=len(asked) - asked_open, without_passage=sum(not ps for _, ps in asked))
+    counts["passages"] = len(state.passages)
+    counts["candidates"] = counts.pop("candidates")   # after the passages they explain
     if not ctx.cfg["llm"].get("backend"):
-        console.line(ctx.dataset, f"{summary}; not run (--llm-backend none)")
+        counts["read"] = "no: --llm-backend none"
         return
-    console.line(ctx.dataset, summary)
     prompt = PROMPTS[ctx.dataset]
     state.calls = LLMCalls(ctx, ctx.cfg["llm"])
     open_cases = [w for w, _ in asked if w.found.status == OPEN]
@@ -245,17 +235,10 @@ def run(state: State) -> None:
         if not ps:
             settle(state, w, ps)
     state.judged = [w for w, _ in asked]
-    state.by_judge = report.tally(w.found for w in open_cases)
-    state.judge_report.update(
+    by_judge = report.tally(w.found for w in open_cases)
+    counts.update(
         labels=dict(Counter(p.answer.label for p in state.passages if p.answer).most_common()),
-        used=dict(Counter(p.used for p in state.passages).most_common()),
-        outcome_reported=sum("outcome_reported_from" in w.judge.info for w in state.judged),
+        used=dict(Counter(p.used or "nothing" for p in state.passages).most_common()),
+        open_cases={"found": by_judge[FOUND], "still_open": by_judge[OPEN]},
+        cases_with_outcome_reported=sum("outcome_reported_from" in w.judge.info for w in state.judged),
         cases_with_failed_calls=sum("failed" in w.judge.info for w in state.judged))
-    console.line(ctx.dataset, f"open cases: {report.describe(state.by_judge)}; labels {state.judge_report['labels']}; LLM {state.calls.counts}")
-
-
-def rows(passages: list[Passage]) -> list[dict]:
-    """judged.jsonl: the judge's answer on every passage and what came of it (the passage itself:
-    passages.jsonl, by ``passage``)."""
-    return [{"passage": p.id, **(p.answer.model_dump() if p.answer else {"label": None}), "value_used": p.value, "used": p.used}
-            for p in passages]

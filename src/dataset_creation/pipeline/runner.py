@@ -3,7 +3,8 @@
 ``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (source: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
-a sample to read by hand in sample.jsonl, and its counts, metrics and config in
+a sample to read by hand in sample.jsonl (not of a stage that leaves its own files to read:
+``StageResult.sample``; stage reference writes one file per case), and its counts and config in
 funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
 data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage after corpus takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
@@ -56,7 +57,8 @@ def finish(ctx: StageContext, result: StageResult, view=None, pick=None) -> dict
     """The stage's funnel entry and its sample; returns the entry."""
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
     summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
-    summary["sample"] = sample.write(ctx, view, pick)
+    if result.sample:
+        summary["sample"] = sample.write(ctx, view, pick)
     return summary
 
 
@@ -105,10 +107,11 @@ class Run:
 
 
 def describe(summary: dict) -> str:
-    return (f"cases {summary['n_in']:,} -> {summary['n_out']:,} (removed {summary['removed'] or 'none'}); "
-            f"task 2 {summary['task2_in']:,} -> {summary['task2_out']:,} (excluded {summary['excluded'] or 'none'}); "
-            f"sample of {summary['sample']}"
-            + (f"; {summary['progress']['left']:,} cases left" if (summary.get("progress") or {}).get("left") else ""))
+    cases, task2, left = summary["cases"], summary["task2"], (summary["run"].get("progress") or {}).get("left")
+    return (f"done: cases {cases['in']:,} -> {cases['out']:,}" + (f" (removed {cases['removed']})" if cases["removed"] else "")
+            + f"; task 2 {task2['in']:,} -> {task2['out']:,}" + (f" (excluded {task2['excluded']})" if task2["excluded"] else "")
+            + (f"; sample of {summary['sample']}" if "sample" in summary else "")
+            + (f"; {left:,} cases left" if left else ""))
 
 
 def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None,

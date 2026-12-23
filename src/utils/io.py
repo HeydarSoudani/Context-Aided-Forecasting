@@ -45,6 +45,27 @@ def write_json(path: Path, obj: Any) -> None:
     os.replace(tmp, path)
 
 
+def readable(obj: Any, width: int = 110, indent: int = 1, level: int = 0) -> str:
+    """JSON to read by hand: indented, but a dict or list that fits in ``width`` characters stays on
+    one line (a row of a timeline, a few counts)."""
+    flat = json.dumps(obj, ensure_ascii=False)
+    if not isinstance(obj, (dict, list)) or not obj or len(flat) <= width:
+        return flat
+    pad, end = " " * indent * (level + 1), " " * indent * level
+    if isinstance(obj, dict):
+        items = [f"{pad}{json.dumps(str(k), ensure_ascii=False)}: {readable(v, width, indent, level + 1)}" for k, v in obj.items()]
+        return "{\n" + ",\n".join(items) + f"\n{end}}}"
+    return "[\n" + ",\n".join(pad + readable(v, width, indent, level + 1) for v in obj) + f"\n{end}]"
+
+
+def write_readable(path: Path, obj: Any) -> None:
+    """``write_json`` for a file to read by hand (``readable``)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(readable(obj) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def file_signature(path: Path) -> list | None:
     """[modification time, size] of a file, to tell whether it changed; None when it is missing."""
     if not path.is_file():

@@ -25,7 +25,7 @@ def coverage(summary: dict) -> str:
     recall_text = "; ".join(f"{role} {r['found']:,}/{r['in_forecast_news']:,}" + (f" ({r['recall']:.0%})" if r["recall"] is not None else "")
                             for role, r in (m["selection_recall"] or {}).items())
     missing = m["missing_days"]
-    return (f"{m['cases_with_coverage']:,}/{summary['n_out']:,} cases with documents in their window"
+    return (f"{m['cases_with_coverage']:,}/{summary['cases']['out']:,} cases with documents in their window"
             + (f" (median {total['median']:g}, own {m['coverage_own']['median']:g}, "
                f"selected {m['coverage_selected']['median']:g})" if total else "")
             + f"; {m['documents_without_text']:,} documents without text left out"
@@ -40,7 +40,7 @@ def table(run) -> None:
             rows.append([dataset, "FAILED", "", "", ""])
             continue
         m = run.summaries[dataset]["metrics"]
-        rows.append([dataset, run.summaries[dataset]["n_out"], m["corpus"]["parts"].get(dataset, {}).get("documents", 0),
+        rows.append([dataset, run.summaries[dataset]["cases"]["out"], m["corpus"]["parts"].get(dataset, {}).get("documents", 0),
                      m["cases_with_coverage"], m["cases_with_selection"]])
     console.table(["dataset", "cases", "documents in corpus", "cases covered", "cases with selection"], rows)
 

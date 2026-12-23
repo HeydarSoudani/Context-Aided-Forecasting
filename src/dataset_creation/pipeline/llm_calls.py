@@ -8,7 +8,8 @@ query threads (``auto_workers``): per copy of the vLLM server this run started, 
 once (``max_num_seqs``), fewer when its KV cache is small; ``API_AUTO_WORKERS`` for a hosted API or a
 server the run did not start. The threads only wait for the model.
 
-The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/llm_cache.jsonl``:
+The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/cache/llm.jsonl``
+(apart from the stage's results: it is what a rerun does not pay for again, and says nothing of a case):
 one row per answer, keyed by a hash of the model, the step, the messages and the schema. A --limit run
 adds to it: the cases done before are answered from it. Failed calls are not cached:
 the next run asks again. Answers are valid by construction (the schema checked them).
@@ -61,7 +62,7 @@ class LLMCalls:
         self._lock = threading.Lock()
         self.workers = max(0, int(llm_cfg.get("workers") or 0))   # 0: auto, set at the first run that calls the model
         self.workers_note = "set by --llm-workers" if self.workers else ""
-        self.file = ctx.paths.stage_dir(ctx.stage) / "llm_cache.jsonl"
+        self.file = ctx.paths.llm_cache(ctx.stage)
         self._out = None   # the cache file, opened at the first answer and kept open
         self.cache: dict[str, dict] = {}
         if self.file.is_file():

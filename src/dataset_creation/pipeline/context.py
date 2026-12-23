@@ -65,11 +65,6 @@ class StageContext:
         cases, self.progress = take(cases, done, self.limit)
         return cases
 
-    def said(self) -> str:
-        """The progress in a few words, for the stage's first line."""
-        p = self.progress or {}
-        return f"{p.get('done', 0):,} done before, {p.get('new', 0):,} new, {p.get('left', 0):,} left"
-
     def write_output(self, cases: list[Case]) -> int:
         """Stage source: the cases themselves."""
         self.written = cases

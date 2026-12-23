@@ -88,7 +88,7 @@ def users() -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     for stage in STAGES[STAGES.index("corpus") + 1:]:
         for f in sorted(stage_root(stage).glob("*/funnel.json")):
-            v = read_json(f).get("corpus_version")
+            v = read_json(f)["run"].get("corpus_version")
             if v:
                 out.setdefault(stage, {})[f.parent.name] = v
     return out

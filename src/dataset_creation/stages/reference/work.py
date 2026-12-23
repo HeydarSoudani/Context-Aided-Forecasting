@@ -42,13 +42,10 @@ class State:
     selected: dict[str, dict]        # case_id -> the articles stage corpus selected for it
     dates: dict[str, list[str]]      # case_id -> the sorted dates of its documents
     todo: list[Work] = field(default_factory=list)      # step prepare
-    by_rules: dict | None = None     # step rules: its tally
-    by_judge: dict | None = None     # step judge: its tally of the open cases; None when it did not run
-    judged: list[Work] = field(default_factory=list)    # the cases the judge was asked about
+    steps: dict[str, dict] = field(default_factory=dict)   # step -> its counts: printed after it, and ``steps`` of funnel.json
+    judged: list[Work] = field(default_factory=list)    # step judge: the cases it read
     passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
-    judge_report: dict | None = None  # how many cases and passages, the labels
-    candidates: dict | None = None    # the documents behind the passages: how many, and why the others are not read
-    calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls)
+    calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls); None when it did not run
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
     kept: list[Case] = field(default_factory=list)      # step check: those that pass
     reasons: Counter = field(default_factory=Counter)   # reason -> cases excluded so far

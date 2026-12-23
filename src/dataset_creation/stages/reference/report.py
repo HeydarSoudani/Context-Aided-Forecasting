@@ -1,15 +1,16 @@
-"""Stage reference: a case's row of reference.jsonl (and the case from it again), the metrics
-(funnel.json), and the sample: which cases, and what it shows of each."""
+"""Stage reference: what it writes about a case (its row of reference.jsonl, and the case from it
+again; its file to read, cases/<case>.json), the blocks of funnel.json, and which cases to read first."""
 
 import random
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import date
 
-from dataset_creation.pipeline.funnel import quartiles
+from dataset_creation.pipeline.funnel import prune, quartiles
+from dataset_creation.pipeline.paths import case_name
 from dataset_creation.schema import Case, Reference
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
-from dataset_creation.stages.reference.work import State
+from dataset_creation.stages.reference.work import State, Work
 
 
 def tally(results) -> dict:
@@ -18,11 +19,6 @@ def tally(results) -> dict:
     n = Counter(r.status for r in results)
     return {FOUND: n[FOUND], IMPOSSIBLE: n[IMPOSSIBLE], OPEN: n[OPEN],
             "impossible_by_reason": dict(Counter(r.reason for r in results if r.status == IMPOSSIBLE).most_common())}
-
-
-def describe(t: dict) -> str:
-    why = f" {t['impossible_by_reason']}" if t["impossible_by_reason"] else ""
-    return f"found {t[FOUND]:,}, impossible {t[IMPOSSIBLE]:,}{why}, open {t[OPEN]:,}"
 
 
 def numbers(infos: list[dict]) -> dict:
@@ -46,20 +42,21 @@ def rules_vs_judge(cases: list[Case], kept: list[Case]) -> dict | None:
     days = [judged(c)["vs_rules"] for c in cases if "vs_rules" in judged(c)]
     if not seen and not days:
         return None
-    return {"agree": seen.count(True), "disagree": seen.count(False), "no_statement": seen.count(None),
+    return {"at_t0": {"agree": seen.count(True), "disagree": seen.count(False), "no_statement": seen.count(None)} if seen else None,
             "all_days": {"cases": len(days), "cases_agree_on_all": sum(d["agree"] == d["days"] for d in days),
                          "days": sum(d["days"] for d in days), "agree": sum(d["agree"] for d in days)} if days else None}
 
 
-#: What the sample shows of the judge's reading of a case (``judge`` of its row).
-JUDGE_KEYS = ("passages", "statements", "labels", "failed", "outcome_reported_from", "outcome_reported_days_before_known", "vs_rules")
-
-#: What the steps record of a case (``case.meta["reference"]``) that has its own key in the row.
-OWN_KEYS = ("part", "y", "known", "timeline", "judge")
+#: What the steps record of a case (``case.meta["reference"]``) that has its own key in its row.
+OWN_KEYS = ("part", "y", "known", "judge")
+#: ... and what is only for a reader: in the case's file, not in its row.
+READ_ONLY = ("timeline",)
+JUDGE_READ_ONLY = ("target", "answer_form")
 
 
 def row(case: Case) -> dict:
-    """reference.jsonl: what the stage decided about a case, and nothing the case already holds.
+    """reference.jsonl: what the stage decided about a case, and nothing the case already holds or only
+    a reader needs (the timeline, the judge's target, the passages: the case's file, ``case_view``).
 
         task2_excluded  None, or "reference/<reason>"
         part            rules | judge: which of them found the expectations (None: nobody)
@@ -69,17 +66,17 @@ def row(case: Case) -> dict:
         info            what the rules and the steps record: the source of the expectation, days and
                         wrong days of the timeline, support, documents before and after T0, the
                         dataset's own numbers
-        timeline        the prevailing expectation day by day: [date, value, support, wrong]
-        judge           the target and the answer form its passages were read for; when it ran, its
-                        passages, labels and statements (``failed``: passages not read;
-                        ``outcome_reported_from``: the earliest passage that reports the outcome); for a
-                        case of the rules, ``vs_rules`` (days its view is the rules') and its view at T0
+        judge           when it read the case: its passages, labels and statements (``failed``: passages
+                        not read; ``outcome_reported_from``: the earliest passage that reports the
+                        outcome); for a case of the rules, ``vs_rules`` (days its view is the rules')
+                        and its view at T0
     """
-    info = dict(case.meta.get("reference") or {})
+    info = {k: v for k, v in (case.meta.get("reference") or {}).items() if k not in READ_ONLY}
     own = {k: info.pop(k, None) for k in OWN_KEYS}
+    judge = {k: v for k, v in (own["judge"] or {}).items() if k not in JUDGE_READ_ONLY}
     return {"case_id": case.case_id, "task2_excluded": case.task2_excluded, "part": own["part"], "y": own["y"],
             "known": own["known"], "t0": case.t0, "y_hat": asdict(case.reference) if case.reference else None,
-            "deviation": case.deviation, "info": info, "timeline": own["timeline"], "judge": own["judge"]}
+            "deviation": case.deviation, "info": info, "judge": judge or None}
 
 
 def apply(case: Case, row: dict) -> None:
@@ -89,54 +86,89 @@ def apply(case: Case, row: dict) -> None:
     case.meta["reference"] = {**{k: row[k] for k in OWN_KEYS if row[k] is not None}, **row["info"]}
 
 
-def metrics(state: State) -> dict:
+def case_view(case: Case, w: Work | None, passages: list, ran: bool) -> dict:
+    """cases/<case>.json: everything to read about one case, each thing once, in the order of the steps.
+
+        case       the question, its answer type and options, T1, y (in the form y_hat is compared in),
+                   the day the outcome became known
+        decision   as its row of reference.jsonl: the exclusion, the part that found the expectations,
+                   T0, y_hat (the ``Reference``), the deviation, ``info``
+        rules      what the dataset's rules said: found, impossible or open, the reason, how many
+                   expectations and of which kinds
+        judge      the target and the answer form its passages were read for and, when it ran
+                   (``ran``), what it found (as ``judge`` of the row)
+        timeline   the prevailing expectation day by day: [date, value, support, wrong]
+        passages   what the judge read, by date: the document, the judge's answer on it and what came
+                   of it (``answer``: None when the judge did not run), the text
+
+    ``w``: the case's ``Work``; None for a case that left at step prepare (no part after ``decision``).
+    """
+    info = dict(case.meta.get("reference") or {})
+    timeline = info.pop("timeline", None)
+    own = {k: info.pop(k, None) for k in OWN_KEYS}
+    view = {
+        "case": {"case_id": case.case_id, "question": case.question, "answer_type": case.answer_type, "options": case.options,
+                 "t1": case.t1, "y": own["y"] or case.answer[:200], "known": own["known"]},
+        "decision": {"task2_excluded": case.task2_excluded, "part": own["part"], "t0": case.t0,
+                     "y_hat": asdict(case.reference) if case.reference else None, "deviation": case.deviation, "info": info},
+    }
+    if w is None:
+        return view
+    r = w.rules
+    view["rules"] = {"status": r.status, "reason": r.reason or None, "expectations": len(r.expectations),
+                     "kinds": sorted({e.kind for e in r.expectations})}
+    view["judge"] = own["judge"]
+    view["timeline"] = timeline
+    view["passages"] = [p.shown(ran) for p in sorted(passages, key=lambda p: p.date or "")]
+    return view
+
+
+def sections(state: State) -> dict:
+    """The stage's blocks of funnel.json, without their empty parts:
+
+        steps    the counts of each step, as the run printed them, with the cases it excluded by reason
+                 (``state.steps``; what they are: the step's module). Of the judge also ``vs_rules``,
+                 its measure (``rules_vs_judge``)
+        result   the cases with a y_hat: how many, by the part that found it, by kind and by source of
+                 the expectation; days from T0 to T1, and every number recorded about them (quartiles)
+        llm      the calls and tokens (when the judge ran)
+        to_read  the files of cases/ to read first (``to_read``)
+    """
     kept = state.kept
     part = {w.case.case_id: w.part for w in state.todo}
-    return {
-        "cases": len(state.eligible),
-        "rules": state.by_rules,
-        "judge": state.by_judge,
-        "judge_passages": state.judge_report,
-        "rules_vs_judge": rules_vs_judge(state.eligible, kept),
-        "with_y_hat": len(kept),
-        "y_hat_by_part": dict(Counter(part[c.case_id] for c in kept)),
-        "y_hat_kind": dict(Counter(c.reference.kind for c in kept).most_common()),
-        "y_hat_source": dict(Counter(c.reference.source for c in kept).most_common()),
-        "days_t0_to_t1": quartiles([(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in kept if c.t1]),
-        "chosen": numbers([c.meta["reference"] for c in kept]),
+    steps = {name: dict(counts) for name, counts in state.steps.items()}
+    if state.judged:
+        steps["judge"]["vs_rules"] = rules_vs_judge(state.eligible, kept)
+    return prune({
+        "steps": steps,
+        "result": {
+            "with_y_hat": len(kept),
+            "by_part": dict(Counter(part[c.case_id] for c in kept)),
+            "kind": dict(Counter(c.reference.kind for c in kept).most_common()),
+            "source": dict(Counter(c.reference.source for c in kept).most_common()),
+            "days_t0_to_t1": quartiles([(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in kept if c.t1]),
+            "chosen": numbers([c.meta["reference"] for c in kept]),
+        },
         "llm": state.calls.report() if state.calls else None,
-    }
+        "to_read": to_read(state.ctx.cfg, state.eligible),
+    })
 
 
-def sample_pick(cfg: dict, cases: list[Case]) -> list[Case]:
-    """The cases of sample.jsonl: every case with a y_hat, then ``report.sample_size`` of the excluded
-    ones, as many of each reason as of any other (fixed seed)."""
+def to_read(cfg: dict, cases: list[Case]) -> dict:
+    """The cases to read first, as their files in cases/: every case with a y_hat, then
+    ``report.sample_size`` of the excluded ones, as many of each reason as of any other (fixed seed)."""
     report = cfg.get("report") or {}
     rng = random.Random(report.get("seed", 0))
     by_reason: dict[str, list[Case]] = defaultdict(list)
     for c in cases:
         if c.task2_excluded:
-            by_reason[c.task2_excluded].append(c)
+            by_reason[c.task2_excluded.split("/", 1)[-1]].append(c)
     for group in by_reason.values():
         rng.shuffle(group)
-    excluded: list[Case] = []
+    excluded: dict[str, list[str]] = defaultdict(list)
     size = min(report.get("sample_size", 50), sum(map(len, by_reason.values())))
-    while len(excluded) < size:
-        for group in by_reason.values():
-            if group and len(excluded) < size:
-                excluded.append(group.pop())
-    return [c for c in cases if c.task2_excluded is None] + excluded
-
-
-def sample_view(case: Case) -> dict:
-    """sample.jsonl: what a reader needs to check the y_hat and T0 of a case, or why it has none."""
-    r, info = case.reference, case.meta.get("reference") or {}
-    judge = info.get("judge") or {}
-    return {"case_id": case.case_id, "question": case.question, "answer_type": case.answer_type, "options": case.options,
-            "t1": case.t1, "y": info.get("y") or case.answer[:200], "task2_excluded": case.task2_excluded,
-            "part": info.get("part"), "y_hat": r and r.value, "quote": r and r.quote, "by": r and (r.holder or r.kind),
-            "source": r and r.source, "doc_id": r and r.doc_id, "date": r and r.date, "probability": r and r.probability,
-            "t0": case.t0, "known": info.get("known"), "deviation": case.deviation,
-            **({"judge_at_t0": judge["at_t0"], "judge_agrees": judge.get("agrees")} if "at_t0" in judge else {}),
-            **({"judge": seen} if (seen := {k: judge[k] for k in JUDGE_KEYS if k in judge}) else {}),
-            "info": {k: v for k, v in info.items() if k not in OWN_KEYS}}
+    while sum(map(len, excluded.values())) < size:
+        for reason, group in by_reason.items():
+            if group and sum(map(len, excluded.values())) < size:
+                excluded[reason].append(f"{case_name(group.pop().case_id)}.json")
+    return {"with_y_hat": [f"{case_name(c.case_id)}.json" for c in cases if c.task2_excluded is None], "excluded": dict(excluded)}

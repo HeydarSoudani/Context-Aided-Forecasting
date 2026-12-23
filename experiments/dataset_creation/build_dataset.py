@@ -14,7 +14,7 @@ are shared), each as a fixed sequence of numbered steps; --dataset is for the la
 data_build/ has one folder per stage, numbered in run order (0_source, 1_corpus, 2_reference, ...).
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
 (source: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
-sample to read by hand (sample.jsonl), and its counts, metrics and config (funnel.json); stage corpus,
+sample to read by hand (sample.jsonl; stage reference: one file per case, cases/), and its counts and config (funnel.json); stage corpus,
 which changes no case, writes these once for all datasets at data_build/1_corpus/. With --limit N a
 stage after corpus takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.
@@ -52,7 +52,7 @@ def main() -> None:
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
     # ── Shared ──────────────────────────────────────────────────────────────
     ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
-    ap.add_argument("--quiet", action="store_true", help="no per-case lines: steps, results and progress bars only")
+    ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")

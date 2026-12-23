@@ -306,6 +306,9 @@ def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
     finally:
         bar.close()
         texts.close()
-    return picked, {"selected_articles": len(index), **{k: counts[k] for k in (
-        "own", "own_outside_window", "own_without_cues", "own_not_for_case", "own_over_cap",
-        "corpus", "corpus_outside_window", "corpus_without_cues", "corpus_copies", "corpus_not_for_case")}}
+    def part(name: str, reasons: tuple[str, ...]) -> dict:
+        return {"read": counts[name], **{r: counts[f"{name}_{r}"] for r in reasons}}
+
+    return picked, {"selected_articles": len(index),
+                    "own": part("own", ("outside_window", "without_cues", "not_for_case", "over_cap")),
+                    "corpus": part("corpus", ("outside_window", "without_cues", "copies", "not_for_case"))}

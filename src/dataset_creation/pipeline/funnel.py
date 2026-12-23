@@ -2,16 +2,21 @@
 data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
 writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
 
-Two counts, because a case can leave Task 2 and stay in Task 1:
-  - cases:  read, kept, and removed by reason (only source removes cases);
-  - Task 2: eligible in, eligible out, and excluded by reason at this stage.
-``metrics`` holds the stage's own numbers (its docstring lists them), ``config`` the options it ran
-with, ``progress`` how far a stage after corpus is (cases on the way to Task 2: done before the run, new
-in it, left; pipeline/context.py), and ``input`` the file it read with its date and size: when that file has changed since, the
-stage's output is stale (``build_dataset.py --status`` says so). A stage after ``corpus`` also
-records ``corpus_version``, the version of the merged corpus it worked on: once one has, the corpus
-is frozen (stage corpus rebuilds it only when told to), and a stage whose version is no longer the
-corpus's is stale too. The funnels are what the paper's dataset-statistics table is built from.
+An entry, in this order:
+  run      when it finished; ``input``, the file it read with its date and size (when that file has
+           changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
+           ``progress``, how far a stage after corpus is (cases on the way to Task 2: done before the
+           run, new in it, left; pipeline/context.py); ``corpus_version``, of a stage after corpus,
+           the version of the merged corpus it worked on: once one has, the corpus is frozen (stage
+           corpus rebuilds it only when told to), and a stage whose version is no longer the corpus's
+           is stale too
+  cases    read (``in``), written (``out``), and removed by reason (only source removes cases)
+  task2    eligible in, eligible out, and excluded by reason at this stage: a second count, because a
+           case can leave Task 2 and stay in Task 1
+  the stage's own numbers (its docstring lists them): ``metrics``, or blocks with names of its own
+           (``StageResult.sections``; stage reference: ``steps``, ``result``, ``llm``, ``to_read``)
+  config   the options it ran with
+The funnels are what the paper's dataset-statistics table is built from.
 """
 
 from collections import Counter
@@ -22,7 +27,7 @@ from statistics import quantiles
 
 from dataset_creation.pipeline.paths import CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
 from dataset_creation.registry import NO_CASES
-from utils.io import file_signature, read_json, write_json
+from utils.io import file_signature, read_json, write_readable
 
 
 @dataclass
@@ -34,6 +39,8 @@ class StageResult:
     task2_out: int = 0                                   # Task-2-eligible cases written
     excluded: Counter = field(default_factory=Counter)   # reason -> cases this stage took out of Task 2
     metrics: dict = field(default_factory=dict)
+    sections: dict = field(default_factory=dict)         # the stage's numbers as blocks of the entry with their own names
+    sample: bool = True                                  # False: no sample.jsonl, the stage leaves its own files to read
     config: dict | None = None                           # the options used; None = the stage's config section
 
 
@@ -41,26 +48,34 @@ def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict,
            progress: dict | None = None) -> dict:
     """Writes the dataset's funnel entry of the stage; returns it."""
     entry = make_entry(stage, result, cfg_used, input_file, progress)
-    write_json(paths.funnel_file(stage), entry)
+    write_readable(paths.funnel_file(stage), entry)   # counts that fit on a line stay on one
     return entry
 
 
 def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
                progress: dict | None = None) -> dict:
     return {
-        "n_in": result.n_in,
-        "n_out": result.n_out,
-        "removed": dict(result.removed.most_common()),
-        "task2_in": result.task2_in,
-        "task2_out": result.task2_out,
-        "excluded": dict(result.excluded.most_common()),
-        "metrics": result.metrics,
+        "run": {
+            "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            **({"input": {"file": str(input_file), "signature": file_signature(input_file)}} if input_file else {}),
+            **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
+            **({"progress": progress} if progress else {}),
+        },
+        "cases": {"in": result.n_in, "out": result.n_out, "removed": dict(result.removed.most_common())},
+        "task2": {"in": result.task2_in, "out": result.task2_out, "excluded": dict(result.excluded.most_common())},
+        **({"metrics": result.metrics} if result.metrics or not result.sections else {}),
+        **result.sections,
         "config": cfg_used,
-        "progress": progress,
-        "input": {"file": str(input_file), "signature": file_signature(input_file)} if input_file else None,
-        **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
-        "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+
+
+def prune(value):
+    """``value`` without its empty parts (None, {}, []), at any depth: a block of a funnel entry that
+    holds only what was counted. A zero stays."""
+    if isinstance(value, dict):
+        kept = {k: prune(v) for k, v in value.items()}
+        return {k: v for k, v in kept.items() if v is not None and v != {} and v != []}
+    return value
 
 
 def corpus_version() -> str | None:
@@ -89,10 +104,11 @@ def read(paths: DatasetPaths, stage: str) -> dict | None:
 
 def stale(entry: dict) -> bool:
     """Whether the file the stage read, or the corpus it worked on, has changed since it ran."""
-    source = entry.get("input")
+    run = entry["run"]
+    source = run.get("input")
     if source and file_signature(Path(source["file"])) != source["signature"]:
         return True
-    return "corpus_version" in entry and entry["corpus_version"] != corpus_version()
+    return "corpus_version" in run and run["corpus_version"] != corpus_version()
 
 
 def quartiles(numbers: list[float]) -> dict | None:

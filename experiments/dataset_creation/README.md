@@ -56,7 +56,7 @@ A run uses a server already running with `llm.api_base` in the config, or with `
 
 **Calls at once** (`--llm-workers`): threads that each wait for one call. `0` is auto: for a server the run started, `max_num_seqs` per copy (fewer, at least 8, when the copy's KV cache, read from the server's log, is under 10,000 tokens for each) times the copies; 16 for an API or a server the run did not start. The number and how it was chosen are in the funnel (`llm.workers`, `llm.workers_chosen`).
 
-Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
+Every answer is cached in `data_build/<n>_<stage>/<dataset>/cache/llm.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
 
 ## Stages
 
@@ -137,7 +137,7 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 | 3 | judge | one task for every dataset. An LLM reads one passage at a time and says whether it states what was expected of the case's target, without seeing y. The passages are prepared always and read only with an `--llm-backend`. An open case becomes **found** or stays **open**; a case the rules found is read too, and keeps the ŷ of the rules (see below) | `stages/reference/judge.py`, `prompts/judge/`; `judge_target`, `judge_reads`, `judge_value` of `datasets/<name>/reference.py` |
 | 4 | select | T0 and ŷ from the dated expectations. The prevailing one on a day: a market's favourite, or what most statements of the last `view_days` say (numbers and dates: their median). T0 is the day it was wrong and held most strongly against y, the latest of equal ones; ŷ is that expectation | `stages/reference/select.py` |
 | 5 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
-| 6 | write | `reference.jsonl` (one row per case: what the stage decided), `passages.jsonl` (what the judge reads), `judged.jsonl` (what it answered), sample, funnel (counts of the rules and of the judge apart); see the files below | `stages/reference/write.py`, `report.py` |
+| 6 | write | `reference.jsonl` (one row per case: what the stage decided), `cases/<case>.json` (one file per case, to read: the decision, the timeline, the passages the judge reads and its answers), the funnel (counts by step); see the files below | `stages/reference/write.py`, `report.py` |
 
 #### The judge
 
@@ -160,16 +160,16 @@ The judge never looks for ŷ and never picks T0. It gets one passage of a case a
 
 Files, in `data_build/2_reference/<dataset>/`:
 
-Each thing is written once; the files join by `case_id` and `passage`.
+Each thing is written once.
 
-| File | One row per | Content |
+| File | One per | Content |
 |---|---|---|
-| `reference.jsonl` | case the stage worked on | what the stage decided, and nothing the case already holds (`0_source/<dataset>/cases.jsonl`): `task2_excluded`, `part` (rules or judge), `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` (value, kind, holder, source, date, doc_id, quote, probability), `deviation`, `info` (the source of the expectation, days and wrong days, support, documents before and after T0, the dataset's own numbers), `timeline` (the prevailing expectation day by day: date, value, support, wrong), `judge` (the target and answer form its passages are read for; when it ran, its passages, labels and statements; `failed` passages; for a case of the rules, `vs_rules`, `at_t0` and `agrees`) |
-| `passages.jsonl` | passage of a case | what the judge reads: `passage` (its id), `case_id`, `doc_id`, date, source, role, title and the text. Written also with `--llm-backend none`. The only file with the text |
-| `judged.jsonl` | passage | the judge's answer (`reason`, `label`, `value`, `quote`), the value in the question's form (`value_used`) and what came of it (`used`: `statement`, `outcome`, `after_outcome_reported`, `quote_not_in_passage`, `value_not_usable`). Only when the judge ran |
-| `sample.jsonl` | case to read | every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other: the question, y, ŷ with its quote, holder, source and date, T0, the day the outcome was known, the part that found it, the deviation or the exclusion, and for a case of the rules the judge also read, `judge_at_t0` and `judge_agrees`, and what the judge read (`judge`: passages, statements, labels, the day a passage reported the outcome). The funnel counts these (`rules_vs_judge`: agree, disagree, no_statement at T0; `all_days`: over every case of the rules the judge read, the days compared and those that agree); the rows that disagree are the ones to read first. Nothing is decided on it |
-| `funnel.json` | | counts, metrics, config |
-| `llm_cache.jsonl` | LLM call | the cache of the calls, so that a rerun pays for nothing twice; not a result |
+| `reference.jsonl` | case the stage worked on (a row) | what the stage decided, and nothing the case already holds (`0_source/<dataset>/cases.jsonl`) or only a reader needs: `task2_excluded`, `part` (rules or judge), `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` (value, kind, holder, source, date, doc_id, quote, probability), `deviation`, `info` (what the rules and the steps record) and, when the judge read the case, `judge` (its passages, labels and statements; for a case of the rules `vs_rules` and its view at T0) |
+| `cases/<case>.json` | case of `reference.jsonl` (a file) | everything to read about the case, in the order of the steps: `case` (question, options, T1, y, the day the outcome was known), `decision` (as its row), `rules` (found, impossible or open, the reason, how many expectations of which kinds), `judge` (the target and the answer form, written once, and what it found), `timeline` (the prevailing expectation day by day: date, value, support, wrong) and `passages`, by date: the document, the judge's `answer` (`reason`, `label`, `value`, `quote`, the value in the question's form `value_used`, and what came of it, `used`: `statement`, `outcome`, `after_outcome_reported`, `quote_not_in_passage`, `value_not_usable`, `failed`; no `answer` with `--llm-backend none`) and the text. The file's name is the case id without the dataset, a long hex run cut to 12 (`paths.case_name`) |
+| `funnel.json` | | `run` (when, the input, the corpus version, the progress), `cases` and `task2` (in, out, by reason), `steps` (the counts of each step, as the run prints them, each with the cases it excluded by reason), `result` (the cases with a ŷ), `llm` (calls and tokens), `to_read` (the case files to read first: every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other), `config` |
+| `cache/llm.jsonl` | LLM call (a row) | the cache of the calls, so that a rerun pays for nothing twice; not a result |
+
+The log says the same as `steps` of the funnel: after each step, its counts, one per line. What happened to one case is not printed; it is in the case's file.
 
 The stages after `reference` read the cases of `source` with these rows laid over them (`apply` of `stages/reference/report.py`).
 
@@ -215,8 +215,8 @@ Only `source` writes the cases. A later stage writes one row per case with what 
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
 | `documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
 | `removed.jsonl` | the cases `source` removed, each with its reason |
-| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`); a stage can choose them itself (`sample_pick`) |
-| `funnel.json` | what the stage did to this dataset: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics, the config it ran with, and the file it read with its date and size |
+| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`); a stage can choose them itself (`sample_pick`), or leave its own files to read in place of it (`reference`: `cases/`) |
+| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the corpus version and the progress of a stage after `corpus`), `cases` (in, out, removed by reason), `task2` (in, out, excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`, `to_read`) and the `config` it ran with |
 
 `--status` compares that last entry with the file as it is now: when the stage before has run again since, the stage's row says `CHANGED: run again`.
 
@@ -279,10 +279,10 @@ data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl,
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
 data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
 data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
-data_build/2_reference/<dataset>/           reference.jsonl (one row per case), passages.jsonl, judged.jsonl,
-                                            sample.jsonl, funnel.json, llm_cache.jsonl
+data_build/2_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
+                                            to read), funnel.json, cache/llm.jsonl
 data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_export): <stage>.jsonl,
-                                            sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
+                                            sample.jsonl, funnel.json; LLM stages also cache/llm.jsonl
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
 ```

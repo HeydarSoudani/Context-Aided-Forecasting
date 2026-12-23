@@ -16,7 +16,7 @@ def table(run) -> None:
             continue
         s, m = run.summaries[dataset], run.summaries[dataset]["metrics"]
         done = m.get("complete")
-        rows.append([dataset, s["n_in"], s["n_out"], s["task2_out"], m["documents"]["n"], m["documents"]["with_text"],
+        rows.append([dataset, s["cases"]["in"], s["cases"]["out"], s["task2"]["out"], m["documents"]["n"], m["documents"]["with_text"],
                      "-" if done is None else "off" if not done["enabled"] else "finished" if done["finished"]
                      else "NOT finished"])
     console.table(["dataset", "cases", "kept", "task 2", "documents", "with text", "complete"], rows)
