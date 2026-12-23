@@ -57,12 +57,12 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample)."""
     cfg = ctx.cfg["corpus"]
     cases = ctx.read_input()
-    docs = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.inputs.docs_file("source")))}
+    docs = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source")))}
     selected = outputs.selected_for(f"{ctx.dataset}/")
     selects = cfg.get("select", True) and "forecast_news" in (cfg.get("external") or [])
     local = set(forecast_news.local_days()) if selects else None
     copies = {}
-    if selects:   # every case of the dataset, also in a --limit run (one cache for both)
+    if selects:
         everyone = [Case.from_dict(r) for r in iter_jsonl(ctx.input_file())]
         copies = recall.lookup(ctx.dataset, everyone, docs, cfg)
     recalls = []

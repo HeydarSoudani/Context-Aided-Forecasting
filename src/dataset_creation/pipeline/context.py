@@ -6,8 +6,12 @@ a case again: it writes one row per case it worked on, with what it decided (<st
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
 marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only.
 
-A ``--limit N`` run reads the first N cases of the real output of the stage before and writes to
-data_build/_limit/ (same layout), so it never replaces a full build.
+A stage after corpus can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
+done yet (no row of theirs in its file), in the order of source, and adds them to what is done; without
+--limit it takes all that are left, with ``--limit 0`` none. The run works on the done cases again with
+the new ones and writes its files whole, so they always describe every case done so far, by one version
+of the code; the LLM answers of the done cases come from the cache. A stage reads only the cases the
+stage before has finished. To start a stage over, delete its folder of the dataset.
 """
 
 from collections import Counter
@@ -28,40 +32,43 @@ class StageContext:
     stage: str
     previous: str | None          # the stage whose file this one reads (registry.cases_from; None for source)
     cfg: dict
-    paths: DatasetPaths           # where this run writes (data_build/_limit/ for a --limit run)
-    limit: int | None = None      # at most this many input cases
+    paths: DatasetPaths           # the dataset's folders: what the stages before wrote, and where this one writes
+    limit: int | None = None      # at most this many cases not done yet (None: all that are left)
     written: list[Case] = field(default_factory=list)   # the cases of write_output or write_rows (for the sample)
-
-    @property
-    def inputs(self) -> DatasetPaths:
-        """Where the earlier stages wrote: always the real output, also for a --limit run."""
-        return DatasetPaths(self.dataset)
+    progress: dict | None = None  # ``read_input``: {"done", "new", "left"}, in cases on the way to Task 2
 
     def input_file(self) -> Path | None:
         """The build file this stage reads (None for source)."""
-        return self.inputs.stage_file(self.previous) if self.previous else None
+        return self.paths.stage_file(self.previous) if self.previous else None
 
     def read_input(self) -> list[Case]:
-        """The cases as the stages before left them: those of source (the first ``limit``), with the
-        rows of every later stage before this one laid over them."""
+        """The cases this run works on, as the stages before left them (the cases of source with the
+        rows of every later stage before this one laid over them): those this stage has done, and the
+        next ``limit`` it has not. ``progress`` says how many of each, and how many are left."""
         if self.previous is None:
             raise RuntimeError("stage source has no input file")
         source, *later = registry.writers_before(self.stage)
         for name in (source, *later):
-            if not self.inputs.stage_file(name).is_file():
-                raise FileNotFoundError(f"{self.inputs.stage_file(name)} missing: run stage {name!r} first")
-        cases = []
-        for row in iter_jsonl(self.inputs.stage_file(source)):
-            cases.append(Case.from_dict(row))
-            if self.limit is not None and len(cases) >= self.limit:
-                break
-        by_id = {c.case_id: c for c in cases}
+            if not self.paths.stage_file(name).is_file():
+                raise FileNotFoundError(f"{self.paths.stage_file(name)} missing: run stage {name!r} first")
+        cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(source))]
         for name in later:
             apply = registry.stage(name).apply
-            for row in iter_jsonl(self.inputs.stage_file(name)):
-                if row["case_id"] in by_id:
-                    apply(by_id[row["case_id"]], row)
+            rows = {row["case_id"]: row for row in iter_jsonl(self.paths.stage_file(name))}
+            # a case on the way to Task 2 without a row: that stage has not done it yet
+            cases = [c for c in cases if c.task2_excluded is not None or c.case_id in rows]
+            for c in cases:
+                if c.case_id in rows:
+                    apply(c, rows[c.case_id])
+        own = self.paths.stage_file(self.stage)
+        done = {row["case_id"] for row in iter_jsonl(own)} if own.is_file() else set()
+        cases, self.progress = take(cases, done, self.limit)
         return cases
+
+    def said(self) -> str:
+        """The progress in a few words, for the stage's first line."""
+        p = self.progress or {}
+        return f"{p.get('done', 0):,} done before, {p.get('new', 0):,} new, {p.get('left', 0):,} left"
 
     def write_output(self, cases: list[Case]) -> int:
         """Stage source: the cases themselves."""
@@ -102,3 +109,20 @@ class StageContext:
         return StageResult(n_in=len(cases_in), n_out=len(cases_out), removed=removed or Counter(),
                            task2_in=task2_in, task2_out=len(self.eligible(cases_out)),
                            excluded=excluded, metrics=metrics or {})
+
+
+def take(cases: list[Case], done: set[str], limit: int | None) -> tuple[list[Case], dict]:
+    """(the cases of a run, its progress): of the cases on the way to Task 2, those in ``done`` and the
+    next ``limit`` that are not (None: all), in their order. A case that left Task 2 before needs no
+    work and is only counted: it comes along up to the last case taken, and to the end when none is left."""
+    out, waiting, counts = [], [], {"done": 0, "new": 0, "left": 0}
+    for c in cases:
+        if c.task2_excluded is not None:
+            waiting.append(c)
+            continue
+        kind = "done" if c.case_id in done else "new" if limit is None or counts["new"] < limit else "left"
+        counts[kind] += 1
+        if kind != "left":
+            out += waiting + [c]
+            waiting = []
+    return (out if counts["left"] else out + waiting), counts

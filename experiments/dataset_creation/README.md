@@ -27,7 +27,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | the first N cases per dataset and stage, the same ones for the rules and the judge (debugging). WorldReasoner's first 88 are the Polymarket questions. Such a run reads the real output of the stage before and writes to `data_build/_limit/` (same layout), so it never replaces a full build |
+| `--limit N` | for the stages after `corpus`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `corpus` always take every case and refuse `--limit` |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
 The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND` and `WORKERS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
@@ -56,7 +56,7 @@ A run uses a server already running with `llm.api_base` in the config, or with `
 
 **Calls at once** (`--llm-workers`): threads that each wait for one call. `0` is auto: for a server the run started, `max_num_seqs` per copy (fewer, at least 8, when the copy's KV cache, read from the server's log, is under 10,000 tokens for each) times the copies; 16 for an API or a server the run did not start. The number and how it was chosen are in the funnel (`llm.workers`, `llm.workers_chosen`).
 
-Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
+Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
 
 ## Stages
 
@@ -132,7 +132,7 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 
 | # | Step | What it does | Code |
 |---|---|---|---|
-| 1 | prepare | the cases (with `--limit N` the first N, the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/prepare.py` |
+| 1 | prepare | the cases (those done and, with `--limit N`, the next N; the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/prepare.py` |
 | 2 | rules | no LLM: the dataset's gold fields, prices and annotations, and the public records of what was expected (`expectations/`). Each case is **found** (with dated expectations), **impossible** (with a reason) or **open** | `stages/reference/rules.py`; `rules` of `datasets/<name>/reference.py` |
 | 3 | judge | one task for every dataset. An LLM reads one passage at a time and says whether it states what was expected of the case's target, without seeing y. The passages are prepared always and read only with an `--llm-backend`. An open case becomes **found** or stays **open**; a case the rules found is read too, and keeps the ŷ of the rules (see below) | `stages/reference/judge.py`, `prompts/judge/`; `judge_target`, `judge_reads`, `judge_value` of `datasets/<name>/reference.py` |
 | 4 | select | T0 and ŷ from the dated expectations. The prevailing one on a day: a market's favourite, or what most statements of the last `view_days` say (numbers and dates: their median). T0 is the day it was wrong and held most strongly against y, the latest of equal ones; ŷ is that expectation | `stages/reference/select.py` |
@@ -283,7 +283,6 @@ data_build/2_reference/<dataset>/           reference.jsonl (one row per case), 
                                             sample.jsonl, funnel.json, llm_cache.jsonl
 data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_export): <stage>.jsonl,
                                             sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
-data_build/_limit/                          what --limit runs write, in the same layout
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt
 ```

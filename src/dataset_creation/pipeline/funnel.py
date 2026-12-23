@@ -6,7 +6,8 @@ Two counts, because a case can leave Task 2 and stay in Task 1:
   - cases:  read, kept, and removed by reason (only source removes cases);
   - Task 2: eligible in, eligible out, and excluded by reason at this stage.
 ``metrics`` holds the stage's own numbers (its docstring lists them), ``config`` the options it ran
-with, and ``input`` the file it read with its date and size: when that file has changed since, the
+with, ``progress`` how far a stage after corpus is (cases on the way to Task 2: done before the run, new
+in it, left; pipeline/context.py), and ``input`` the file it read with its date and size: when that file has changed since, the
 stage's output is stale (``build_dataset.py --status`` says so). A stage after ``corpus`` also
 records ``corpus_version``, the version of the merged corpus it worked on: once one has, the corpus
 is frozen (stage corpus rebuilds it only when told to), and a stage whose version is no longer the
@@ -19,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import quantiles
 
-from dataset_creation.pipeline.paths import BUILD_ROOT, CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
 from dataset_creation.registry import NO_CASES
 from utils.io import file_signature, read_json, write_json
 
@@ -37,15 +38,15 @@ class StageResult:
 
 
 def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
-           limit: int | None = None) -> dict:
+           progress: dict | None = None) -> dict:
     """Writes the dataset's funnel entry of the stage; returns it."""
-    entry = make_entry(stage, result, cfg_used, input_file, limit)
+    entry = make_entry(stage, result, cfg_used, input_file, progress)
     write_json(paths.funnel_file(stage), entry)
     return entry
 
 
 def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
-               limit: int | None = None) -> dict:
+               progress: dict | None = None) -> dict:
     return {
         "n_in": result.n_in,
         "n_out": result.n_out,
@@ -55,7 +56,7 @@ def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path
         "excluded": dict(result.excluded.most_common()),
         "metrics": result.metrics,
         "config": cfg_used,
-        "limit": limit,
+        "progress": progress,
         "input": {"file": str(input_file), "signature": file_signature(input_file)} if input_file else None,
         **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
         "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -72,15 +73,15 @@ def uses_corpus(stage: str) -> bool:
     return STAGES.index(stage) > STAGES.index("corpus")
 
 
-def shared_file(stage: str, root: Path = BUILD_ROOT) -> Path:
+def shared_file(stage: str) -> Path:
     """The one funnel file of a stage that writes no cases: {dataset: entry}."""
-    return stage_root(stage, root) / "funnel.json"
+    return stage_root(stage) / "funnel.json"
 
 
 def read(paths: DatasetPaths, stage: str) -> dict | None:
     """The stage's funnel entry for this dataset; None when the stage has not run."""
     if stage in NO_CASES:
-        path = shared_file(stage, paths.root)
+        path = shared_file(stage)
         return read_json(path).get(paths.name) if path.is_file() else None
     path = paths.funnel_file(stage)
     return read_json(path) if path.is_file() else None

@@ -9,9 +9,10 @@ written once; the files join by ``case_id`` and ``passage``.
                      the judge does not run)
     judged.jsonl     the judge's answer on each passage and what came of it (only when it ran)
     sample.jsonl     to read by hand: every case with a y_hat, and a sample of the excluded ones
-    funnel.json      counts, metrics, config
+    funnel.json      counts, metrics, config, progress
     (sample.jsonl and funnel.json: written by the runner from what this step returns and report.py;
     llm_cache.jsonl: the cache of the LLM calls, not a result)
+A --limit run writes them whole too: the cases done before, worked on again, and the new ones.
 """
 
 import generator

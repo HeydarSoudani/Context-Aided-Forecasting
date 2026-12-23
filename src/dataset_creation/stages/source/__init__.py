@@ -19,9 +19,8 @@ steps 5 to 7 inside a Slurm job (``complete.py``).
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. This is the only stage that removes cases.
 
-Files, per dataset, in data_build/0_source/<dataset>/ (``write.py``); a ``--limit`` run writes
-them under data_build/_limit/ and leaves the real output alone. What a dataset provides for the
-steps: contract.py; the closing table and ``--status``: report.py.
+Files, per dataset, in data_build/0_source/<dataset>/ (``write.py``). The stage always takes every case
+(no ``--limit``). What a dataset provides for the steps: contract.py; the closing table and ``--status``: report.py.
 """
 
 from collections import Counter
@@ -60,8 +59,7 @@ def run_all(run) -> None:
     def load_one(ctx) -> str:
         cases, docs = load.run(ctx)
         data[ctx.dataset] = Loaded(cases, docs)
-        return (f"{len(cases):,} cases, {len(docs):,} documents ({sum(bool(d.text) for d in docs):,} with text)"
-                + (f" [--limit {ctx.limit}]" if ctx.limit is not None else ""))
+        return f"{len(cases):,} cases, {len(docs):,} documents ({sum(bool(d.text) for d in docs):,} with text)"
     run.each("load", load_one)
 
     online = web.online()

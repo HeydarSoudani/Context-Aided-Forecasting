@@ -41,7 +41,7 @@ from pathlib import Path
 
 from dataset_creation import registry
 from dataset_creation.corpora.keys import text_key, url_key
-from dataset_creation.pipeline.paths import BUILD_ROOT, STAGES, DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import STAGES, DatasetPaths, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.corpus import select as selection
 from dataset_creation.stages.corpus.outputs import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
@@ -84,10 +84,10 @@ def is_current(external: list[str], require_full_selection: bool = True) -> bool
 
 def users() -> dict[str, dict[str, str]]:
     """The stages after corpus that worked on the corpus: stage -> dataset -> the version they recorded
-    (full runs only; a --limit run does not freeze the corpus)."""
+    (a --limit run records it too: its rows are part of the build)."""
     out: dict[str, dict[str, str]] = {}
     for stage in STAGES[STAGES.index("corpus") + 1:]:
-        for f in sorted(stage_root(stage, BUILD_ROOT).glob("*/funnel.json")):
+        for f in sorted(stage_root(stage).glob("*/funnel.json")):
             v = read_json(f).get("corpus_version")
             if v:
                 out.setdefault(stage, {})[f.parent.name] = v

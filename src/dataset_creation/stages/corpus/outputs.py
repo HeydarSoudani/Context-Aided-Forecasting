@@ -9,14 +9,14 @@
 A stage after corpus reads these through this module only, never through the modules that build them.
 """
 
-from pathlib import Path
-
-from dataset_creation.pipeline.paths import CORPUS_MANIFEST, MERGED_CORPUS, stage_root
+from dataset_creation.pipeline.paths import CORPUS_MANIFEST, MERGED_CORPUS
 from utils.io import iter_jsonl, read_json
 
 CORPUS_FILE = MERGED_CORPUS / "corpus.jsonl"
 SELECTED_FILE = MERGED_CORPUS / "selected.jsonl"
 MANIFEST_FILE = CORPUS_MANIFEST
+COVERAGE_FILE = MERGED_CORPUS / "coverage.jsonl"
+SAMPLE_FILE = MERGED_CORPUS / "sample.jsonl"
 
 
 def manifest() -> dict | None:
@@ -29,12 +29,3 @@ def selected_for(prefix: str = "") -> dict[str, dict]:
     if not SELECTED_FILE.is_file():
         return {}
     return {r["case_id"]: r for r in iter_jsonl(SELECTED_FILE) if r["case_id"].startswith(prefix)}
-
-
-def coverage_file(root: Path) -> Path:
-    """data_build/1_corpus/coverage.jsonl (``root``: the build root, or the --limit root)."""
-    return stage_root("corpus", root) / "coverage.jsonl"
-
-
-def sample_file(root: Path) -> Path:
-    return stage_root("corpus", root) / "sample.jsonl"

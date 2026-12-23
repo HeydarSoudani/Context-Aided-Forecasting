@@ -19,14 +19,14 @@ def show(stages: list[str], config: Path) -> None:
             paths = DatasetPaths(dataset)
             entry = funnel.read(paths, name)
             if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):
-                rows.append([dataset, "not run", "", "", "", ""])
+                rows.append([dataset, "not run", "", "", "", "", ""])
             else:
                 rows.append([dataset, entry["finished"][:16].replace("T", " "),
                              "-" if not entry.get("input") else "CHANGED: run again" if funnel.stale(entry) else "current",
-                             entry["n_out"], entry["task2_out"],
+                             entry["n_out"], (entry.get("progress") or {}).get("left") or "-", entry["task2_out"],
                              ", ".join(f"{n} {r}" for r, n in {**entry["removed"], **entry["excluded"]}.items()) or "-"])
         if all(r[1] == "not run" for r in rows):
             print("  not run")
         else:
-            console.table(["dataset", "last run (UTC)", "input", "cases", "task 2", "removed / excluded"], rows)
+            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "removed / excluded"], rows)
         print()

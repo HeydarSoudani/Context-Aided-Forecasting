@@ -33,9 +33,5 @@ def consistent(cases: list[Case], docs: list[Doc]) -> None:
 def run(ctx: StageContext) -> tuple[list[Case], list[Doc]]:
     cases, docs = contract.load(ctx.dataset)(ctx.cfg)
     docs = list(docs)
-    if ctx.limit is not None:
-        cases = cases[:ctx.limit]
-        used = {r.doc_id for c in cases for r in c.docs}
-        docs = [d for d in docs if d.doc_id in used]
     consistent(cases, docs)
     return cases, docs

@@ -5,8 +5,8 @@ dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: 
 (source: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
 a sample to read by hand in sample.jsonl, and its counts, metrics and config in
 funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/1_corpus/ (``registry.NO_CASES``). A ``--limit`` run writes the same files under
-data_build/_limit/.
+data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage after corpus takes the next N
+cases it has not done yet and adds them to these files (pipeline/context.py).
 """
 
 import traceback
@@ -18,7 +18,7 @@ from dataset_creation.pipeline import sample
 from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
-from dataset_creation.pipeline.paths import BUILD_ROOT, LIMIT_ROOT, DatasetPaths
+from dataset_creation.pipeline.paths import DatasetPaths
 from utils import console
 from utils.io import write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
@@ -49,13 +49,13 @@ def context(dataset: str, stage: str, config: Path, limit: int | None = None,
     """``overrides``: config values from the command line (e.g. {"llm": {"model": ...}}), over the file's."""
     return StageContext(dataset=dataset, stage=stage, previous=registry.cases_from(stage),
                         cfg=deep_merge(load_config(config, dataset), overrides or {}), limit=limit,
-                        paths=DatasetPaths(dataset, BUILD_ROOT if limit is None else LIMIT_ROOT))
+                        paths=DatasetPaths(dataset))
 
 
 def finish(ctx: StageContext, result: StageResult, view=None, pick=None) -> dict:
     """The stage's funnel entry and its sample; returns the entry."""
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
-    summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.limit)
+    summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
     summary["sample"] = sample.write(ctx, view, pick)
     return summary
 
@@ -93,28 +93,29 @@ class Run:
         """``finish`` for a stage that writes no cases (``registry.NO_CASES``): the dataset's funnel
         entry and its sample of ``cases`` are kept, and ``write_shared`` writes them once for all
         datasets. Returns the entry."""
-        self.summaries[ctx.dataset] = funnel.make_entry(ctx.stage, result, ctx.cfg.get(ctx.stage, {}), ctx.input_file(), ctx.limit)
+        self.summaries[ctx.dataset] = funnel.make_entry(ctx.stage, result, ctx.cfg.get(ctx.stage, {}), ctx.input_file())
         self.samples[ctx.dataset] = [view(c) for c in sample.draw(ctx.cfg, cases)]
         return self.summaries[ctx.dataset]
 
     def write_shared(self, sample_file: Path) -> None:
         """The stage's one funnel file ({dataset: entry}) and one sample file, at the stage's root. A
         dataset that failed keeps no entry and no sample."""
-        root = next(iter(self.contexts.values())).paths.root
-        write_json(funnel.shared_file(self.stage, root), {d: self.summaries[d] for d in self.contexts if d in self.summaries})
+        write_json(funnel.shared_file(self.stage), {d: self.summaries[d] for d in self.contexts if d in self.summaries})
         write_jsonl(sample_file, (r for d in self.contexts if d in self.samples for r in self.samples[d]))
 
 
 def describe(summary: dict) -> str:
     return (f"cases {summary['n_in']:,} -> {summary['n_out']:,} (removed {summary['removed'] or 'none'}); "
             f"task 2 {summary['task2_in']:,} -> {summary['task2_out']:,} (excluded {summary['excluded'] or 'none'}); "
-            f"sample of {summary['sample']}")
+            f"sample of {summary['sample']}"
+            + (f"; {summary['progress']['left']:,} cases left" if (summary.get("progress") or {}).get("left") else ""))
 
 
 def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None,
         overrides: dict | None = None) -> dict[str, str]:
     """Run the stages; returns the failures (dataset -> what failed), empty when all went well.
-    ``datasets`` are those of the per-dataset stages; the shared stages always take all. An LLM the
+    ``datasets`` are those of the per-dataset stages; the shared stages always take all, and all their
+    cases (``limit`` is for the stages after them). An LLM the
     stages opened (a vLLM server) is closed at the end, also on an error."""
     import generator
 
@@ -128,7 +129,7 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
          overrides: dict | None) -> dict[str, str]:
     for name in stages:
         if name in registry.SHARED:
-            shared = Run(name, config, {d: context(d, name, config, limit) for d in registry.DATASETS})
+            shared = Run(name, config, {d: context(d, name, config) for d in registry.DATASETS})
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")

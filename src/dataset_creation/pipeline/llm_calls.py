@@ -10,7 +10,7 @@ server the run did not start. The threads only wait for the model.
 
 The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/llm_cache.jsonl``:
 one row per answer, keyed by a hash of the model, the step, the messages and the schema. A --limit run
-reads the real cache too and writes its own (under data_build/_limit/). Failed calls are not cached:
+adds to it: the cases done before are answered from it. Failed calls are not cached:
 the next run asks again. Answers are valid by construction (the schema checked them).
 """
 
@@ -64,10 +64,9 @@ class LLMCalls:
         self.file = ctx.paths.stage_dir(ctx.stage) / "llm_cache.jsonl"
         self._out = None   # the cache file, opened at the first answer and kept open
         self.cache: dict[str, dict] = {}
-        for path in dict.fromkeys([ctx.inputs.stage_dir(ctx.stage) / "llm_cache.jsonl", self.file]):
-            if path.is_file():
-                for row in iter_jsonl(path):
-                    self.cache[row["key"]] = row["answer"]
+        if self.file.is_file():
+            for row in iter_jsonl(self.file):
+                self.cache[row["key"]] = row["answer"]
         self.counts = {"cached": 0, "called": 0, "failed": 0}
         self.errors: dict[str, int] = {}
 

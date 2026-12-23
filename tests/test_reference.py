@@ -7,10 +7,12 @@ import sys
 import unittest
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dataset_creation.expectations.survival import Survival  # noqa: E402
+from dataset_creation.pipeline.context import take  # noqa: E402
 from dataset_creation.stages.reference import candidates, select, values  # noqa: E402
 from dataset_creation.stages.reference.candidates import Entry  # noqa: E402
 from dataset_creation.stages.reference.contract import FOUND, Expectation, Found  # noqa: E402
@@ -213,6 +215,34 @@ class Candidates(unittest.TestCase):
         self.assertLessEqual(len(got), 700)
         self.assertIn("Analysts expect", got)
         self.assertEqual(candidates.excerpt("short", set(), 700), "short")
+
+
+class NextCases(unittest.TestCase):
+    """--limit: the next N cases not done yet, added to those done (pipeline/context.py)."""
+
+    def setUp(self):
+        self.cases = [SimpleNamespace(case_id=i, task2_excluded="source/no_answer" if i in "bf" else None)
+                      for i in "abcdef"]
+
+    def ids(self, done, limit):
+        cases, progress = take(self.cases, set(done), limit)
+        return "".join(c.case_id for c in cases), progress
+
+    def test_first_run(self):
+        self.assertEqual(self.ids("", 1), ("a", {"done": 0, "new": 1, "left": 3}))
+
+    def test_next_ones_are_added(self):
+        # b left Task 2 before: it needs no work and comes along, up to the last case taken
+        self.assertEqual(self.ids("a", 2), ("abcd", {"done": 1, "new": 2, "left": 1}))
+
+    def test_zero_takes_no_new_case(self):
+        self.assertEqual(self.ids("ac", 0), ("abc", {"done": 2, "new": 0, "left": 2}))
+
+    def test_without_limit_all_that_are_left(self):
+        self.assertEqual(self.ids("a", None), ("abcdef", {"done": 1, "new": 3, "left": 0}))
+
+    def test_more_than_are_left(self):
+        self.assertEqual(self.ids("acd", 5), ("abcdef", {"done": 3, "new": 1, "left": 0}))
 
 
 if __name__ == "__main__":

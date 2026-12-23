@@ -40,7 +40,7 @@ SCRIPT=$(realpath "$0")
 
 STAGE=${STAGE-source}                      # source | corpus | reference | causes | relevance | filter | export | all | from:to
 DATASET=${DATASET-}                        # for the stages after corpus: openforesight | reform | worldreasoner | drcik | all
-LIMIT=${LIMIT-}                            # empty = all cases; else at most N per dataset and stage, written to data_build/_limit/
+LIMIT=${LIMIT-}                            # for the stages after corpus: empty = all cases left; else the next N not done yet, added to the stage's files
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
 MODEL=${MODEL-}                            # empty = the backend's default model (build_dataset.py); else --llm-model

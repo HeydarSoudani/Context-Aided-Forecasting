@@ -32,7 +32,7 @@ experiments/
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
 data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_corpus/ (the merged
-                             corpus, and <dataset>/), 2_reference/<dataset>/, ...; _limit/ holds what --limit runs write
+                             corpus, and <dataset>/), 2_reference/<dataset>/, ...; a --limit run adds its cases there
 data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```

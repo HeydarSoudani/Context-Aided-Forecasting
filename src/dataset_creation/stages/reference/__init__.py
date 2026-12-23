@@ -4,7 +4,7 @@ y_hat is never generated: it is what people expected before the outcome, as a re
 (a market price, an analyst consensus, a poll, odds, guidance, a plan). T0 is a day it was the
 prevailing expectation and was wrong. Every dataset goes through the same steps:
 
-  1. prepare   the cases (the first N with --limit; both parts work on the same ones), and y in the form
+  1. prepare   the cases (those done and, with --limit N, the next N; both parts work on the same ones), and y in the form
                y_hat is compared in                                                 (prepare.py)
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open                    (rules.py)
@@ -24,7 +24,8 @@ The rules are the dataset's, and of the judge its target, its passages and the f
 contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by the
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
 candidates.py (the documents a judge reads); the metrics and the sample: report.py. With
---llm-backend none nothing calls an LLM and the cases the rules leave open are reported as ``open``.
+--llm-backend none nothing calls an LLM and the cases the rules leave open are reported as ``open``;
+such a run is refused once the judge has read cases of the dataset (it would write them back as open).
 Tests of the parts without files or an LLM: tests/test_reference.py.
 
 Excludes (``task2_excluded = "reference/<reason>"``):
@@ -55,6 +56,11 @@ STEPS = ("prepare", "rules", "judge", "select", "check", "write")
 
 
 def run(ctx) -> StageResult:
+    judged = ctx.paths.stage_dir(ctx.stage) / "judged.jsonl"
+    if not ctx.cfg["llm"].get("backend") and judged.is_file():
+        raise RuntimeError(f"--llm-backend none: the judge has read cases of {ctx.dataset} ({judged}), and a run without it "
+                           "would write them back as open. Run with a backend (their answers are in the cache), or delete "
+                           f"{judged.parent} to start over")
     steps = console.Steps("reference", STEPS)
     steps.start("prepare")
     state = prepare.run(ctx, Hooks.of(ctx.dataset))

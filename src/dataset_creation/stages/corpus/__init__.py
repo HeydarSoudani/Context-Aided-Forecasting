@@ -16,8 +16,7 @@ Everything it writes is shared and sits in data_build/1_corpus/: corpus.jsonl, s
 manifest.json (step build), coverage.jsonl (one row per case of every dataset: {case_id, dataset,
 coverage}), funnel.json ({dataset: entry}) and sample.jsonl (``report.sample_size`` cases per
 dataset). It writes no cases: it changes none, so the stages after it read the cases of stage
-source (``registry.NO_CASES``). A --limit run writes coverage, funnel and sample under
-data_build/_limit/1_corpus/; the corpus itself is always the real one.
+source (``registry.NO_CASES``). The stage always takes every case (no ``--limit``).
 
 The selection never uses y, y_hat or causes, and the corpus is frozen before stages reference,
 causes and relevance: it has a ``version`` (manifest.json); the later stages record the version they
@@ -92,10 +91,9 @@ def run_all(run) -> None:
         return report.coverage(run.collect(ctx, result, cases, lambda c: cut(coverage.sample_view(c))))
     run.each("coverage", coverage_one)
     # one file each for all datasets; a dataset that failed keeps no rows, entry or sample
-    root = next(iter(run.contexts.values())).paths.root
-    write_jsonl(outputs.coverage_file(root), (r for d in run.contexts if d in rows for r in rows[d]))
-    run.write_shared(outputs.sample_file(root))
-    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {outputs.coverage_file(root).parent}")
+    write_jsonl(outputs.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
+    run.write_shared(outputs.SAMPLE_FILE)
+    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {outputs.COVERAGE_FILE.parent}")
 
     console.say("corpus: done" if not run.failed else "corpus: done, with failures")
     report.table(run)

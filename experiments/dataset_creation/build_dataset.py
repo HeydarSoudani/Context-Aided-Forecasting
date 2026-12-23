@@ -15,8 +15,8 @@ data_build/ has one folder per stage, numbered in run order (0_source, 1_corpus,
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
 (source: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
 sample to read by hand (sample.jsonl), and its counts, metrics and config (funnel.json); stage corpus,
-which changes no case, writes these once for all datasets at data_build/1_corpus/. A --limit run
-writes the same files under data_build/_limit/ and leaves the real output alone.
+which changes no case, writes these once for all datasets at data_build/1_corpus/. With --limit N a
+stage after corpus takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.
 """
 
@@ -51,7 +51,7 @@ def main() -> None:
     ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
     # ── Shared ──────────────────────────────────────────────────────────────
-    ap.add_argument("--limit", type=int, default=None, help="first N cases per dataset, for debugging; writes to data_build/_limit/")
+    ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
     ap.add_argument("--quiet", action="store_true", help="no per-case lines: steps, results and progress bars only")
     args = ap.parse_args()
 
@@ -65,6 +65,12 @@ def main() -> None:
     if args.dataset != "all" and not per_dataset:
         ap.error(f"stage {' and '.join(stages)} always run{'s' if len(stages) == 1 else ''} on all datasets: drop --dataset")
     datasets = registry.DATASETS if args.dataset == "all" else (args.dataset,)
+    if args.limit is not None:
+        shared = [s for s in stages if s in registry.SHARED]
+        if shared:
+            ap.error(f"stage {' and '.join(shared)} always take{'s' if len(shared) == 1 else ''} every case: --limit is for the stages after corpus")
+        if args.limit < 0:
+            ap.error(f"--limit {args.limit}: must be 0 or more")
     if args.llm_workers < 0:
         ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
     backend = None if args.llm_backend == "none" else args.llm_backend

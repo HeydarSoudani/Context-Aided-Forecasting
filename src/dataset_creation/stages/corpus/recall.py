@@ -10,8 +10,7 @@ at least ``min_words`` words, and dated in the case's window [T1 - window_before
 ``lookup``: the forecast-news copies of a dataset's documents, found by URL (``corpora/lookup.py``)
 on the downloaded days [date - own_lookup_days, date + own_lookup_days] around each document's date.
 Cached in data_build/1_corpus/own_in_forecast_news/<dataset>.json until the documents, the downloaded
-days, the options or the date rule (``schema.DATE_RULE``) change. It looks up the documents of every case of the dataset, also in a
---limit run, so that both share the cache.
+days, the options or the date rule (``schema.DATE_RULE``) change.
 
 ``recall``: per role of the case's documents, ``pre_t1`` (dated in its window), ``in_forecast_news``
 (of those, with a copy the selection could reach) and ``found`` (of those, selected for the case).
