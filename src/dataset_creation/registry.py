@@ -17,7 +17,9 @@ DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
 
 # The stages in run order, each with what it does: the one list of them (the command line's help and
 # ``--status`` print it). The order also numbers the stage folders of data_build/ (pipeline/paths.py).
-# Each stage reads the cases of the last stage before it that writes cases, and writes its own.
+# Stage source writes the cases (cases.jsonl); a later stage writes one row per case with what it decided
+# (<stage>.jsonl) and never the case again. A stage reads the cases of source with the rows of the stages
+# between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "source": "every dataset in our format, completed, invalid records removed",
     "corpus": "stage 1: the merged corpus and each case's coverage (writes no cases)",
@@ -29,15 +31,21 @@ STAGE_INFO = {
 }
 STAGES = tuple(STAGE_INFO)
 SHARED = ("source", "corpus")   # run over all datasets at once
-# Stages that write no cases: their output is shared and sits at their folder's root only, and the
-# next stage reads the cases of the stage before them. Stage corpus changes no case: it builds the
+# Stages that write nothing per case: their output is shared and sits at their folder's root only, and
+# the next stage reads what the stage before them wrote. Stage corpus changes no case: it builds the
 # merged corpus and records each case's coverage in 1_corpus/coverage.jsonl.
 NO_CASES = ("corpus",)
 
 
+def writers_before(name: str) -> list[str]:
+    """The stages before ``name`` that write per case, in run order: source (the cases), then those that
+    write rows."""
+    return [s for s in STAGES[:STAGES.index(name)] if s not in NO_CASES]
+
+
 def cases_from(name: str) -> str | None:
-    """The stage whose cases stage ``name`` reads: the last one before it that writes cases."""
-    before = [s for s in STAGES[:STAGES.index(name)] if s not in NO_CASES]
+    """The stage whose file is the input of stage ``name``: the last one before it that writes per case."""
+    before = writers_before(name)
     return before[-1] if before else None
 
 

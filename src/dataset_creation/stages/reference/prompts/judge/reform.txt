@@ -33,7 +33,7 @@ Brightwell reports third-quarter results on Thursday. Analysts polled by FactVie
 Output:
 {"reason": "The passage gives the analyst consensus for Brightwell's total revenue in the quarter about to be reported.", "label": "EXPECTS", "value": "$18.4 billion", "quote": "Analysts polled by FactView expect revenue of $18.4 billion"}
 
-Target: the change of United States retail sales in 2025-02 from the month before that was expected before the figure was published: the consensus forecast of the monthly change
+Target: the change of United States retail sales in February 2025 from the month before that was expected before the figure was published: the consensus forecast of the monthly change
 Answer form: a percentage change on the month before, as the passage writes it (for example "0.3%"); a fall with a minus sign ("-0.2%")
 
 Passage (2025-03-17): Retail sales rebound less than forecast
@@ -42,7 +42,7 @@ U.S. retail sales rose 0.2% in February, the Commerce Department said on Monday.
 Output:
 {"reason": "The passage reports the published February figure and only recalls the forecast.", "label": "NO_REPORTS_OUTCOME", "value": null, "quote": "U.S. retail sales rose 0.2% in February"}
 
-Target: the level United States 10-year Treasury yield was expected to be at by the end of 2025-05
+Target: the level United States 10-year Treasury yield was expected to be at by the end of May 2025
 Answer form: a level with its unit, as the passage writes it (for example "4.25%" or "$68 a barrel")
 
 Passage (2025-05-06): Strategists trim rate calls
@@ -51,7 +51,7 @@ Strategists at Norvale now see the 10-year Treasury yield ending the year at 3.9
 Output:
 {"reason": "The forecast is for the end of the year, not the end of May.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
 
-Target: the number of jobs US nonfarm payrolls were expected to add in 2025-04, before the figure was published: the consensus forecast
+Target: the number of jobs US nonfarm payrolls were expected to add in April 2025, before the figure was published: the consensus forecast
 Answer form: a number of jobs, as the passage writes it (for example "110,000"); a loss of jobs with a minus sign ("-20,000")
 
 Passage (2025-04-28): Week ahead: jobs report in focus

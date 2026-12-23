@@ -127,8 +127,9 @@ def judge_target(case: Case) -> dict | None:
     return {"series": series, "entity": case.meta["entity"]["name"], "window": f"{m.group(1)} to {m.group(2)}"}
 
 
-def judge_reads(case: Case, candidate) -> bool:
-    return candidate.role == "distractor" and case.meta["entity"]["name"].lower() in f"{candidate.title}\n{candidate.excerpt}".lower()
+def judge_reads(case: Case, title: str, text: str) -> bool:
+    """The documents that name the entity (of the distractors: ``reference.own_roles`` of the config)."""
+    return case.meta["entity"]["name"].lower() in f"{title}\n{text}".lower()
 
 
 def judge_value(case: Case, value: str) -> str | None:

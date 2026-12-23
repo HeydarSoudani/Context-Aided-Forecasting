@@ -12,9 +12,10 @@ in order; the one list of them is dataset_creation/registry.py.
 source and corpus run on all datasets at once (the forecast-news download and the merged corpus
 are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
 data_build/ has one folder per stage, numbered in run order (0_source, 1_corpus, 2_reference, ...).
-Every stage writes there, per dataset, data_build/<n>_<stage>/<dataset>/cases.jsonl, a sample to
-read by hand (sample.jsonl), and its counts, metrics and config (funnel.json); stage corpus, which
-changes no case, writes these once for all datasets at data_build/1_corpus/. A --limit run
+Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
+(source: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
+sample to read by hand (sample.jsonl), and its counts, metrics and config (funnel.json); stage corpus,
+which changes no case, writes these once for all datasets at data_build/1_corpus/. A --limit run
 writes the same files under data_build/_limit/ and leaves the real output alone.
 See experiments/dataset_creation/README.md.
 """
@@ -83,6 +84,6 @@ if __name__ == "__main__":
 
 #   python experiments/dataset_creation/build_dataset.py --stage source
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20 --llm-backend none
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --llm-backend api --llm-model openrouter/qwen/qwen3.8-27b
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 1
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 5 --quiet
+

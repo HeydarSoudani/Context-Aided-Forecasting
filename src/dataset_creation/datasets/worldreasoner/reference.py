@@ -140,10 +140,9 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
         view = [(d, f, p, f is not None and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
     out = []
     for (d, value, price, wrong, y_price), (_, _, _, listed) in zip(view, tl):
-        top = sorted(listed.items(), key=lambda kv: -kv[1])
         out.append(Expectation(
             date=d, value=value, source="market", doc_id=f"polymarket/{slug}", kind="market", holder="Polymarket traders",
-            quote=f"Polymarket ({slug}), {d}: " + ", ".join(f"{o} {q:.3f}" for o, q in (top if is_ladder else top[:4])),
+            quote=markets.quote(f"Polymarket ({slug})", d, listed, most=None if is_ladder else 4),
             probability=round(price, 4), y_probability=y_price, wrong=wrong))
     return found(out, daily=True, **info)
 

@@ -39,8 +39,9 @@ class DatasetPaths:
         return stage_root(stage, self.root) / self.name
 
     def stage_file(self, stage: str) -> Path:
-        """The cases a stage wrote."""
-        return self.stage_dir(stage) / "cases.jsonl"
+        """What a stage wrote per case: the cases themselves for source (cases.jsonl), for a later stage
+        one row per case with what it decided (<stage>.jsonl: 2_reference/<dataset>/reference.jsonl)."""
+        return self.stage_dir(stage) / ("cases.jsonl" if stage == "source" else f"{stage}.jsonl")
 
     def funnel_file(self, stage: str) -> Path:
         """The stage's counts, metrics and config for this dataset."""

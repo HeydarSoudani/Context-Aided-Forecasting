@@ -1,11 +1,13 @@
-"""The records every stage reads and writes: ``Case`` (cases.jsonl) and ``Doc`` (documents.jsonl).
+"""The records every stage works on: ``Case`` and ``Doc`` (documents.jsonl).
 
-Stage source fills the dataset's own fields and leaves what the dataset lacks empty;
-later stages fill the rest in order.
+Stage source fills the dataset's own fields, leaves what the dataset lacks empty and writes the cases
+(0_source/<dataset>/cases.jsonl). Later stages fill the rest in order; each writes only what it filled,
+one row per case (<stage>.jsonl), and the case is put together again when it is read
+(pipeline/context.py).
 
     source     case_id .. intermediate, meta; the documents
     corpus     meta["coverage"]
-    reference  reference, t0, deviation
+    reference  reference, t0, deviation, meta["reference"]
     causes     causes
     relevance  pre_t0_doc_ids, causes[*].gold_doc_ids, gold_doc_ids
     filter     meta["difficulty"]
@@ -84,9 +86,8 @@ class Reference:
     doc_id: str                    # the pre-T0 document that states it ("polymarket/<slug>" for a market price)
     quote: str                     # the sentence that states it (for a market: the price that day)
     date: str                      # that document's availability date (a market: the day of the price); fixes T0
-    verified: bool | None = None   # second-pass check that the quote states value
     probability: float | None = None   # the probability the source gives y_hat (a market price), if any
-    source: str = ""               # own (the dataset's document) | corpus (forecast-news) | market
+    source: str = ""               # own (the dataset's document) | corpus (forecast-news) | market | official (a published forecast)
     holder: str = ""               # who holds the expectation (analysts, bookmakers, the company, ...)
 
 

@@ -1,8 +1,10 @@
 """What a stage gets: its dataset, config, paths, and the cases of the stage before it.
 
-Stage source removes the invalid cases. Every later stage writes every case it read. A case that
-cannot continue to Task 2 is marked with ``exclude`` and stays in the file as a Task-1 case; the
-next stage works on ``eligible`` cases only.
+Stage source removes the invalid cases and writes the others (cases.jsonl). A later stage never writes
+a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
+``write_rows``), and ``read_input`` gives the next stage the cases of source with those rows laid over
+them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
+marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only.
 
 A ``--limit N`` run reads the first N cases of the real output of the stage before and writes to
 data_build/_limit/ (same layout), so it never replaces a full build.
@@ -13,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
+from dataset_creation import registry
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import Case, Doc
@@ -23,11 +26,11 @@ from utils.io import iter_jsonl, write_jsonl
 class StageContext:
     dataset: str
     stage: str
-    previous: str | None          # the stage whose cases this one reads (registry.cases_from; None for source)
+    previous: str | None          # the stage whose file this one reads (registry.cases_from; None for source)
     cfg: dict
     paths: DatasetPaths           # where this run writes (data_build/_limit/ for a --limit run)
     limit: int | None = None      # at most this many input cases
-    written: list[Case] = field(default_factory=list)   # what write_output wrote (for the sample)
+    written: list[Case] = field(default_factory=list)   # the cases of write_output or write_rows (for the sample)
 
     @property
     def inputs(self) -> DatasetPaths:
@@ -39,21 +42,37 @@ class StageContext:
         return self.inputs.stage_file(self.previous) if self.previous else None
 
     def read_input(self) -> list[Case]:
-        path = self.input_file()
-        if path is None:
+        """The cases as the stages before left them: those of source (the first ``limit``), with the
+        rows of every later stage before this one laid over them."""
+        if self.previous is None:
             raise RuntimeError("stage source has no input file")
-        if not path.is_file():
-            raise FileNotFoundError(f"{path} missing: run stage {self.previous!r} first")
+        source, *later = registry.writers_before(self.stage)
+        for name in (source, *later):
+            if not self.inputs.stage_file(name).is_file():
+                raise FileNotFoundError(f"{self.inputs.stage_file(name)} missing: run stage {name!r} first")
         cases = []
-        for row in iter_jsonl(path):
+        for row in iter_jsonl(self.inputs.stage_file(source)):
             cases.append(Case.from_dict(row))
             if self.limit is not None and len(cases) >= self.limit:
                 break
+        by_id = {c.case_id: c for c in cases}
+        for name in later:
+            apply = registry.stage(name).apply
+            for row in iter_jsonl(self.inputs.stage_file(name)):
+                if row["case_id"] in by_id:
+                    apply(by_id[row["case_id"]], row)
         return cases
 
     def write_output(self, cases: list[Case]) -> int:
+        """Stage source: the cases themselves."""
         self.written = cases
         return write_jsonl(self.paths.stage_file(self.stage), (c.to_dict() for c in cases))
+
+    def write_rows(self, cases: list[Case], rows: Iterable[dict]) -> int:
+        """A later stage: one row per case it worked on ({"case_id", ...}: what it decided, nothing the
+        case already holds). ``cases``: every case it read, for the counts and the sample."""
+        self.written = cases
+        return write_jsonl(self.paths.stage_file(self.stage), rows)
 
     def write_removed(self, removed: list[tuple[Case, str]]) -> int:
         """The cases a stage removed, each with its reason (not read by later stages)."""

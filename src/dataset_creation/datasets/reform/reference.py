@@ -36,9 +36,11 @@ the previous value is the resolved value less its change (``intermediate.resolut
              month, so its change is taken from the month before in the same series; when that gives another
              option than y (the question is about the EIA's price), the EIA's forecast is used.
   EIA        a monthly average, where the question compares ends of months: the end of the month is taken
-             as the mean of the forecasts of that month and the next (``conversion``: approximate; with the
-             averages as they turned out it gives y for 29 of 34 questions). ``margin``: how far, in
-             points, the expected change is from the nearest border between two options.
+             as the mean of the forecasts of that month and the next (``conversion``: approximate). It is
+             tried on the averages as they turned out (the issue two months on): when that does not give
+             y, the case is impossible (``conversion_does_not_give_y``); without that issue it is used
+             unchecked (``conversion_checked``: false). ``margin``: how far, in points, the expected
+             change is from the nearest border between two options.
   guidance   the middle of the company's range; which options its ends fall in is recorded.
 ``answer_disagrees_with_market``: the figure as first published gives another option than y (payrolls are
 revised for years): the case is about a revision, not a miss.
@@ -49,7 +51,6 @@ T1 is when the release considers the figure available, up to weeks after it was 
 
 import calendar
 import re
-from datetime import date
 
 from dataset_creation.expectations import guidance, kalshi, official
 from dataset_creation.expectations.survival import Survival
@@ -85,8 +86,8 @@ def expectations_needed(case: Case) -> dict[str, set]:
     family, month, out = _family(case), _month(case) if case.meta["finance"]["category"] != "corporate_earnings" else "", {}
     if family in KALSHI:
         out["kalshi"] = {(KALSHI[family], month)}
-    if family in STEO:
-        out["steo"] = {month}
+    if family in STEO:   # the issue of the month, and the one two months on: it has the averages as they turned out
+        out["steo"] = {month, official.next_month(official.next_month(month))}
     return out
 
 
@@ -254,12 +255,20 @@ def _from_steo(case: Case, series: str) -> Found | None:
     change = (end / before - 1) * 100
     name = official.issue_of(month)
     t = case.intermediate["thresholds"]
+    # the conversion itself, tried on the averages as they turned out: when it does not give y, an
+    # expectation put through it cannot be compared with y
+    later = official.steo(official.next_month(official.next_month(month)))
+    real = [((later or {}).get("prices") or {}).get(series, {}).get(m) for m in (month, official.next_month(month))]
+    checked = None not in real
+    if checked and _option(case, (sum(real) / 2 / before - 1) * 100) != _y(case):
+        return impossible("conversion_does_not_give_y", expectation="eia_steo", realised_averages=real,
+                          realised_change=round((sum(real) / 2 / before - 1) * 100, 3))
     margin = min(abs(change - b) for b in (t.values() if isinstance(t, dict) else [t]))
     return found([Expectation(date=issue["published"], value=_option(case, change), source="official", kind="forecast",
                               holder="US Energy Information Administration", doc_id=f"eia-steo/{name}",
                               quote=f"EIA Short-Term Energy Outlook of {month}, {series}: monthly average ${this:.2f} in {month}, "
                                     f"${after:.2f} in {official.next_month(month)}")],
-                 expectation="eia_steo", conversion="end of month = mean of two monthly averages",
+                 expectation="eia_steo", conversion="end of month = mean of two monthly averages", conversion_checked=checked,
                  expected_level=round(end, 3), previous_level=round(before, 3), expected_change=round(change, 3),
                  margin=round(margin, 3))
 
@@ -365,10 +374,10 @@ def judge_target(case: Case) -> dict | None:
     return {"kind": kind, "entity": f["entity"], "month": month_name(_month(case))}
 
 
-def judge_reads(case: Case, candidate) -> bool:
-    """A revenue passage names the company."""
+def judge_reads(case: Case, title: str, text: str) -> bool:
+    """A revenue document names the company."""
     names = COMPANY.get(_family(case).split("_")[0]) if _kind(case) == "revenue" else None
-    return names is None or re.search(rf"\b(?:{names})\b", f"{candidate.title}\n{candidate.excerpt}", re.I) is not None
+    return names is None or re.search(rf"\b(?:{names})\b", f"{title}\n{text}", re.I) is not None
 
 
 def judge_value(case: Case, value: str) -> str | None:

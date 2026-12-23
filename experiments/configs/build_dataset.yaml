@@ -35,7 +35,7 @@ defaults:
 
   # ── after every stage: the sample to read by hand (<stage>/sample.jsonl)
   report:
-    sample_size: 50
+    sample_size: 50        # reference: every case with a y_hat, and this many of the excluded ones
     seed: 0
 
   # ── source: step complete has one time budget for all datasets ──────────────
@@ -150,4 +150,5 @@ datasets:
     corpus:
       select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
-      max_own_docs: 40     # all its documents (supporting and distractors) can state a forecast
+      own_roles: [distractor]   # the in-world forecasts are in its distractor documents
+      max_own_docs: 40

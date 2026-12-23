@@ -15,16 +15,17 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                keep the y_hat                                                       (judge.py)
   4. select    T0 and y_hat from the dated expectations                             (select.py)
   5. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
-  6. write     cases.jsonl, passages.jsonl (what the judge reads), judged.jsonl (what it answered),
-               to_check.jsonl (the y_hat and T0 of every kept case, to read), sample.jsonl,
-               funnel.json                                                          (write.py)
+  6. write     reference.jsonl (one row per case: what the stage decided), passages.jsonl (what the
+               judge reads), judged.jsonl (what it answered), sample.jsonl (to read: every case with
+               a y_hat, and excluded ones), funnel.json                             (write.py)
 
 The rules are the dataset's, and of the judge its target, its passages and the form of its values
 (datasets/<name>/reference.py; the wording: prompts/judge/<name>.txt); what it provides, and the defaults:
 contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by the
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
-candidates.py (the documents a judge reads); the metrics and the sample: report.py. With --llm-backend none nothing calls an LLM and the
-cases the rules leave open are reported as ``open``.
+candidates.py (the documents a judge reads); the metrics and the sample: report.py. With
+--llm-backend none nothing calls an LLM and the cases the rules leave open are reported as ``open``.
+Tests of the parts without files or an LLM: tests/test_reference.py.
 
 Excludes (``task2_excluded = "reference/<reason>"``):
   answer_not_comparable   y has not the form of its answer type
@@ -34,16 +35,20 @@ Excludes (``task2_excluded = "reference/<reason>"``):
   name_unclear (y and y_hat are names that may be one: no deviation can be stated)      select.py
   no_deviation, name_unclear, not_prevailing, t0_after_outcome                          check.py
 Metrics: found, impossible (by reason) and open, for the rules and for the judge; the judge's passages
-and labels; for the cases the rules found and the judge read, whether its statements at T0 give the
-same y_hat (``rules_vs_judge``); y_hat by part, kind and source; days from T0 to T1, documents before and after T0, and every number the dataset records about
+and labels, and the documents behind them (``candidates``: read, and not read by reason); for the cases
+the rules found and the judge read, the measure of the judge (``rules_vs_judge``): whether its statements
+at T0 give the same y_hat, and over all of them, with a T0 or not, on how many days its view is the
+rules' (``all_days``); y_hat by part, kind and source; days from T0 to T1, documents before and after T0, and every number the dataset records about
 its chosen cases (quartiles); the LLM calls and tokens.
-Sample: question, y_hat (value, kind, holder, quote, source, date, probability), T0, T1, y, deviation.
+Sample: every case with a y_hat and a sample of the excluded ones by reason: question, y, y_hat with its
+quote, holder, source, date and probability, T0, T1, the day the outcome was known, the part that found
+it, the deviation or the exclusion, and what the judge's statements say at T0 when it read a case of the rules.
 """
 
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.stages.reference import check, judge, prepare, rules, select, write
 from dataset_creation.stages.reference.contract import Hooks
-from dataset_creation.stages.reference.report import sample_view  # noqa: F401  (the runner's view of a case)
+from dataset_creation.stages.reference.report import apply, sample_pick, sample_view  # noqa: F401  (the pipeline's: the case from its row; the sample)
 from utils import console
 
 STEPS = ("prepare", "rules", "judge", "select", "check", "write")

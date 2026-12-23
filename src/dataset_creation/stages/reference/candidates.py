@@ -5,18 +5,27 @@ A case's candidates come only from what it already has:
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;
   - the forecast-news articles stage corpus selected for it (data_build/1_corpus/selected.jsonl).
 
-A document is a candidate when it is dated by the hook's latest date (default: buffer_days before the
-outcome became known) and, for a selected article, not before T1 - window_days (an own document has no
-lower bound: the dataset gave it to the case, and Dr-CiK's T1 can be years after its forecast date);
-undated ones only if available by design; and its title or text has an expectation word (``CUES``:
-expected, forecast, consensus, odds, favourite, poll, guidance, ...) at least ``min_cues`` times. Per case: the own documents first (supporting before the others, newest
-first, at most ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score
-from stage corpus: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
+A document is a candidate when
+  - it is dated by the hook's latest date (default: buffer_days before the outcome became known) and,
+    for a selected article, not before T1 - window_days (an own document has no lower bound: the dataset
+    gave it to the case, and Dr-CiK's T1 can be years after its forecast date); undated ones only if
+    available by design;
+  - its title or text has an expectation word (``CUES``: expected, forecast, consensus, odds, favourite,
+    poll, guidance, ...) at least ``min_cues`` times;
+  - the dataset reads it for the case (``judge_reads``, on its whole text; default: all).
+Only then the caps: the own documents first (supporting before the others, newest first, at most
+``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score from stage
+corpus: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
 event: where expectations are, and where T0 lands), the rest from the whole window, at most
-``max_per_month`` per month (``pick_corpus``).
+``max_per_month`` per month (``pick_corpus``). Of the copies of one article (same title) the earliest is
+read, ranked by the best score of them: its date is the day the expectation was stated.
 
 Each has an excerpt to read (``excerpt``): the whole text up to ``max_doc_chars``, else the
 paragraphs with the most expectation words and question words, in document order.
+
+The corpus is read through an index made once per corpus version
+(data_build/1_corpus/reference_index/<version>.jsonl: per document its place in corpus.jsonl, its
+expectation words and its title), so a run reads only the articles it needs.
 
 Also here (``case_dates``): the dates of every document of a case (own ones with text, and the
 selected articles), from which the documents before and after T0 are counted.
@@ -26,11 +35,16 @@ import json
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 
+from dataset_creation.pipeline.paths import MERGED_CORPUS
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.corpus.outputs import CORPUS_FILE, selected_for
+from dataset_creation.stages.corpus.outputs import CORPUS_FILE, manifest, selected_for
 from dataset_creation.stages.reference.contract import Hooks, shift
 from utils import console
+from utils.io import write_jsonl
+
+INDEX_DIR = MERGED_CORPUS / "reference_index"   # the index of corpus.jsonl, one file per corpus version
 
 CUES = re.compile(
     r"\b(expect(?:s|ed|ing|ation|ations)?|forecast(?:s|ed|ers?|ing)?|predict(?:s|ed|ion|ions)?|"
@@ -50,10 +64,18 @@ class Candidate:
     date: str | None
     source: str                    # own | corpus
     role: str = ""                 # the dataset's role (own documents)
-    score: float = 0.0             # BM25 score of stage corpus (selected articles)
-    cues: int = 0
     title: str = ""
     excerpt: str = ""
+
+
+@dataclass
+class Entry:
+    """A document of corpus.jsonl in the index: where its row is, its expectation words, its title."""
+
+    offset: int
+    length: int
+    cues: int
+    title: str
 
 
 def cue_count(text: str) -> int:
@@ -64,7 +86,7 @@ def question_words(case: Case) -> set[str]:
     return {w for w in WORD.findall(case.question.lower()) if w not in STOP}
 
 
-def excerpt(title: str, text: str, words: set[str], max_chars: int) -> str:
+def excerpt(text: str, words: set[str], max_chars: int) -> str:
     """The text the judge reads: all of it when short, else the best paragraphs in document order."""
     text = (text or "").strip()
     if len(text) <= max_chars:
@@ -78,7 +100,7 @@ def excerpt(title: str, text: str, words: set[str], max_chars: int) -> str:
         if used + len(paras[i]) > max_chars and keep:
             continue
         keep.add(i)
-        used += len(paras[i]) + 2
+        used += len(paras[i]) + 9   # with the "[...]" that may come before it
         if used >= max_chars:
             break
     out, last = [], -2
@@ -90,70 +112,125 @@ def excerpt(title: str, text: str, words: set[str], max_chars: int) -> str:
     return "\n\n".join(out)
 
 
-def _corpus_id(line: str) -> str | None:
-    """The id of a corpus.jsonl row without parsing it (rows start with {"id": "...")."""
-    if not line.startswith('{"id": "'):
-        return None
-    end = line.find('"', 8)
-    return line[8:end] if end > 8 else None
+def _build_index(path: Path) -> None:
+    """One pass over corpus.jsonl: [id, offset, length, expectation words, title] per document."""
+    bar = console.step_bar(max(1, CORPUS_FILE.stat().st_size // 2 ** 20), "index of the corpus (once per corpus version)", unit="MB")
+
+    def rows():
+        offset = done_mb = 0
+        with open(CORPUS_FILE, "rb") as f:
+            for raw in f:
+                row = json.loads(raw)
+                title, content = row.get("title") or "", row.get("content") or ""
+                yield [row["id"], offset, len(raw), cue_count(f"{title}\n{content}"), title]
+                offset += len(raw)
+                if offset // 2 ** 20 > done_mb:
+                    bar.update(offset // 2 ** 20 - done_mb)
+                    done_mb = offset // 2 ** 20
+    try:
+        write_jsonl(path, rows())
+    finally:
+        bar.close()
 
 
-def scan_corpus(ids: set[str], label: str, keep_text: bool):
-    """Rows of corpus.jsonl whose id is in ``ids``: {id: (title, content)} if keep_text, else
-    {id: (cue count, title)}. One pass over the file, with a bar over its size."""
-    out: dict = {}
+def corpus_index(ids: set[str]) -> dict[str, Entry]:
+    """id -> its ``Entry``, for the documents of ``ids`` the corpus holds."""
     if not ids:
-        return out
-    size = CORPUS_FILE.stat().st_size
-    bar = console.step_bar(max(1, size // 2 ** 20), label, unit="MB")
-    done_mb = 0
-    with open(CORPUS_FILE, "rb") as f:
-        read = 0
-        for raw in f:
-            read += len(raw)
-            if read // 2 ** 20 > done_mb:
-                bar.update(read // 2 ** 20 - done_mb)
-                done_mb = read // 2 ** 20
-            line = raw.decode("utf-8", "replace")
-            i = _corpus_id(line)
-            if i is None or i not in ids:
-                continue
-            row = json.loads(line)
-            title, content = row.get("title") or "", row.get("content") or ""
-            out[i] = (title, content) if keep_text else (cue_count(f"{title}\n{content}"), title)
-    bar.close()
+        return {}
+    version = (manifest() or {}).get("version")
+    if not version or not CORPUS_FILE.is_file():
+        raise FileNotFoundError(f"{CORPUS_FILE} or its manifest missing: run stage 'corpus' first")
+    path = INDEX_DIR / f"{version}.jsonl"
+    if not path.is_file():
+        _build_index(path)
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:   # a row starts with ["<id>", : parsed only when wanted
+            if line[2:line.find('"', 2)] in ids:
+                i, offset, length, cues, title = json.loads(line)
+                out[i] = Entry(offset, length, cues, title)
     return out
 
 
-def pick_corpus(rows: list[tuple[str, str, float]], cues: dict, inside, skip: set[str], known: str,
-                cfg: dict) -> list[Candidate]:
+class Texts:
+    """(title, content) of a document of the index, read from its place in corpus.jsonl."""
+
+    def __init__(self, index: dict[str, Entry]):
+        self.index, self.file = index, None
+
+    def __call__(self, doc_id: str) -> tuple[str, str]:
+        e = self.index.get(doc_id)
+        if e is None:
+            return "", ""
+        if self.file is None:
+            self.file = open(CORPUS_FILE, "rb")
+        self.file.seek(e.offset)
+        row = json.loads(self.file.read(e.length))
+        return row.get("title") or "", row.get("content") or ""
+
+    def close(self) -> None:
+        if self.file is not None:
+            self.file.close()
+
+
+def pick_corpus(rows: list[tuple[str, str, float]], index: dict[str, Entry], inside, skip: set[str], known: str,
+                cfg: dict, reads=None, counts: Counter | None = None) -> list[Candidate]:
     """The selected articles to read: ``recent_share`` of ``max_corpus_docs`` from the last
     ``recent_days`` before the outcome was known (where expectations about the event are), the rest
-    from the whole window, at most ``max_per_month`` a month; best BM25 score first in each."""
-    ok, seen = [], set()
-    for i, d, s in sorted(rows, key=lambda r: -r[2]):
-        n, title = cues.get(i, (0, ""))
-        key = re.sub(r"\W+", " ", title.lower()).strip()
-        if not inside(d) or n < cfg["min_cues"] or i in skip or (key and key in seen):
-            continue   # a syndicated copy (same title) is read once
-        seen.add(key)
-        ok.append((i, d, s))
+    from the whole window, at most ``max_per_month`` a month; best BM25 score first in each.
+    ``rows``: (doc id, date, score); ``reads(doc_id)``: does the dataset read it for the case (asked
+    only of an article about to be taken; None: all)."""
+    counts = Counter() if counts is None else counts
+    copies: dict[str, list] = {}   # title -> [best score, date, id] of its earliest copy
+    for i, d, s in rows:
+        e = index.get(i)
+        if e is None or i in skip:
+            continue
+        if not inside(d):
+            counts["corpus_outside_window"] += 1
+            continue
+        if e.cues < cfg["min_cues"]:
+            counts["corpus_without_cues"] += 1
+            continue
+        key = re.sub(r"\W+", " ", e.title.lower()).strip() or i
+        have = copies.get(key)
+        if have is None:
+            copies[key] = [s, d, i]
+        else:   # a syndicated copy (same title): read once, the earliest, at the best score
+            counts["corpus_copies"] += 1
+            have[0] = max(have[0], s)
+            if (d, i) < (have[1], have[2]):
+                have[1], have[2] = d, i
+    ok = sorted(((i, d, s) for s, d, i in copies.values()), key=lambda r: (-r[2], r[0]))
+    asked: dict[str, bool] = {}
+
+    def read(i: str) -> bool:
+        if reads is None:
+            return True
+        if i not in asked:
+            asked[i] = bool(reads(i))
+            counts["corpus_not_for_case"] += not asked[i]
+        return asked[i]
+
     total = int(cfg["max_corpus_docs"])
-    recent_from = shift(known, -int(cfg["recent_days"]))
+    recent, recent_from = int(total * float(cfg["recent_share"]) + 0.5), shift(known, -int(cfg["recent_days"]))
     out: list[Candidate] = []
     taken: set[str] = set()
     per_month: dict[str, int] = defaultdict(int)
-    for i, d, s in [r for r in ok if r[1] >= recent_from][:round(total * float(cfg["recent_share"]))]:
-        out.append(Candidate(i, d, "corpus", score=s, cues=cues[i][0]))
-        taken.add(i)
-        per_month[d[:7]] += 1
-    for i, d, s in ok:
+    for i, d, _ in ok:
+        if len(out) >= recent:
+            break
+        if d >= recent_from and read(i):
+            out.append(Candidate(i, d, "corpus", title=index[i].title))
+            taken.add(i)
+            per_month[d[:7]] += 1
+    for i, d, _ in ok:
         if len(out) >= total:
             break
-        if i in taken or per_month[d[:7]] >= cfg["max_per_month"]:
+        if i in taken or per_month[d[:7]] >= cfg["max_per_month"] or not read(i):
             continue
         per_month[d[:7]] += 1
-        out.append(Candidate(i, d, "corpus", score=s, cues=cues[i][0]))
+        out.append(Candidate(i, d, "corpus", title=index[i].title))
     return out
 
 
@@ -186,54 +263,49 @@ def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
     roles = set(cfg["own_roles"])
     wanted = {c.case_id: [(r[0], r[1], float(r[2])) for r in (selected.get(c.case_id) or {}).get("docs") or [] if r[1]]
               for c in cases}
-
-    all_ids = {i for rows in wanted.values() for i, _, _ in rows}
-    cues = scan_corpus(all_ids, "expectation words in the selected articles", keep_text=False)
+    index = corpus_index({i for rows in wanted.values() for i, _, _ in rows})
+    texts = Texts(index)
+    narrowed = hooks.judge_reads is not Hooks.judge_reads   # the dataset reads only some documents of a case
 
     picked: dict[str, list[Candidate]] = {}
     counts = Counter()
-    for case in cases:
-        if not case.t1:
+    bar = console.step_bar(len(cases), "the documents the judge reads", unit="case")
+    try:
+        for case in cases:
+            bar.update(1)
             picked[case.case_id] = []
-            continue
-        first, last = shift(case.t1, -window), hooks.latest_date(case, cfg, known[case.case_id])
-        inside = lambda day: day is not None and first <= day <= last   # noqa: E731
-        own_inside = lambda day: day is not None and day <= last         # noqa: E731
-        own = []
-        for ref in case.docs:
-            doc = docs.get(ref.doc_id)
-            if doc is None or ref.role not in roles or not doc.text.strip():
+            if not case.t1:
                 continue
-            day = day_of(doc, case)
-            if not own_inside(day):
-                counts["own_outside_window"] += 1
-                continue
-            n = cue_count(f"{doc.title}\n{doc.text}")
-            if n < cfg["min_cues"]:
-                counts["own_without_cues"] += 1
-                continue
-            own.append(Candidate(ref.doc_id, day, "own", ref.role, cues=n, title=doc.title))
-        own.sort(key=lambda c: (c.role == "supporting", c.date or ""), reverse=True)
-        own = own[:cfg["max_own_docs"]]
-        corpus = pick_corpus(wanted[case.case_id], cues, inside, {c.doc_id for c in own},
-                             known[case.case_id], cfg)
-        picked[case.case_id] = own + corpus
-        counts["own"] += len(own)
-        counts["corpus"] += len(corpus)
-
-    texts = scan_corpus({c.doc_id for cs in picked.values() for c in cs if c.source == "corpus"},
-                        "text of the candidate articles", keep_text=True)
-    for case in cases:
-        words = question_words(case)
-        for c in picked[case.case_id]:
-            if c.source == "own":
-                doc = docs[c.doc_id]
-                c.excerpt = excerpt(doc.title, doc.text, words, max_chars)
-            else:
-                c.title, content = texts.get(c.doc_id, ("", ""))
-                c.excerpt = excerpt(c.title, content, words, max_chars)
-        picked[case.case_id] = [c for c in picked[case.case_id] if c.excerpt]
-    return picked, {"own": counts["own"], "corpus": counts["corpus"],
-                           "own_outside_window": counts["own_outside_window"],
-                           "own_without_cues": counts["own_without_cues"],
-                           "selected_articles_scanned": len(all_ids)}
+            first, last = shift(case.t1, -window), hooks.latest_date(case, cfg, known[case.case_id])
+            inside = lambda day: day is not None and first <= day <= last   # noqa: E731
+            words = question_words(case)
+            own = []
+            for ref in case.docs:
+                doc = docs.get(ref.doc_id)
+                if doc is None or ref.role not in roles or not doc.text.strip():
+                    continue
+                day = day_of(doc, case)
+                if day is None or day > last:
+                    counts["own_outside_window"] += 1
+                elif cue_count(f"{doc.title}\n{doc.text}") < cfg["min_cues"]:
+                    counts["own_without_cues"] += 1
+                elif not hooks.judge_reads(case, doc.title, doc.text):
+                    counts["own_not_for_case"] += 1
+                else:
+                    own.append(Candidate(ref.doc_id, day, "own", ref.role, doc.title, excerpt(doc.text, words, max_chars)))
+            own.sort(key=lambda c: (c.role == "supporting", c.date or ""), reverse=True)
+            counts["own_over_cap"] += max(0, len(own) - int(cfg["max_own_docs"]))
+            own = own[:cfg["max_own_docs"]]
+            corpus = pick_corpus(wanted[case.case_id], index, inside, {c.doc_id for c in own}, known[case.case_id], cfg,
+                                 (lambda i: hooks.judge_reads(case, *texts(i))) if narrowed else None, counts)   # noqa: B023
+            for c in corpus:
+                c.excerpt = excerpt(texts(c.doc_id)[1], words, max_chars)
+            picked[case.case_id] = [c for c in own + corpus if c.excerpt]
+            counts["own"] += len(own)
+            counts["corpus"] += len(corpus)
+    finally:
+        bar.close()
+        texts.close()
+    return picked, {"selected_articles": len(index), **{k: counts[k] for k in (
+        "own", "own_outside_window", "own_without_cues", "own_not_for_case", "own_over_cap",
+        "corpus", "corpus_outside_window", "corpus_without_cues", "corpus_copies", "corpus_not_for_case")}}

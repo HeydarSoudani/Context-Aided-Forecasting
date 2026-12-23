@@ -1,9 +1,10 @@
 """Runs stages of ``registry.STAGES`` in order.
 
 ``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
-dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: its cases in
-cases.jsonl, a sample to read by hand in sample.jsonl, and its counts, metrics and config in
-funnel.json. Stage corpus writes no cases: its coverage, funnel and sample sit at the root of
+dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
+(source: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
+a sample to read by hand in sample.jsonl, and its counts, metrics and config in
+funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
 data_build/1_corpus/ (``registry.NO_CASES``). A ``--limit`` run writes the same files under
 data_build/_limit/.
 """
@@ -51,11 +52,11 @@ def context(dataset: str, stage: str, config: Path, limit: int | None = None,
                         paths=DatasetPaths(dataset, BUILD_ROOT if limit is None else LIMIT_ROOT))
 
 
-def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
+def finish(ctx: StageContext, result: StageResult, view=None, pick=None) -> dict:
     """The stage's funnel entry and its sample; returns the entry."""
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
     summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.limit)
-    summary["sample"] = sample.write(ctx, view)
+    summary["sample"] = sample.write(ctx, view, pick)
     return summary
 
 
@@ -137,5 +138,6 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
         for dataset in datasets:
             ctx = context(dataset, name, config, limit, overrides)
             module = registry.stage(name)
-            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
+            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None),
+                                                  getattr(module, "sample_pick", None))))
     return {}

@@ -17,8 +17,10 @@ class Work:
     framing: tuple[str, list[str]]   # the (answer_type, options) y and y_hat are compared in
     y: str                           # y in that form
     known: str                       # the day the outcome became known
+    rules: Found | None = None       # step rules: what the dataset's rules said (kept when the judge takes the case over)
     found: Found | None = None       # step rules, then step judge: found, impossible or open
     part: str = "rules"              # which of the two said so
+    asked: tuple[str, str] | None = None   # step judge: (the target, the answer form) its passages are read for
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
@@ -45,6 +47,7 @@ class State:
     judged: list[Work] = field(default_factory=list)    # the cases the judge was asked about
     passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
     judge_report: dict | None = None  # how many cases and passages, the labels
+    candidates: dict | None = None    # the documents behind the passages: how many, and why the others are not read
     calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls)
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
     kept: list[Case] = field(default_factory=list)      # step check: those that pass

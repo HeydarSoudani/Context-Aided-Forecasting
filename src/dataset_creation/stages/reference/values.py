@@ -9,6 +9,11 @@ from y_hat:
   numeric                           |y - y_hat| / |y_hat| > ``min_surprise`` (null: any difference):
                                     "y - y_hat = +12 (+8.5%)"
   timeframe                         more than ``timeframe_tolerance_days`` apart: "+9 days"
+  multi, text                       no form to compare in: ``normalize`` gives None
+
+Dates (``as_date``): a day as it is commonly written ("2025-03-08", "March 8, 2025", "8 Mar 2025", "by
+June 30, 2025") or a quarter ("Q2 2025": its last day). A month without a day is a date only against a
+y that is a quarter (``stated_date``).
 
 Numbers: the unit belongs to the case, never to a statement. ``declared_unit`` reads it from the question
 ("in thousands of barrels", "how many million tons": 1,000, 1,000,000; else 1: y is the number itself; a
@@ -18,11 +23,13 @@ without is in the unit already when it is below it ("150", of thousands of barre
 itself from the unit on ("150,000"). With the unit 1 nothing is rescaled.
 
 Names (``names``: same, unclear or different):
-  same       the same key (accents, case, punctuation and a leading "the" aside; ``ALIASES``: UK and
-             United Kingdom); the words of the shorter are in the longer, in its order, up to the same
+  same       the same key (accents, case, punctuation, a leading "the", "&" for "and" and a club's
+             "FC" aside; ``SPELLINGS``: Labor and Labour; ``ALIASES``: UK and United Kingdom); the words of the shorter are in the longer, in its order, up to the same
              last word ("Verstappen", "John Mahama" and "John Dramani Mahama"; not "Manchester" and
-             "Manchester City"). The names of a case answer one question, so they are of one kind:
-             "Canada" is not weighed against "Air Canada" there
+             "Manchester City"), unless a word only the longer has makes it another name
+             (``_MODIFIER``: "Guinea" and "Equatorial Guinea", "Milan" and "Inter Milan": unclear). The
+             names of a case answer one question, so they are of one kind: "Canada" is not weighed
+             against "Air Canada" there
   unclear    not the same by these rules, but they may be one name: all the words of one are in the
              other ("Muna", "Muna island"), each word is the other's or its beginning ("Man City",
              "Manchester City"; "J. Mahama"), one is the initials of the other ("PSG"), one is a
@@ -34,14 +41,18 @@ Names (``names``: same, unclear or different):
 spellings of one name are counted together; a name that fits two fuller ones ("Williams") keeps its own.
 """
 
+import calendar
 import re
-from datetime import date
+from datetime import date, datetime
 
 from utils.normalize import day, name_key
 
 OPTION_TYPES = ("binary", "mcq", "range", "time_series")
 _NUMBER = re.compile(r"[-+]?(?:\d[\d,]*\.?\d*|\.\d+)(?:e[-+]?\d+)?", re.I)
+_MINUS = re.compile(r"\b(?:minus|negative)\s*[$€£]?\s*$", re.I)
 _QUARTER = re.compile(r"Q([1-4])\s+(\d{4})", re.I)
+_MONTH_YEAR = re.compile(r"([A-Za-z]{3,9})\.?,?\s+(\d{4})")
+_BEFORE_DATE = re.compile(r"^(?:by|on|before|until|around|about|early|late|mid)[\s-]+|^the\s+", re.I)
 _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billion": 1e9, "bn": 1e9, "b": 1e9,
           "trillion": 1e12, "tn": 1e12}
 
@@ -49,14 +60,17 @@ _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billi
 def scaled(text: str) -> tuple[float, bool] | None:
     """(the first number of ``text``, scaled by a word after it: thousand, million, bn, ...; whether
     there was such a word)."""
-    m = _NUMBER.search(text or "")
+    text = text or ""
+    m = _NUMBER.search(text)
     if not m:
         return None
     try:
         value = float(m.group(0).replace(",", ""))
     except ValueError:
         return None
-    word = re.match(r"\s*([a-z]+)", (text or "")[m.end():].lower())
+    if value > 0 and _MINUS.search(text[:m.start()]):   # "minus 0.2%"
+        value = -value
+    word = re.match(r"\s*([a-z]+)", text[m.end():].lower())
     scale = _SCALE.get(word.group(1)) if word else None
     return (value * scale, True) if scale else (value, False)
 
@@ -108,6 +122,13 @@ ALIASES = [
     ("china", "people s republic of china", "prc"),
 ]
 _ALIAS = {k: names_[0] for names_ in ALIASES for k in names_}
+#: One word in two spellings.
+SPELLINGS = {"labor": "labour", "defense": "defence", "center": "centre"}
+#: What a club's name has or has not: "Liverpool FC", "FC Barcelona", "Arsenal F.C.".
+_CLUB = re.compile(r"^(?:a?fc|cf|sc|a?f c) (?=\S)|(?<=\S) (?:a?fc|cf|sc|a?f c)$")
+#: A word before a name that makes it another one: "Guinea" is not "Equatorial Guinea", "Milan" not "Inter Milan".
+_MODIFIER = set("north northern south southern east eastern west western central new old upper lower great greater little "
+                "equatorial papua inter ac real atletico athletic sporting dynamo saint st san santa".split())
 _SMALL = {"of", "the", "and", "for", "de", "du", "la", "le", "in", "s"}
 _LIST = re.compile(r",|/|&|\band\b", re.I)
 _GENERIC = set("government ministry department office agency party court council committee commission university college "
@@ -117,8 +138,10 @@ _GENERIC = set("government ministry department office agency party court council
 
 
 def name_id(text: str) -> str:
-    """The key of a name: two spellings the rules know as one have the same."""
-    key = name_key(text).removeprefix("the ")
+    """The key of a name: two spellings the rules know as one have the same ("&" and "and", a club with
+    and without "FC", ``SPELLINGS``, ``ALIASES``)."""
+    key = _CLUB.sub(" ", name_key((text or "").replace("&", " and ")).removeprefix("the "))
+    key = " ".join(SPELLINGS.get(w, w) for w in key.split())
     return _ALIAS.get(key, key)
 
 
@@ -139,7 +162,7 @@ def names(a: str, b: str) -> str:
     if _LIST.search(a) or _LIST.search(b) or (len(short) == 1 and short[0] in _GENERIC):
         return UNCLEAR if shared else DIFFERENT
     if len(short) < len(long) and short[-1] == long[-1] and _in_order(short, long):
-        return SAME
+        return UNCLEAR if (set(long) - set(short)) & _MODIFIER else SAME
     if len(short) == 1 and len(long) > 1 and short[0] == "".join(w[0] for w in long if w not in _SMALL):
         return UNCLEAR
     if set(short) <= set(long):
@@ -180,13 +203,36 @@ def as_date(text: str) -> str | None:
     d = day(text)
     if d:
         return d
-    from datetime import datetime
-    for f in ("%B %d, %Y", "%B %d %Y", "%d %B %Y", "%b %d, %Y"):
+    text = _BEFORE_DATE.sub("", (text or "").strip()).replace(",", " ").replace(".", " ")
+    text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", " ".join(text.split()))
+    for f in ("%B %d %Y", "%d %B %Y", "%b %d %Y", "%d %b %Y"):
         try:
-            return datetime.strptime((text or "").strip(), f).date().isoformat()
+            return datetime.strptime(text, f).date().isoformat()
         except ValueError:
             pass
     return None
+
+
+def month_end(text: str) -> str | None:
+    """The last day of a month written with its year ("March 2025", "Mar. 2025"), else None."""
+    m = _MONTH_YEAR.fullmatch(_BEFORE_DATE.sub("", (text or "").strip()))
+    if not m:
+        return None
+    for f in ("%B %Y", "%b %Y"):
+        try:
+            first = datetime.strptime(f"{m.group(1)} {m.group(2)}", f).date()
+        except ValueError:
+            continue
+        return f"{first.year}-{first.month:02d}-{calendar.monthrange(first.year, first.month)[1]}"
+    return None
+
+
+def stated_date(text: str, answer: str) -> str | None:
+    """A stated date in the form of y. A month without a day ("March 2025") is a date only when y is a
+    quarter (its quarter is then known); against a day it commits to none and is not used."""
+    if _QUARTER.fullmatch((answer or "").strip()):
+        return as_date(text) or month_end(text)
+    return as_date(text)
 
 
 def normalize(value: str, answer_type: str, options: list[str]) -> str | None:
@@ -204,14 +250,21 @@ def normalize(value: str, answer_type: str, options: list[str]) -> str | None:
             yes = {"true": "yes", "will": "yes", "y": "yes", "false": "no", "won t": "no", "n": "no"}.get(k)
             if yes in keys:
                 return keys[yes]
-        hits = [o for kk, o in keys.items() if kk and (kk in k or k in kk)]
+        words = k.split()
+        hits = [o for kk, o in keys.items() if kk and (_within(kk.split(), words) or _within(words, kk.split()))]
         return hits[0] if len(hits) == 1 else None
     if answer_type == "numeric":
         n = number(value)
-        return None if n is None else f"{n:g}"
+        return None if n is None else f"{n:.12g}"   # as ``in_unit`` writes it: y and y_hat in one precision
     if answer_type == "timeframe":
         return as_date(value)
-    return value
+    return value if answer_type == "entity" else None   # multi, text: no form y_hat can be compared in
+
+
+def _within(part: list[str], whole: list[str]) -> bool:
+    """Are the words of ``part`` in ``whole``, next to each other? ("no" is not in "north carolina")"""
+    n = len(part)
+    return bool(n) and any(whole[i:i + n] == part for i in range(len(whole) - n + 1))
 
 
 def align(value: str, answer: str, answer_type: str) -> str:

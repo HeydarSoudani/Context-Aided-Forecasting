@@ -1,9 +1,9 @@
 """The funnel: what a stage did to the cases of one dataset, in
 data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
-writes no cases, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
+writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
 
 Two counts, because a case can leave Task 2 and stay in Task 1:
-  - cases:  read, written, and removed by reason (only source removes cases);
+  - cases:  read, kept, and removed by reason (only source removes cases);
   - Task 2: eligible in, eligible out, and excluded by reason at this stage.
 ``metrics`` holds the stage's own numbers (its docstring lists them), ``config`` the options it ran
 with, and ``input`` the file it read with its date and size: when that file has changed since, the

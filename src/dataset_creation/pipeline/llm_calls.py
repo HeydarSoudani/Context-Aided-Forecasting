@@ -62,6 +62,7 @@ class LLMCalls:
         self.workers = max(0, int(llm_cfg.get("workers") or 0))   # 0: auto, set at the first run that calls the model
         self.workers_note = "set by --llm-workers" if self.workers else ""
         self.file = ctx.paths.stage_dir(ctx.stage) / "llm_cache.jsonl"
+        self._out = None   # the cache file, opened at the first answer and kept open
         self.cache: dict[str, dict] = {}
         for path in dict.fromkeys([ctx.inputs.stage_dir(ctx.stage) / "llm_cache.jsonl", self.file]):
             if path.is_file():
@@ -87,10 +88,12 @@ class LLMCalls:
     def _save(self, key: str, step: str, answer: dict) -> None:
         with self._lock:
             self.cache[key] = answer
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.file, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"key": key, "step": step, "model": self.model, "answer": answer},
-                                   ensure_ascii=False) + "\n")
+            if self._out is None:
+                self.file.parent.mkdir(parents=True, exist_ok=True)
+                self._out = open(self.file, "a", encoding="utf-8")
+            self._out.write(json.dumps({"key": key, "step": step, "model": self.model, "answer": answer},
+                                       ensure_ascii=False) + "\n")
+            self._out.flush()   # an interrupted run keeps what it paid for
 
     def one(self, step: str, messages: list[dict], schema: type[T]) -> T | None:
         key = self.key(step, messages, schema)

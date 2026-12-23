@@ -14,8 +14,9 @@ The judge (step 3, judge.py) is one task for every dataset; a dataset only says 
                            ``case`` comes without y, the dataset's reasoning and the outcome documents;
                            nothing of ``meta`` that tells the outcome may go in. Default: the question
                            and how it is resolved.
-    judge_reads(case, candidate) -> bool   is this candidate document read for the case? (default: all
-                           of candidates.py) The place to narrow the passages with the annotations.
+    judge_reads(case, title, text) -> bool   is this document read for the case? (default: all of
+                           candidates.py) The place to narrow the passages with the annotations. Asked
+                           on the whole text, before the caps on the number of documents.
     judge_value(case, value) -> str | None   what the judge copied from a passage, in the form y_hat is
                            compared in (default: as it is); None: not usable
 
@@ -43,7 +44,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from types import ModuleType
-from typing import Callable
 
 from dataset_creation import registry
 from dataset_creation.schema import Case
@@ -62,7 +62,7 @@ class Expectation:
     date: str
     value: str | None              # the expected answer; None: that day's source favours none (a tie)
     #                                (step select puts it in the form and unit of y)
-    source: str                    # market | own | corpus
+    source: str                    # market | official (a published forecast) | own | corpus
     doc_id: str
     kind: str = "other"            # market, consensus, poll, odds, guidance, plan, forecast, ...
     holder: str = ""
@@ -81,7 +81,7 @@ class Found:
     daily: bool = False            # True: one expectation a day, already the prevailing one (a market's
     #                                favourite); False: statements of single sources
     reason: str | None = None      # why it is impossible
-    info: dict = field(default_factory=dict)   # recorded in meta.reference
+    info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
 
     def __post_init__(self):
         if self.status not in (FOUND, IMPOSSIBLE, OPEN):
@@ -132,7 +132,7 @@ class Hooks:
         return question_target(case)
 
     @staticmethod
-    def judge_reads(case: Case, candidate) -> bool:
+    def judge_reads(case: Case, title: str, text: str) -> bool:
         return True
 
     @staticmethod

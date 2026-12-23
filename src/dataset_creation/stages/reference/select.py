@@ -27,6 +27,9 @@ Reasons when there is none:
   expectation_right_throughout  the prevailing expectation was y on every day
   name_unclear                  it was another name than y only on days its name may be y's
 No thresholds: how strong the expectation was and the documents around T0 are recorded for stage filter.
+
+The measure of the judge (``versus``): for every case the rules found and the judge read, whether the
+rules give a T0 or not, the days on which the judge's statements give the rules' expectation.
 """
 
 import bisect
@@ -68,6 +71,8 @@ def comparable(expectations: list[Expectation], answer: str, answer_type: str, o
                 e.raw = e.value
             if answer_type == "numeric":
                 value = values.in_unit(e.raw, unit)
+            elif answer_type == "timeframe":
+                value = values.stated_date(e.raw, answer)
             else:
                 value = values.normalize(e.raw, answer_type, options)
             if value is None:
@@ -151,6 +156,24 @@ def judge_view(w, t0: str, cfg: dict) -> tuple[str | None, int]:
     return (days[-1].value if days else None), len(es)
 
 
+def versus(w, cfg: dict, fixed: str | None) -> dict | None:
+    """For a case the rules found and the judge read: on each day the judge's statements give a
+    prevailing expectation, is it the one of the rules that day? {"days", "agree"}; None when no day
+    has both. The rules' expectation of a day is their latest one of the last ``view_days``."""
+    if not w.judge.expectations or not w.days:
+        return None
+    _, theirs, _ = pick(Found(FOUND, w.judge.expectations), w.y, w.case.answer, *w.framing, w.known, cfg, fixed, w.unit)
+    dates = [d.date for d in w.days]
+    n = agree = 0
+    for d in theirs:
+        k = bisect.bisect_right(dates, d.date) - 1
+        if d.value is None or k < 0 or w.days[k].value is None or dates[k] < shift(d.date, -int(cfg["view_days"])):
+            continue
+        n += 1
+        agree += values.compare(d.value, w.days[k].value, w.answer_type, cfg)[0] is None
+    return {"days": n, "agree": agree} if n else None
+
+
 def runs(days: list[Day], last: int = 6) -> str:
     """The timeline in a line: each stretch of days with the same prevailing expectation."""
     out: list[list] = []
@@ -167,13 +190,16 @@ def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     for w in state.todo:
         case, r = w.case, w.found
-        info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part, **r.info, "y": w.y}
+        # what reference.jsonl records of the case (report.row); the judge's own findings go under "judge"
+        info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part,
+                                         **w.rules.info, "y": w.y, "known": w.known}
         if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
             info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
         if w.unit != 1:
             info["unit"] = w.unit
-        if w.judge is not None and w.part == "rules":   # the rules decide; what the judge read is recorded
-            info["judge"] = {"statements": len(w.judge.expectations), **w.judge.info}
+        if w.asked:   # the judge's target for the case and, when it ran, what it read (also when the rules decide)
+            info["judge"] = {"target": w.asked[0], "answer_form": w.asked[1],
+                             **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
         if r.status != FOUND:
             console.detail(f"{case.case_id}  {r.status}" + (f": {r.reason}" if r.reason else ""))
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
@@ -182,6 +208,10 @@ def run(state: State) -> None:
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit)
         info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
                     timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
+        if w.part == "rules" and w.judge is not None:   # also when the rules give no T0: the judge is measured on all
+            seen = versus(w, cfg, fixed)
+            if seen:
+                info["judge"]["vs_rules"] = seen
         if w.day is None:
             console.detail(f"{case.case_id}  no T0: {reason}" + (f"; y {w.y}; {runs(w.days)}" if w.days else ""))
             state.exclude(case, reason)

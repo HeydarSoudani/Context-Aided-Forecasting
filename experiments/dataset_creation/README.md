@@ -137,7 +137,7 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 | 3 | judge | one task for every dataset. An LLM reads one passage at a time and says whether it states what was expected of the case's target, without seeing y. The passages are prepared always and read only with an `--llm-backend`. An open case becomes **found** or stays **open**; a case the rules found is read too, and keeps the ŷ of the rules (see below) | `stages/reference/judge.py`, `prompts/judge/`; `judge_target`, `judge_reads`, `judge_value` of `datasets/<name>/reference.py` |
 | 4 | select | T0 and ŷ from the dated expectations. The prevailing one on a day: a market's favourite, or what most statements of the last `view_days` say (numbers and dates: their median). T0 is the day it was wrong and held most strongly against y, the latest of equal ones; ŷ is that expectation | `stages/reference/select.py` |
 | 5 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
-| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts and the timeline), `passages.jsonl`, `judged.jsonl` (the judge's passages and answers), `to_check.jsonl` (ŷ and T0 of every kept case, to read), sample, funnel (counts of the rules and of the judge apart) | `stages/reference/write.py`, `report.py` |
+| 6 | write | `reference.jsonl` (one row per case: what the stage decided), `passages.jsonl` (what the judge reads), `judged.jsonl` (what it answered), sample, funnel (counts of the rules and of the judge apart); see the files below | `stages/reference/write.py`, `report.py` |
 
 #### The judge
 
@@ -152,19 +152,30 @@ The judge never looks for ŷ and never picks T0. It gets one passage of a case a
 
 - **Input**, the same for every dataset (`prompts/judge/user.txt`): the target, the form of the answer, and the passage with its date and title. It is not given y, the dataset's reasoning or the outcome documents.
 - **Output**: `reason`, `label`, `value` (copied as the passage writes it), `quote` (copied from the passage).
-- **Per dataset** (`prompts/judge/<dataset>.txt`): the wording of the target (`---target---`, or `---target_<kind>---` when the dataset has several kinds), the answer form (`---answer...---`, else `answer_forms.txt` by answer type), a few more rules and the worked examples. The annotations do two things: `judge_target` makes the target specific (ReFoRM: the company and the quarter, the series and the month; Dr-CiK: the series, the entity and the window), and `judge_reads` narrows the passages (Dr-CiK: the distractor documents that name the entity; ReFoRM revenue: passages that name the company).
-- **A passage** is a candidate document of the case as `candidates.py` gives it: one of its own documents or one of the articles stage `corpus` selected for it, dated before the outcome was known, with an expectation word; its text up to `max_doc_chars`, else its best paragraphs. Nothing is searched.
+- **Per dataset** (`prompts/judge/<dataset>.txt`): the wording of the target (`---target---`, or `---target_<kind>---` when the dataset has several kinds), the answer form (`---answer...---`, else `answer_forms.txt` by answer type), a few more rules and the worked examples. The annotations do two things: `judge_target` makes the target specific (ReFoRM: the company and the quarter, the series and the month; Dr-CiK: the series, the entity and the window), and `judge_reads` narrows the documents, on their whole text and before the caps on their number (Dr-CiK: the distractor documents that name the entity; ReFoRM revenue: documents that name the company).
+- **A passage** is a candidate document of the case as `candidates.py` gives it: one of its own documents or one of the articles stage `corpus` selected for it, dated before the outcome was known, with an expectation word; its text up to `max_doc_chars`, else its best paragraphs. Of the copies of one article (same title) the earliest is read. Nothing is searched. The corpus is read through an index made once per corpus version (`1_corpus/reference_index/<version>.jsonl`), so the first run after a new corpus takes a few minutes longer.
 - **After the answer**, without an LLM: a quote that is not in the passage drops the answer; `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); the earliest passage that reports the outcome moves the day the outcome was known to its date (not for a dataset that fixes T0), and later statements are dropped. The statements then go to step select like any other expectation.
 
-- **The cases the rules found** are read too. Nothing changes for them: the rules keep ŷ and T0, and the judge's statements are recorded (`meta.reference.judge`). For those that are kept, step check records what the statements of the last `view_days` say at T0 (`at_t0`) and whether that is the ŷ of the rules (`agrees`).
+- **The cases the rules found** are read too. Nothing changes for them: the rules keep ŷ and T0, and the judge's statements are recorded (`judge` of the case's row in `reference.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select counts the days on which the judge's statements give a prevailing expectation and those on which it is the one of the rules (`vs_rules`: `days`, `agree`). For those that are kept, step check records what the statements of the last `view_days` say at T0 (`at_t0`) and whether that is the ŷ of the rules (`agrees`). A passage whose call failed counts as not read: the case records how many (`failed`), and may be open for that only.
 
 Files, in `data_build/2_reference/<dataset>/`:
 
-- `passages.jsonl`: every passage, written also with `--llm-backend none`.
-- `judged.jsonl`: every passage with the answer and what came of it (`statement`, `outcome`, `after_outcome_reported`, `quote_not_in_passage`, `value_not_usable`).
-- `to_check.jsonl`: one row per case with a ŷ, to check it and T0 by reading: the question, y, ŷ with its quote, source and date, T0, the day the outcome was known, the part that found it, and for a case of the rules the judge also read, `judge_at_t0` and `judge_agrees`. The funnel counts these (`rules_vs_judge`: agree, disagree, no_statement); the rows that disagree are the ones to read first. Nothing is decided on it.
+Each thing is written once; the files join by `case_id` and `passage`.
 
-Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `expectation_right_throughout` (select); `no_deviation`, `not_prevailing`, `t0_after_outcome` (check). No thresholds: how strong the expectation was and the documents around T0 are recorded.
+| File | One row per | Content |
+|---|---|---|
+| `reference.jsonl` | case the stage worked on | what the stage decided, and nothing the case already holds (`0_source/<dataset>/cases.jsonl`): `task2_excluded`, `part` (rules or judge), `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` (value, kind, holder, source, date, doc_id, quote, probability), `deviation`, `info` (the source of the expectation, days and wrong days, support, documents before and after T0, the dataset's own numbers), `timeline` (the prevailing expectation day by day: date, value, support, wrong), `judge` (the target and answer form its passages are read for; when it ran, its passages, labels and statements; `failed` passages; for a case of the rules, `vs_rules`, `at_t0` and `agrees`) |
+| `passages.jsonl` | passage of a case | what the judge reads: `passage` (its id), `case_id`, `doc_id`, date, source, role, title and the text. Written also with `--llm-backend none`. The only file with the text |
+| `judged.jsonl` | passage | the judge's answer (`reason`, `label`, `value`, `quote`), the value in the question's form (`value_used`) and what came of it (`used`: `statement`, `outcome`, `after_outcome_reported`, `quote_not_in_passage`, `value_not_usable`). Only when the judge ran |
+| `sample.jsonl` | case to read | every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other: the question, y, ŷ with its quote, holder, source and date, T0, the day the outcome was known, the part that found it, the deviation or the exclusion, and for a case of the rules the judge also read, `judge_at_t0` and `judge_agrees`, and what the judge read (`judge`: passages, statements, labels, the day a passage reported the outcome). The funnel counts these (`rules_vs_judge`: agree, disagree, no_statement at T0; `all_days`: over every case of the rules the judge read, the days compared and those that agree); the rows that disagree are the ones to read first. Nothing is decided on it |
+| `funnel.json` | | counts, metrics, config |
+| `llm_cache.jsonl` | LLM call | the cache of the calls, so that a rerun pays for nothing twice; not a result |
+
+The stages after `reference` read the cases of `source` with these rows laid over them (`apply` of `stages/reference/report.py`).
+
+Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `expectation_right_throughout`, `name_unclear` (select); `no_deviation`, `name_unclear`, `not_prevailing`, `t0_after_outcome` (check: none is expected, step select works by the same rules).
+
+Tests of the parts without files or an LLM (values, names, dates, select, the choice of articles): `python -m unittest discover -s tests`. No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
 Between the steps a case travels as a `Work` record (`stages/reference/work.py`). What a dataset can define is in `stages/reference/contract.py`. So far:
 
@@ -185,28 +196,31 @@ PYTHONPATH=src python -m dataset_creation.expectations fetch                    
 
 
 - **worldreasoner**: the expectation of a day is the market's favourite at its price (step complete of `source` fetches the prices). In a cumulative market ("by <date>", "at least <x>") it is the midpoint: the narrowest option priced above 0.5, or none of them ("below 70%"); it is wrong when the range it stands for leaves out y. Impossible: `no_market_prices`; `several_answers` (several options won and are not such a ladder: "what will pass?"); `market_opened_too_late` (no price up to `min_gap_days` before T1); `answer_disagrees_with_market` (the closing favourite is not y). T0 is then the wrong day with y's price lowest. The gold key events (`intermediate.events`) are reported against T0, not used to place it: they are often the outcome itself. WorldReasoner's question date does not bound T0.
-- **reform**: what is expected is put in the question's options with the release's own numbers (`datasets/reform/reference.py`). CPI, core CPI, payrolls, unemployment, Fed funds, gasoline: the probability of each option from Kalshi's ladder of "above x" markets. PCE prices: the Cleveland Fed's daily nowcast. WTI, Brent, natural gas, diesel (and gasoline without a usable market): the EIA's forecast of the month's averages; the questions compare month ends, taken as the mean of two monthly averages, which gives y for 29 of 34 questions when the averages as they turned out are used: approximate. Nvidia, Meta, Amazon: the middle of the company's revenue guidance, quoted from the corpus (`expectations/guidance.py`). `answer_disagrees_with_market`: the figure as first published gives another option than y (payrolls are revised later). The other families are open.
+- **reform**: what is expected is put in the question's options with the release's own numbers (`datasets/reform/reference.py`). CPI, core CPI, payrolls, unemployment, Fed funds, gasoline: the probability of each option from Kalshi's ladder of "above x" markets. PCE prices: the Cleveland Fed's daily nowcast. WTI, Brent, natural gas, diesel (and gasoline without a usable market): the EIA's forecast of the month's averages; the questions compare month ends, taken as the mean of two monthly averages, which is approximate. So the conversion is tried on the averages as they turned out (the EIA issue two months on, fetched by step expectations of `source`): when that does not give y, the expectation cannot be compared with y and the case is impossible (`conversion_does_not_give_y`); without that issue it is used unchecked (`conversion_checked: false`). Nvidia, Meta, Amazon: the middle of the company's revenue guidance, quoted from the corpus (`expectations/guidance.py`). `answer_disagrees_with_market`: the figure as first published gives another option than y (payrolls are revised later). The other families are open.
 - **drcik**: only its own documents; T0 fixed at the forecast date (the end of the history); y as a direction, the mean over the forecast window against the recent level (`increase`, `stable`, `decrease`; `ts_band_std` standard deviations of the history). Most documents that state a forecast are distractors written to mislead, so report Dr-CiK apart. The rules accept a sentence "<the series> is expected to / will <go up, go down, stay flat>" without a condition, a part of the period or a level that says no direction; when the sentences disagree the case is open.
 
 ### A case never leaves Task 1
 
-Only `source` removes cases: a record that fails its checks is valid for neither task, and goes to `source/removed.jsonl` with the reason. From `corpus` on, a stage writes every case it read. A case that cannot continue to Task 2 gets `task2_excluded = "<stage>/<reason>"` and stays in the file as a Task-1 case. The next stage works on the cases where that field is unset.
+Only `source` removes cases: a record that fails its checks is valid for neither task, and goes to `source/removed.jsonl` with the reason. No later stage drops one. A case that cannot continue to Task 2 gets `task2_excluded = "<stage>/<reason>"` and stays a Task-1 case. The next stage works on the cases where that field is unset.
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). Stage `corpus` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`. `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
+`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). Stage `corpus` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`.
+
+Only `source` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`: `2_reference/<dataset>/reference.jsonl`) and never the case again; the stage after it reads the cases of `source` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
 | File | Content |
 |---|---|
-| `cases.jsonl` | one `Case` per line (`src/dataset_creation/schema.py`) |
+| `cases.jsonl` | stage `source`: one `Case` per line (`src/dataset_creation/schema.py`) |
+| `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
 | `documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
 | `removed.jsonl` | the cases `source` removed, each with its reason |
-| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`) |
+| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`); a stage can choose them itself (`sample_pick`) |
 | `funnel.json` | what the stage did to this dataset: cases in and out, removals by reason, Task-2 cases in and out, exclusions by reason, the stage's metrics, the config it ran with, and the file it read with its date and size |
 
 `--status` compares that last entry with the file as it is now: when the stage before has run again since, the stage's row says `CHANGED: run again`.
 
-A stage can define `sample_view(case)` (in its `report.py`) to show only what a reader has to check.
+A stage can define `sample_view(case)` (in its `report.py`) to show only what a reader has to check, and `sample_pick(cfg, cases)` to choose the cases.
 
 ### The unified format (stage `source`)
 
@@ -265,8 +279,10 @@ data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl,
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
 data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
 data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
-data_build/<n>_<stage>/<dataset>/           the same for every later stage (2_reference ... 6_export); LLM stages
-                                            also llm_cache.jsonl, and reference candidates.jsonl
+data_build/2_reference/<dataset>/           reference.jsonl (one row per case), passages.jsonl, judged.jsonl,
+                                            sample.jsonl, funnel.json, llm_cache.jsonl
+data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_export): <stage>.jsonl,
+                                            sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
 data_build/_limit/                          what --limit runs write, in the same layout
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid cause docid rel), qrels.txt

@@ -13,8 +13,8 @@ dataset's rules or judge, not to a property of the case; it is excluded and coun
 A case that passes gets its ``reference`` (y_hat) and ``deviation``, and what is recorded about its T0.
 
 When the judge also read a case the rules found, what its statements say at T0 is recorded beside the
-y_hat of the rules (``meta.reference.judge``: ``at_t0``, ``agrees``; None: no statement then). Nothing
-is decided on it: it is for the reader of to_check.jsonl.
+y_hat of the rules (``judge`` of the case's row in reference.jsonl: ``at_t0``, ``agrees``; None: no
+statement then). Nothing is decided on it: it is for the reader of sample.jsonl.
 """
 
 from dataset_creation.schema import Reference
@@ -54,12 +54,12 @@ def run(state: State) -> None:
             continue
         case.deviation = deviation
         case.reference = Reference(value=day.value, kind=e.kind, doc_id=e.doc_id, quote=e.quote, date=e.date,
-                                   verified=True, probability=e.probability, source=e.source, holder=e.holder)
+                                   probability=e.probability, source=e.source, holder=e.holder)
         pre, post = select.counts(state.dates[case.case_id], case.t0, case.t1 or w.known, cfg)
-        info.update(t0=case.t0, known=w.known, support=round(day.support, 3) if day.support is not None else None,
+        info.update(support=round(day.support, 3) if day.support is not None else None,
                     pre=pre, post=post, **hooks.report(case, case.t0, w.days, cfg))
         said = ""
-        if "judge" in info:
+        if w.judge is not None and w.part == "rules":
             view, n = select.judge_view(w, case.t0, cfg)
             info["judge"].update(at_t0=view, statements_at_t0=n, agrees=None if view is None else values.compare(view, day.value, w.answer_type, cfg)[0] is None)
             said = f"; the judge at T0: {view if view is not None else 'no statement'}"

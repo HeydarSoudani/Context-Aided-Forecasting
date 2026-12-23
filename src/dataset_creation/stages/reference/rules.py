@@ -11,7 +11,7 @@ from utils import console
 
 def run(state: State) -> None:
     for w in state.todo:
-        w.found = r = state.hooks.rules(w.case, state.cfg, state.docs)
+        w.rules = w.found = r = state.hooks.rules(w.case, state.cfg, state.docs)
         console.detail(f"{w.case.case_id}  {r.status}" + (f": {r.reason}" if r.reason else "") + (
             f": {len(r.expectations)} expectations ({', '.join(sorted({e.kind for e in r.expectations}))})" if r.expectations else ""))
     state.by_rules = report.tally(w.found for w in state.todo)

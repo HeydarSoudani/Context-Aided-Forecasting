@@ -9,12 +9,12 @@ step returns) and never sees y, the dataset's reasoning or the outcome documents
                 (``judge_target``, contract.py; default: the question): the open ones, and those the
                 rules found
   the passages  the case's candidate documents (candidates.py: its own and the selected articles,
-                dated before the outcome was known, with an expectation word), those the dataset
-                keeps (``judge_reads``)
+                dated before the outcome was known, with an expectation word, that the dataset
+                reads for the case: ``judge_reads``)
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the target
                 (``---target---`` or ``---target_<kind>---``), the answer form (``---answer...---``, else
                 answer_forms.txt by answer type), its rules and its examples
-  the answer    reason, label (``LABELS``), value, quote
+  the answer    reason, label (``Label``), value, quote
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
   - an EXPECTS or NO_REPORTS_OUTCOME answer whose quote is not in the passage is dropped
@@ -25,16 +25,19 @@ Then, without an LLM (``settle``, as soon as the passages of a case are read):
     (not for a dataset that fixes T0), and later statements are dropped
     (``after_outcome_reported``).
 An open case with a statement is found; the others stay open. The judge never says impossible. For a
-case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step check
-compares what they say at the T0 of the rules with the y_hat of the rules.
+case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step select
+compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
+A passage whose call failed counts as not read; the case records how many (``failed``).
 
-The passages are prepared, and written by step write, also with --llm-backend none (passages.jsonl); with
-it, judged.jsonl has every passage with its answer and what came of it.
+The passages are prepared, and written by step write, also with --llm-backend none (passages.jsonl: the
+text, once); with it, judged.jsonl has the answer on every passage and what came of it, by passage id.
+The target and the answer form are the case's (``Work.asked``; reference.jsonl, ``judge``).
 """
 
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from string import Template
 from typing import Literal
@@ -50,7 +53,8 @@ from dataset_creation.stages.reference.work import State, Work
 from utils import console
 
 HERE = Path(__file__).parent / "prompts" / "judge"
-EXPECTS, OUTCOME, OTHER, NOTHING = LABELS = ("EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET", "NO_EXPECTATION")
+Label = Literal["EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET", "NO_EXPECTATION"]
+EXPECTS, OUTCOME = "EXPECTS", "NO_REPORTS_OUTCOME"
 FORMS = {name: Template(body) for name, body in prompts.sections(HERE / "answer_forms.txt").items()}
 PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",),
                            parts=("target", "answer"), skip=("answer_forms",))
@@ -58,7 +62,7 @@ PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "e
 
 class Answer(BaseModel):
     reason: str = ""
-    label: Literal["EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET", "NO_EXPECTATION"]
+    label: Label
     value: str | None = None
     quote: str | None = None
 
@@ -82,8 +86,9 @@ class Passage:
     used: str = ""                 # statement | outcome | after_outcome_reported | quote_not_in_passage | value_not_usable | failed | ""
 
     def shown(self) -> dict:
-        """What a reader needs to label it."""
-        return {"passage": self.id, "target": self.target, "answer_form": self.answer_form, "date": self.date,
+        """passages.jsonl: the passage as it was read. Its target and answer form are its case's
+        (reference.jsonl, ``judge``)."""
+        return {"passage": self.id, "case_id": self.case_id, "doc_id": self.doc_id, "date": self.date,
                 "source": self.source, "role": self.role, "title": self.title, "text": self.text}
 
 
@@ -125,12 +130,13 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
         if said:
             asked.append((w, said))
     known = {w.case.case_id: w.known for w, _ in asked}
-    picked, _ = candidates.gather([blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks, state.selected, known)
+    picked, state.candidates = candidates.gather([blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks,
+                                                 state.selected, known)
     out = []
     for w, (target, form) in asked:
-        cid = w.case.case_id
+        cid, w.asked = w.case.case_id, (target, form)
         out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, target, form)
-                        for c in picked[cid] if hooks.judge_reads(w.case, c)]))
+                        for c in picked[cid]]))
     return out
 
 
@@ -157,9 +163,14 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
                 stated.append(Expectation(date=p.date, value=p.value, source=p.source, doc_id=p.doc_id, kind="statement",
                                           quote=(a.quote or "").strip()))
     info: dict = {"passages": len(passages), "labels": dict(Counter(p.answer.label for p in passages if p.answer))}
+    failed = sum(p.answer is None for p in passages)
+    if failed:
+        info["failed"] = failed   # passages not read: the case may be open for that only
     first = min((d for d in reported if d), default=None)
     if first and hooks.fixed_t0(case) is None:
         info["outcome_reported_from"] = first
+        # one wrong label moves the day for the whole case: how far from the dataset's day is recorded
+        info["outcome_reported_days_before_known"] = (date.fromisoformat(w.known) - date.fromisoformat(first)).days
         stated = [e for e in stated if e.date < first]
         for p in passages:
             if p.used == "statement" and p.date >= first:
@@ -205,7 +216,7 @@ def run(state: State) -> None:
     summary = (f"{len(asked):,} cases with a target ({asked_open:,} of {n_open:,} open, {len(asked) - asked_open:,} the rules found), "
                f"{len(state.passages):,} passages to read")
     state.judge_report = {"open": n_open, "asked": len(asked), "asked_open": asked_open, "passages": len(state.passages),
-                          "cases_without_passage": sum(not ps for _, ps in asked)}
+                          "cases_without_passage": sum(not ps for _, ps in asked), "candidates": state.candidates}
     if not ctx.cfg["llm"].get("backend"):
         console.line(ctx.dataset, f"{summary}; not run (--llm-backend none)")
         return
@@ -238,11 +249,13 @@ def run(state: State) -> None:
     state.judge_report.update(
         labels=dict(Counter(p.answer.label for p in state.passages if p.answer).most_common()),
         used=dict(Counter(p.used for p in state.passages).most_common()),
-        outcome_reported=sum("outcome_reported_from" in w.judge.info for w in state.judged))
+        outcome_reported=sum("outcome_reported_from" in w.judge.info for w in state.judged),
+        cases_with_failed_calls=sum("failed" in w.judge.info for w in state.judged))
     console.line(ctx.dataset, f"open cases: {report.describe(state.by_judge)}; labels {state.judge_report['labels']}; LLM {state.calls.counts}")
 
 
 def rows(passages: list[Passage]) -> list[dict]:
-    """judged.jsonl: every passage with the judge's answer and what came of it."""
-    return [{**p.shown(), **(p.answer.model_dump() if p.answer else {"label": None}), "value_used": p.value, "used": p.used}
+    """judged.jsonl: the judge's answer on every passage and what came of it (the passage itself:
+    passages.jsonl, by ``passage``)."""
+    return [{"passage": p.id, **(p.answer.model_dump() if p.answer else {"label": None}), "value_used": p.value, "used": p.used}
             for p in passages]
