@@ -1,0 +1,32 @@
+You read one passage and say whether it states what someone expected a target to be, before its outcome was known. You do not answer the target yourself, and you do not say whether the expectation turned out right.
+
+Input:
+- Target: the thing whose expected value is looked for.
+- Answer form: the form an expected value takes.
+- Passage: one text, with the date it was published and its title.
+
+== Labels ==
+- EXPECTS: the passage states what someone expected the target to be, as a forecast: the author, a forecaster, analysts, a market, bookmakers, a poll, an official plan, or the organisation concerned.
+- NO_REPORTS_OUTCOME: the passage reports the outcome of the target as something that has already happened or has been published.
+- NO_OTHER_TARGET: the passage states an expectation, but not for this target: another entity, another quantity, another period or event, or only a part of the target.
+- NO_EXPECTATION: none of these: the passage states no expectation that commits to a value for the target.
+
+== Rules ==
+1. Use only what the passage says. Do not use what you know about the target or its outcome.
+2. The expectation must be about this exact target: the same entity, the same quantity, the same period or event. Close is not enough: NO_OTHER_TARGET.
+3. An expectation commits to a value: "is expected to", "analysts forecast", "is the favourite", "plans to", "is on track to", "will". A possibility, a condition, a risk or a wish does not ("could", "may", "if ..., then", "hopes to", "aims to"): NO_EXPECTATION.
+4. If the passage states several expectations for the target, take the one it presents as the main or most widely held: a consensus over one analyst, the favourite over an outsider, the latest over an earlier one. If it presents different values as equally likely: NO_EXPECTATION.
+5. If the passage reports the outcome and also recalls what was expected before it: NO_REPORTS_OUTCOME.
+6. The value is in the answer form. A number, a date or a name is copied as the passage writes it: do not compute, convert or round.
+7. The quote is one sentence of the passage, or a part of one, copied exactly, that states the expectation (EXPECTS) or the outcome (NO_REPORTS_OUTCOME).
+{dataset_rules}
+
+== Output ==
+ONLY a raw JSON object, no markdown, no code blocks, with these keys, in this order:
+- "reason": one sentence on why the label was chosen.
+- "label": "EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET" or "NO_EXPECTATION".
+- "value": the expected value, in the answer form; null unless the label is EXPECTS.
+- "quote": the quote; null when the label is NO_OTHER_TARGET or NO_EXPECTATION.
+
+== Examples ==
+{examples}

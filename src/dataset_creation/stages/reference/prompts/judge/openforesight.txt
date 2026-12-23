@@ -1,0 +1,38 @@
+---target---
+the answer to the question "$question"
+How the question is resolved: $criteria
+---rules---
+- The value is the name the passage gives as the expected answer: the favourite, the front-runner, the side expected to win, the one tipped or set to be chosen. Copy the name as the passage writes it, in its fullest form there.
+- A list of contenders with no favourite among them is NO_EXPECTATION.
+- An expectation about another round, another race, another award or another date than the question's is NO_OTHER_TARGET.
+- A passage dated after the event the question is about, which tells how it ended, is NO_REPORTS_OUTCOME, also when it does not use the question's words.
+---examples---
+Target: the answer to the question "Who will win the 2025 Aldera Grand Prix?"
+How the question is resolved: The driver classified first in the official race result.
+Answer form: a name, as the passage writes it
+
+Passage (2025-06-13): Aldera preview: can anyone stop Ruiz?
+Mateo Ruiz arrives in Aldera as the clear favourite after three wins in a row, with bookmakers making him odds-on for Sunday. Team-mate Jonas Weber is seen as his closest rival.
+
+Output:
+{"reason": "The passage names Mateo Ruiz as the bookmakers' clear favourite for the race.", "label": "EXPECTS", "value": "Mateo Ruiz", "quote": "Mateo Ruiz arrives in Aldera as the clear favourite after three wins in a row"}
+
+Target: the answer to the question "Who will win the 2025 Aldera Grand Prix?"
+How the question is resolved: The driver classified first in the official race result.
+Answer form: a name, as the passage writes it
+
+Passage (2025-06-14): Weber on pole in Aldera
+Jonas Weber is expected to start from pole after topping every practice session, and few would bet against him in Saturday's qualifying.
+
+Output:
+{"reason": "The expectation is about qualifying and pole position, not the race winner.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
+
+Target: the answer to the question "Which city will host the 2030 Meridian Games?"
+How the question is resolved: The city named in the organising committee's official announcement.
+Answer form: a name, as the passage writes it
+
+Passage (2025-02-03): Three cities left in the race for 2030
+Lyon, Porto and Gdansk remain in contention for the 2030 Meridian Games. The committee votes next month, and members say the outcome is wide open.
+
+Output:
+{"reason": "The passage lists three contenders and names no favourite.", "label": "NO_EXPECTATION", "value": null, "quote": null}

@@ -12,6 +12,10 @@ most strongly against y (``Day.against``), the latest of equal ones:
   daily        the day the source gave y the lowest probability;
   statements   the day it led y by the most statements; for numbers and dates, where nearly every
                forecast differs from y, the latest day.
+Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
+(``Work.unit``), the spellings of one name in its fullest form (``values.group_names``); what was stated
+stays in ``Expectation.raw``. A day whose name may or may not be y (``values.names``: unclear) is not
+taken as T0: nobody can say it was wrong.
 y_hat is that day's expectation, quoted from its newest document. y only picks the day: a minority view
 cannot be picked, and when the prevailing expectation was never wrong there is no miss to explain. With
 a T0 the dataset fixes, that is the day, over all the statements up to it.
@@ -21,6 +25,7 @@ Reasons when there is none:
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
   no_prevailing_view            the sources are split on every day
   expectation_right_throughout  the prevailing expectation was y on every day
+  name_unclear                  it was another name than y only on days its name may be y's
 No thresholds: how strong the expectation was and the documents around T0 are recorded for stage filter.
 """
 
@@ -52,16 +57,28 @@ def counts(dates: list[str], t0: str, t1: str, cfg: dict) -> tuple[int, int]:
     return pre, post
 
 
-def comparable(expectations: list[Expectation], y: str, answer: str, answer_type: str, options: list[str]) -> list[Expectation]:
-    """The expectations with their value in y's form and unit; those that have none are left out."""
-    out = []
+def comparable(expectations: list[Expectation], answer: str, answer_type: str, options: list[str],
+               unit: float = 1.0) -> list[Expectation]:
+    """The expectations with their value in y's form and unit; those that have none are left out.
+    Always from the value as it was stated (``raw``): doing it twice changes nothing."""
+    out, stated = [], []
     for e in expectations:
         if e.value is not None and e.wrong is None:
-            e.value = values.normalize(e.value, answer_type, options)
-            if e.value is None:
+            if e.raw is None:
+                e.raw = e.value
+            if answer_type == "numeric":
+                value = values.in_unit(e.raw, unit)
+            else:
+                value = values.normalize(e.raw, answer_type, options)
+            if value is None:
                 continue
-            e.value = values.align(e.value, answer, y, answer_type)
+            e.value = values.align(value, answer, answer_type)
+            stated.append(e)
         out.append(e)
+    if answer_type == "entity":
+        full = values.group_names([e.value for e in stated])
+        for e in stated:
+            e.value = full[e.value]
     return out
 
 
@@ -97,13 +114,13 @@ def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None 
 
 
 def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str], known: str, cfg: dict,
-         fixed: str | None = None) -> tuple[Day | None, list[Day], str | None]:
+         fixed: str | None = None, unit: float = 1.0) -> tuple[Day | None, list[Day], str | None]:
     """(the day of T0, the timeline, the reason when there is none). ``known``: the day the outcome
-    became known; ``answer``: y as the dataset writes it (its unit)."""
+    became known; ``answer``: y as the dataset writes it; ``unit``: the unit its number is in."""
     def wrong(value: str) -> bool:
         return values.compare(y, value, answer_type, cfg)[0] is not None
 
-    es = comparable(found.expectations, y, answer, answer_type, options)
+    es = comparable(found.expectations, answer, answer_type, options, unit)
     if not es:
         return None, [], "value_not_comparable"
     if fixed is None:
@@ -114,9 +131,36 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     if all(d.value is None for d in days):
         return None, days, "no_prevailing_view"
     against = [d for d in days if d.wrong]
+    if answer_type == "entity":
+        clear = [d for d in against if values.names(y, d.value) != values.UNCLEAR]
+        if against and not clear:
+            return None, days, "name_unclear"
+        against = clear
     if not against:
         return None, days, "expectation_right_throughout"
     return max(against, key=lambda d: (d.against, d.date)), days, None
+
+
+def judge_view(w, t0: str, cfg: dict) -> tuple[str | None, int]:
+    """(what the judge's statements of the last ``view_days`` say on ``t0``, how many they are), for a
+    case the rules found."""
+    es = [e for e in w.judge.expectations if shift(t0, -int(cfg["view_days"])) <= e.date <= t0]
+    if not es:
+        return None, 0
+    _, days, _ = pick(Found(FOUND, es), w.y, w.case.answer, *w.framing, w.known, cfg, fixed=t0, unit=w.unit)
+    return (days[-1].value if days else None), len(es)
+
+
+def runs(days: list[Day], last: int = 6) -> str:
+    """The timeline in a line: each stretch of days with the same prevailing expectation."""
+    out: list[list] = []
+    for d in days:
+        if out and out[-1][0] == d.value:
+            out[-1][2] = d.date
+        else:
+            out.append([d.value, d.date, d.date])
+    said = [f"{v if v is not None else 'none'} {a}" + (f"..{b}" if b != a else "") for v, a, b in out[-last:]]
+    return ("... " if len(out) > last else "") + ", ".join(said)
 
 
 def run(state: State) -> None:
@@ -126,16 +170,23 @@ def run(state: State) -> None:
         info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part, **r.info, "y": w.y}
         if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
             info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
+        if w.unit != 1:
+            info["unit"] = w.unit
+        if w.judge is not None and w.part == "rules":   # the rules decide; what the judge read is recorded
+            info["judge"] = {"statements": len(w.judge.expectations), **w.judge.info}
         if r.status != FOUND:
+            console.detail(f"{case.case_id}  {r.status}" + (f": {r.reason}" if r.reason else ""))
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
             continue
         fixed = hooks.fixed_t0(case)
-        w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed)
+        w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit)
         info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
                     timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
         if w.day is None:
+            console.detail(f"{case.case_id}  no T0: {reason}" + (f"; y {w.y}; {runs(w.days)}" if w.days else ""))
             state.exclude(case, reason)
             continue
         case.t0 = fixed or w.day.date
+        console.detail(f"{case.case_id}  T0 {case.t0}, y_hat {w.day.value}, y {w.y} ({w.part}); {runs(w.days)}")
         state.chosen.append(w)
     console.line(state.ctx.dataset, f"{len(state.chosen):,}/{len(state.todo):,} cases with T0 and y_hat")

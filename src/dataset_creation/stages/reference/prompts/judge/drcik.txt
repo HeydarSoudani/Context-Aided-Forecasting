@@ -1,0 +1,37 @@
+---target---
+where the $series of $entity is heading over the forecast window ($window), compared with its level just before the window
+---answer---
+one of: increase, stable, decrease
+---rules---
+- The passages are reports about one entity, written before the forecast window. An expectation says where the series is heading over the window as a whole: up (increase), down (decrease), or staying at about its current level (stable).
+- "Remain at the current level", "stay elevated", "hold steady", "plateau", "level off" say the series stays where it is now: stable. "Continue to rise" or "keep climbing" is increase, "continue to fall" is decrease.
+- A statement about a part of the window only (weekends, peak hours, one day), about another entity or about another series is NO_OTHER_TARGET.
+- A description of what the series did in the past, or a level compared with the past only ("higher than last year"), with no statement about the window: NO_EXPECTATION.
+- If the passage gives two forecasts for the whole window that point in different directions, and presents neither as the main one: NO_EXPECTATION.
+---examples---
+Target: where the electricity consumption of Harlow Court Offices is heading over the forecast window (2025-03-02 00:00:00 to 2025-03-06 00:00:00), compared with its level just before the window
+Answer form: one of: increase, stable, decrease
+
+Passage (2025-03-01): Facilities bulletin
+Harlow Court Offices completed the installation of two additional server rooms last week. With the new equipment running around the clock, electricity consumption is projected to keep climbing over the coming days.
+
+Output:
+{"reason": "The passage forecasts that the entity's electricity consumption keeps climbing over the coming days.", "label": "EXPECTS", "value": "increase", "quote": "electricity consumption is projected to keep climbing over the coming days"}
+
+Target: where the sales volume of Linden Books is heading over the forecast window (2025-06-01 00:00:00 to 2025-08-29 00:00:00), compared with its level just before the window
+Answer form: one of: increase, stable, decrease
+
+Passage (2025-05-31): Regional retail note
+Weekend sales at Linden Books are expected to dip during the street works on Saturdays. Staff rotas have been adjusted for those days.
+
+Output:
+{"reason": "The forecast is about weekend sales only, a part of the window.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
+
+Target: where the CPU usage of Marlow Data Hall is heading over the forecast window (2025-10-10 03:00:00 to 2025-10-10 04:00:00), compared with its level just before the window
+Answer form: one of: increase, stable, decrease
+
+Passage (2025-10-10): Operations log
+CPU usage at Marlow Data Hall spiked twice last night during the backup jobs. Engineers are reviewing the scheduler settings.
+
+Output:
+{"reason": "The passage describes past spikes and says nothing about where CPU usage is heading.", "label": "NO_EXPECTATION", "value": null, "quote": null}

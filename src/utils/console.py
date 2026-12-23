@@ -7,23 +7,31 @@
 Long loops show a bar (``step_bar``, ``worker_bars``; utils/progress.py): redrawn in place on a
 terminal; in a Slurm log one line every 10% of the loop.
 
-``--quiet`` keeps the step and result lines and the closing table, and drops the details and,
-in a log, the lines of the bars.
+``--quiet`` keeps the step and result lines, the bars and the closing table, and drops the details
+(``detail``): how a result came about, and what a step says about each case.
 """
 
 import time
 
+from tqdm import tqdm
+
 from utils import progress
 
 DATASET_WIDTH = 14
+QUIET = False   # set by --quiet
 
 
 def configure(quiet: bool) -> None:
-    progress.QUIET = quiet
+    global QUIET
+    QUIET = quiet
 
 
 def say(text: str) -> None:
-    print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
+    text = f"{time.strftime('%H:%M:%S')} {text}"
+    if progress.live_bars():
+        tqdm.write(text)   # above a bar that is being redrawn
+    else:
+        print(text, flush=True)
 
 
 def line(dataset: str, text: str) -> None:
@@ -33,8 +41,14 @@ def line(dataset: str, text: str) -> None:
 
 def detail(text: str) -> None:
     """How a result came about; dropped by --quiet."""
-    if not progress.QUIET:
+    if not QUIET:
         say(f"    {text}")
+
+
+def clip(text: str, width: int) -> str:
+    """``text`` on one line, at most ``width`` characters."""
+    text = " ".join((text or "").split())
+    return text if len(text) <= width else text[:width - 1] + "…"
 
 
 class Steps:

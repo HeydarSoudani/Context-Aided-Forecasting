@@ -1,17 +1,39 @@
 """Stage reference: the values of y and y_hat. The form they are compared in, and whether they differ.
 
 ``normalize`` puts a value in the form of its answer type: an option (binary, mcq, range,
-time_series), a number (numeric), a date (timeframe), a name (entity); ``align`` then puts a number or
-date in the unit y is given in. ``compare`` says how y differs from y_hat:
+time_series), a number (numeric), a date (timeframe), a name (entity). ``compare`` says how y differs
+from y_hat:
 
   binary, mcq, range, time_series   the options differ: "y != y_hat"
-  entity                            the names differ, accents, case and punctuation aside: "y != y_hat"
+  entity                            the names are not the same (``names``): "y != y_hat"
   numeric                           |y - y_hat| / |y_hat| > ``min_surprise`` (null: any difference):
                                     "y - y_hat = +12 (+8.5%)"
   timeframe                         more than ``timeframe_tolerance_days`` apart: "+9 days"
+
+Numbers: the unit belongs to the case, never to a statement. ``declared_unit`` reads it from the question
+("in thousands of barrels", "how many million tons": 1,000, 1,000,000; else 1: y is the number itself; a
+dataset can say otherwise, ``unit`` of contract.py). ``in_unit`` puts a stated number in it: one written
+with a scale word ("$1.77 trillion") is the number itself and is divided by the unit; one written
+without is in the unit already when it is below it ("150", of thousands of barrels) and the number
+itself from the unit on ("150,000"). With the unit 1 nothing is rescaled.
+
+Names (``names``: same, unclear or different):
+  same       the same key (accents, case, punctuation and a leading "the" aside; ``ALIASES``: UK and
+             United Kingdom); the words of the shorter are in the longer, in its order, up to the same
+             last word ("Verstappen", "John Mahama" and "John Dramani Mahama"; not "Manchester" and
+             "Manchester City"). The names of a case answer one question, so they are of one kind:
+             "Canada" is not weighed against "Air Canada" there
+  unclear    not the same by these rules, but they may be one name: all the words of one are in the
+             other ("Muna", "Muna island"), each word is the other's or its beginning ("Man City",
+             "Manchester City"; "J. Mahama"), one is the initials of the other ("PSG"), one is a
+             list with a word of the other ("Kuwait and Bahrain", "Bahrain"), or the shorter is a
+             common noun (``_GENERIC``: "Government", "Iran's government"). Such a pair is never
+             called a deviation: the case leaves Task 2 (``name_unclear``, select.py and check.py)
+  different  the rest ("Venus Williams", "Serena Williams")
+``group_names`` gives every name stated for a case the fullest form it is the same as there, so that the
+spellings of one name are counted together; a name that fits two fuller ones ("Williams") keeps its own.
 """
 
-import math
 import re
 from datetime import date
 
@@ -24,8 +46,9 @@ _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billi
           "trillion": 1e12, "tn": 1e12}
 
 
-def number(text: str) -> float | None:
-    """The first number of ``text``, scaled by a word after it (thousand, million, bn, ...)."""
+def scaled(text: str) -> tuple[float, bool] | None:
+    """(the first number of ``text``, scaled by a word after it: thousand, million, bn, ...; whether
+    there was such a word)."""
     m = _NUMBER.search(text or "")
     if not m:
         return None
@@ -34,7 +57,116 @@ def number(text: str) -> float | None:
     except ValueError:
         return None
     word = re.match(r"\s*([a-z]+)", (text or "")[m.end():].lower())
-    return value * _SCALE.get(word.group(1), 1.0) if word else value
+    scale = _SCALE.get(word.group(1)) if word else None
+    return (value * scale, True) if scale else (value, False)
+
+
+def number(text: str) -> float | None:
+    n = scaled(text)
+    return None if n is None else n[0]
+
+
+_UNIT = re.compile(r"\b(?:in (?:US\$ ?|USD |\$ ?)?(thousand|million|billion|trillion)s?|"
+                   r"how many (thousand|million|billion|trillion)s?)\b", re.I)
+
+
+def declared_unit(question: str) -> float:
+    """The unit the question asks its number in: 1,000 for "in thousands of ...", 1 when it names none."""
+    m = _UNIT.search(question or "")
+    return _SCALE[(m.group(1) or m.group(2)).lower()] if m else 1.0
+
+
+def in_unit(text: str, unit: float) -> str | None:
+    """A stated number in the unit of the case; None when ``text`` has no number."""
+    n = scaled(text)
+    if n is None:
+        return None
+    value, with_scale_word = n
+    if unit != 1 and (with_scale_word or abs(value) >= unit):
+        value /= unit
+    return f"{value:.12g}"
+
+
+# ── names ────────────────────────────────────────────────────────────────────
+
+SAME, UNCLEAR, DIFFERENT = "same", "unclear", "different"
+#: Spellings of one name that the rules below cannot tell are one (keys of ``name_key``; the first is used).
+ALIASES = [
+    ("united states", "us", "usa", "u s", "u s a", "united states of america", "america"),
+    ("united kingdom", "uk", "u k", "britain", "great britain"),
+    ("united arab emirates", "uae", "u a e", "emirates"),
+    ("european union", "eu", "e u"),
+    ("united nations", "un", "u n"),
+    ("democratic republic of the congo", "drc", "dr congo", "democratic republic of congo", "congo kinshasa"),
+    ("turkiye", "turkey"),
+    ("czech republic", "czechia"),
+    ("netherlands", "holland"),
+    ("myanmar", "burma"),
+    ("ivory coast", "cote d ivoire"),
+    ("north korea", "dprk"),
+    ("russia", "russian federation"),
+    ("china", "people s republic of china", "prc"),
+]
+_ALIAS = {k: names_[0] for names_ in ALIASES for k in names_}
+_SMALL = {"of", "the", "and", "for", "de", "du", "la", "le", "in", "s"}
+_LIST = re.compile(r",|/|&|\band\b", re.I)
+_GENERIC = set("government ministry department office agency party court council committee commission university college "
+               "school company group bank club team city state states province region county island islands airport "
+               "river lake sea bay mountain united republic kingdom north south east west new national international "
+               "army navy police forces church house".split())
+
+
+def name_id(text: str) -> str:
+    """The key of a name: two spellings the rules know as one have the same."""
+    key = name_key(text).removeprefix("the ")
+    return _ALIAS.get(key, key)
+
+
+def _in_order(short: list[str], long: list[str]) -> bool:
+    words = iter(long)
+    return all(w in words for w in short)
+
+
+def names(a: str, b: str) -> str:
+    """Are ``a`` and ``b`` one name? SAME, UNCLEAR or DIFFERENT."""
+    ka, kb = name_id(a), name_id(b)
+    if not ka or not kb:
+        return DIFFERENT
+    if ka == kb:
+        return SAME
+    short, long = sorted((ka.split(), kb.split()), key=len)
+    shared = (set(short) & set(long)) - _SMALL
+    if _LIST.search(a) or _LIST.search(b) or (len(short) == 1 and short[0] in _GENERIC):
+        return UNCLEAR if shared else DIFFERENT
+    if len(short) < len(long) and short[-1] == long[-1] and _in_order(short, long):
+        return SAME
+    if len(short) == 1 and len(long) > 1 and short[0] == "".join(w[0] for w in long if w not in _SMALL):
+        return UNCLEAR
+    if set(short) <= set(long):
+        return UNCLEAR
+    if len(short) == len(long) and all(x.startswith(y) or y.startswith(x) for x, y in zip(short, long)):
+        return UNCLEAR
+    return DIFFERENT
+
+
+def group_names(stated: list[str]) -> dict[str, str]:
+    """stated name -> the fullest form stated that it is the same as (its most frequent spelling)."""
+    spellings: dict[str, list[str]] = {}
+    for name in stated:
+        spellings.setdefault(name_id(name), []).append(name)
+    ids = [i for i in spellings if i]
+    fuller = {i: [j for j in ids if len(j.split()) > len(i.split()) and names(i, j) == SAME] for i in ids}
+
+    def fullest(i: str) -> set[str]:
+        return {i} if not fuller[i] else {r for j in fuller[i] for r in fullest(j)}
+
+    out = {}
+    for i, written in spellings.items():
+        top = fullest(i) if i else set()
+        root = top.pop() if len(top) == 1 else i   # none or several fuller names: its own
+        best = max(dict.fromkeys(spellings[root]), key=spellings[root].count)
+        out.update(dict.fromkeys(written, best))
+    return out
 
 
 def quarter_end(year: int, quarter: int) -> str:
@@ -82,13 +214,8 @@ def normalize(value: str, answer_type: str, options: list[str]) -> str | None:
     return value
 
 
-def align(value: str, answer: str, y: str, answer_type: str) -> str:
-    """``value`` in the unit of the answer. A number about a power of 1,000 away from y is in another
-    scale (y "1.8", in trillions, against 1.8e12): brought to y's. A date against a quarter
-    (answer "Q4 2023") becomes the last day of its quarter, as y is."""
-    if answer_type == "numeric" and float(y) and float(value) / float(y) > 0:
-        k = round(math.log(float(value) / float(y), 1000))
-        return f"{float(value) / 1000 ** k:.12g}" if k else value
+def align(value: str, answer: str, answer_type: str) -> str:
+    """A date against a quarter (answer "Q4 2023") becomes the last day of its quarter, as y is."""
     if answer_type == "timeframe" and _QUARTER.fullmatch((answer or "").strip()):
         return quarter_end(int(value[:4]), (int(value[5:7]) + 2) // 3)
     return value
@@ -101,7 +228,7 @@ def compare(y: str | None, y_hat: str, answer_type: str, cfg: dict) -> tuple[str
     if answer_type in OPTION_TYPES:
         return ("y != y_hat" if y != y_hat else None), None
     if answer_type == "entity":
-        return ("y != y_hat" if name_key(y) != name_key(y_hat) else None), None
+        return ("y != y_hat" if names(y, y_hat) != SAME else None), None
     if answer_type == "numeric":
         a, b = float(y), float(y_hat)
         if a == b:

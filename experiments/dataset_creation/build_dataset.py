@@ -2,8 +2,8 @@
 
     python experiments/dataset_creation/build_dataset.py --stage source
     python experiments/dataset_creation/build_dataset.py --stage corpus
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 50
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --backend vllm
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 50 --llm-backend none
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --llm-backend vllm
     python experiments/dataset_creation/build_dataset.py --status
 
 --stage takes one stage, 'all', or a range 'from:to' (either end may be empty). --help lists the stages
@@ -24,7 +24,6 @@ import logging
 import sys
 from pathlib import Path
 
-import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # works without _activate.sh
 
@@ -34,37 +33,25 @@ from utils import console  # noqa: E402
 from utils.paths import CONFIG_DIR  # noqa: E402
 
 
-LLM_FLAGS = ("model", "backend", "workers")   # the reference flags that override llm.<key>
-
-
-def _config_llm(argv: list[str]) -> dict:
-    """defaults.llm of the --config given (or the default one): the defaults of the LLM flags."""
-    pre = argparse.ArgumentParser(add_help=False)
-    pre.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
-    path = pre.parse_known_args(argv)[0].config
-    try:
-        with open(path, encoding="utf-8") as f:
-            return ((yaml.safe_load(f) or {}).get("defaults") or {}).get("llm") or {}
-    except OSError:
-        return {}   # a missing --config is reported by the run itself
+# The model of --llm-model when it is not given: the same one under each backend's name for it.
+DEFAULT_LLM_MODEL = {"api": "openrouter/qwen/qwen3.8-27b", "vllm": "Qwen/Qwen3.8-27B-FP8"}
 
 
 def main() -> None:
-    llm_cfg = _config_llm(sys.argv[1:])
     stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
     ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
     # ── Stage ───────────────────────────────────────────────────────────────
-    ap.add_argument("--stage", default="all", help=f"a stage ({', '.join(registry.STAGES)}), 'all', or 'from:to'")
-    ap.add_argument("--status", action="store_true", help="print how far every stage and step is, and run nothing")
-    ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml")
+    ap.add_argument("--stage", default="all", help=f"{', '.join(registry.STAGES)}, 'all', or a range 'from:to'")
+    ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
+    ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
     # ── Reference ───────────────────────────────────────────────────────────
-    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus: a source dataset, or 'all' (source and corpus always take all); each has its own setup in the config (default: %(default)s)")
-    ap.add_argument("--model", default=llm_cfg.get("model"), help="the LLM (overrides llm.model): vllm -> a Hugging Face id, e.g. Qwen/Qwen3.8-27B-FP8; api -> litellm's name, e.g. openrouter/<vendor>/<model>, anthropic/<model> ; needs --backend (default: %(default)s)")
-    ap.add_argument("--backend", default="api", choices=["api", "vllm"], help="turns on the LLM part of a stage (reference: the judge, on the cases the rules leave open). vllm: serve the model on this node's GPUs (or at llm.api_base); api: a hosted model through litellm (overrides llm.backend; default: %(default)s, None = rules only, no LLM)")
+    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
+    ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
+    ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
+    ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
     # ── Shared ──────────────────────────────────────────────────────────────
-    ap.add_argument("--workers", default=llm_cfg.get("workers"), type=int, help="LLM calls at once (overrides llm.workers; default: %(default)s)")
-    ap.add_argument("--limit", type=int, default=None, help="the first N cases per dataset and stage, the same ones for the rules and the judge (debugging); written to data_build/_limit/")
-    ap.add_argument("--quiet", action="store_true", help="only the step and result lines and the closing table")
+    ap.add_argument("--limit", type=int, default=None, help="first N cases per dataset, for debugging; writes to data_build/_limit/")
+    ap.add_argument("--quiet", action="store_true", help="no per-case lines: steps, results and progress bars only")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -77,11 +64,12 @@ def main() -> None:
     if args.dataset != "all" and not per_dataset:
         ap.error(f"stage {' and '.join(stages)} always run{'s' if len(stages) == 1 else ''} on all datasets: drop --dataset")
     datasets = registry.DATASETS if args.dataset == "all" else (args.dataset,)
-    # only the flags given (a value other than the config's), so that datasets.<name>.llm still applies
-    llm = {k: getattr(args, k) for k in LLM_FLAGS if getattr(args, k) != llm_cfg.get(k)}
-    if "model" in llm and not args.backend:
-        ap.error("--model needs --backend (api or vllm): without it no LLM is called")
-    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm} if llm else None):
+    if args.llm_workers < 0:
+        ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
+    backend = None if args.llm_backend == "none" else args.llm_backend
+    # the run's llm.model, llm.backend and llm.workers: the config does not set them
+    llm = {"backend": backend, "model": args.llm_model or DEFAULT_LLM_MODEL.get(backend), "workers": args.llm_workers}
+    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm}):
         sys.exit(1)
 
 
@@ -95,6 +83,6 @@ if __name__ == "__main__":
 
 #   python experiments/dataset_creation/build_dataset.py --stage source
 #   python experiments/dataset_creation/build_dataset.py --stage corpus
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --backend vllm
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --model openrouter/<vendor>/<model> --backend api --workers 16
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 20 --llm-backend none
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --llm-backend api --llm-model openrouter/qwen/qwen3.8-27b

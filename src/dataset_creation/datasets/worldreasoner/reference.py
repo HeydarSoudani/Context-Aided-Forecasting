@@ -3,7 +3,8 @@
 ``rules`` covers the 88 Polymarket questions, and of the 186 news questions those that a Polymarket event
 also asked: experiments/configs/market_matches/worldreasoner.yaml says which and how its outcomes give the
 question's options; the favourite of each day is what was expected (stages/reference/markets.py). The
-other news questions stay open (no judge yet).
+other news questions stay open: the judge (stages/reference/judge.py, prompts/judge/worldreasoner.txt) is
+asked the question as it is. The gold key events are not given to it: they often state the outcome.
 
 The 88 Polymarket questions:
 
@@ -46,6 +47,8 @@ from dataset_creation.stages.reference import markets, values
 from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
 from dataset_creation.stages.reference.markets import timeline
 
+# The numeric answers in a unit their question does not name (else: ``values.declared_unit``).
+UNITS = {"worldreasoner/benchmark/q_finance_20260131_065_75efd641": 1e12}   # student loan debt: "1.8" (trillion dollars)
 SEVERAL_SUM = 1.5   # outcome prices summing to more at close: several options won (not one answer)
 JUMP_DAYS = 2   # the rise of y's price is measured from the day before a key event to this many days after it
 
@@ -99,6 +102,10 @@ def ladder_view(tl, options: list[str], y: str, how: str, start: str | None) -> 
         before = next((p for i, p in reversed(listed) if i < at), 0.0)
         out.append((d, value, price, value is not None and not first <= at <= last, max(0.0, upto - before)))
     return out
+
+
+def unit(case: Case) -> float:
+    return UNITS.get(case.case_id) or values.declared_unit(case.question)
 
 
 def rules(case: Case, cfg: dict, docs: dict) -> Found:

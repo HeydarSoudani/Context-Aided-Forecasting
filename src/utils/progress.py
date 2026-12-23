@@ -41,7 +41,7 @@ SLOWEST_SHOWN = 4
 _REFRESH_SECONDS = 1.0
 
 
-#: Set by ``--quiet``: off a terminal, bars print nothing (on a terminal they still redraw in place).
+#: True: off a terminal, bars print nothing (on a terminal they still redraw in place).
 QUIET = False
 
 
@@ -174,8 +174,8 @@ class WorkerBars:
         now = time.time()
         # Longest on its current step first.
         busy = sorted((s[1], i, s[0]) for i, s in enumerate(self._status) if s is not None)
-        self.bar.set_postfix_str(f"busy {len(busy)}/{len(self._status)} | saved {self.n_done - self.n_failed}, "
-                                 f"failed {self.n_failed}", refresh=True)
+        self.bar.set_postfix_str(f"busy {len(busy)}/{len(self._status)} | " + (self.note or
+                                 f"saved {self.n_done - self.n_failed}, failed {self.n_failed}"), refresh=True)
         for k, line in enumerate(self.lines):
             if k < len(busy):
                 since, i, text = busy[k]

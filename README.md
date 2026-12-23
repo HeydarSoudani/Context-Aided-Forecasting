@@ -24,7 +24,7 @@ src/
 │   │                        complete and their helpers), reference.py (its rules and judge)
 │   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID
 │   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
-├── llm/                     the LLM backends (api through litellm, vllm)
+├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
 ├── dataset_creation/        build_dataset.py (the CLI) and its README

@@ -7,8 +7,8 @@
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage source
 python experiments/dataset_creation/build_dataset.py --stage corpus
-python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120                  # rules only
-python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --backend vllm   # + the judge
+python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend none   # rules only
+python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm   # + the judge
 python experiments/dataset_creation/build_dataset.py --status
 
 STAGE=source bash scripts/experiments/run_build_dataset.sh                    # on Slurm
@@ -21,20 +21,42 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and judge (`datasets/<name>/reference.py`) |
-| `--model` | the LLM of the LLM stages (overrides `llm.model`): a Hugging Face id for `vllm`, litellm's name for `api` (`openrouter/<vendor>/<model>`, `anthropic/<model>`, ...). Needs `--backend` |
-| `--backend` | turns on the LLM part of a stage (`reference`: the judge): `vllm` (serve the model on this node's GPUs) or `api` (a hosted model through litellm). Without it no LLM is called: rules only |
-| `--workers` | LLM calls at once (overrides `llm.workers`) |
+| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
+| `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
+| `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
+| `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
 | `--limit N` | the first N cases per dataset and stage, the same ones for the rules and the judge (debugging). WorldReasoner's first 88 are the Polymarket questions. Such a run reads the real output of the stage before and writes to `data_build/_limit/` (same layout), so it never replaces a full build |
-| `--quiet` | only the step lines, the result lines and the closing table |
+| `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
 The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND` and `WORKERS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
-### The LLMs (`src/llm/`)
+### The LLMs (`src/generator/`)
 
-One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_component`: `api` calls a hosted model through litellm (keys from the environment or `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...), `vllm` starts a vLLM server on the job's GPUs for the run and stops it at the end (`llm/server.py`). vLLM is not in this project's venv: the server runs with the Python of DRA_Uncertainty's vLLM venv (`CAF_VLLM_PYTHON`, set by the launcher). The options are the config's `llm` section. JSON replies are parsed into Pydantic models (vLLM constrains them to the schema). Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task such as its judge (`pipeline/prompts.py`).
+One interface, two backends, with the setup of DRA_Uncertainty's `reasoner_component` (without what only its agents use: tool calls, stop patterns, rerankers):
+
+| Part | What it is |
+|---|---|
+| `base.py` | `BaseGenerator`: `complete`, `complete_with_structured_output` (JSON parsed into a Pydantic model), `disable_thinking`, `cleanup` |
+| `factory.py` | `create_generator(model, backend)`; `shared(cfg)` opens the model of the config's `llm` section once per run |
+| `providers/api.py`, `routing.py`, `litellm_client.py` | `api`: a hosted model through litellm (keys from the environment or `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, ...). Transient errors are retried with backoff; `OPENROUTER_PROVIDER_ORDER` pins the OpenRouter hosts |
+| `providers/vllm.py` | `vllm`: the client of a vLLM server; JSON replies are constrained to the schema |
+| `vllm_server/registry.py` | one `ServerSpec` per model (weights size, allowed tensor-parallel sizes, `max_num_seqs`, vLLM flags). `llm.vllm` of the config overrides a spec key by key; a model without a spec is served with the config alone |
+| `vllm_server/process.py` | starts the server on the job's GPUs for the run and stops it at the end, also on SIGTERM. Tensor parallel is the smallest that holds the weights; the server runs one copy per group of GPUs (data parallel), so `GPUS=2` doubles what it serves at once. A taken port or a GPU without free memory stops the run with the reason |
+
+vLLM is not in this project's venv: the server runs with the Python of DRA_Uncertainty's vLLM venv (`CAF_VLLM_PYTHON`, set by the launcher). To see how a model would be served, or to run its server by hand:
+
+```bash
+python -m generator.vllm_server list
+python -m generator.vllm_server serve Qwen/Qwen3.8-27B-FP8 --max-model-len 16384 --dry-run
+```
+
+A run uses a server already running with `llm.api_base` in the config, or with `CAF_REUSE_VLLM=1` when it is on the run's own port.
+
+**Calls at once** (`--llm-workers`): threads that each wait for one call. `0` is auto: for a server the run started, `max_num_seqs` per copy (fewer, at least 8, when the copy's KV cache, read from the server's log, is under 10,000 tokens for each) times the copies; 16 for an API or a server the run did not start. The number and how it was chosen are in the funnel (`llm.workers`, `llm.workers_chosen`).
+
+Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, step, prompt and schema, so a rerun pays only for what changed; a `--limit` run also reads the real cache. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
 
 ## Stages
 
@@ -42,7 +64,7 @@ One interface, two backends, ported (cut down) from DRA_Uncertainty's `reasoner_
 |---|---|---|---|---|
 | `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
 | `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
-| `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with `--backend` | steps done; rules and judges dataset by dataset |
+| `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with an `--llm-backend` | steps done; rules and judges dataset by dataset |
 | `causes` (3) | one dataset | extracts the causes of y ≠ ŷ from post-T0 material; marks the ones knowable at T0 | yes | stub |
 | `relevance` (4) | one dataset | pools pre-T0 documents by several routes and judges r(d, k) blind; sets G_c | yes | stub |
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
@@ -112,10 +134,35 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 |---|---|---|---|
 | 1 | prepare | the cases (with `--limit N` the first N, the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/prepare.py` |
 | 2 | rules | no LLM: the dataset's gold fields, prices and annotations, and the public records of what was expected (`expectations/`). Each case is **found** (with dated expectations), **impossible** (with a reason) or **open** | `stages/reference/rules.py`; `rules` of `datasets/<name>/reference.py` |
-| 3 | judge | only with `--backend`, only the open cases, only if the dataset has one: an LLM answers the closed question the dataset defines, without seeing y. The same three results | `stages/reference/judge.py`; `judge` of `datasets/<name>/reference.py` |
+| 3 | judge | one task for every dataset. An LLM reads one passage at a time and says whether it states what was expected of the case's target, without seeing y. The passages are prepared always and read only with an `--llm-backend`. An open case becomes **found** or stays **open**; a case the rules found is read too, and keeps the ŷ of the rules (see below) | `stages/reference/judge.py`, `prompts/judge/`; `judge_target`, `judge_reads`, `judge_value` of `datasets/<name>/reference.py` |
 | 4 | select | T0 and ŷ from the dated expectations. The prevailing one on a day: a market's favourite, or what most statements of the last `view_days` say (numbers and dates: their median). T0 is the day it was wrong and held most strongly against y, the latest of equal ones; ŷ is that expectation | `stages/reference/select.py` |
 | 5 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
-| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts and the timeline), `judged.jsonl` (what the judge returned), sample, funnel (counts of the rules and of the judge apart) | `stages/reference/write.py`, `report.py` |
+| 6 | write | `cases.jsonl` (`reference`, `t0`, `deviation`, `meta.reference` with the counts and the timeline), `passages.jsonl`, `judged.jsonl` (the judge's passages and answers), `to_check.jsonl` (ŷ and T0 of every kept case, to read), sample, funnel (counts of the rules and of the judge apart) | `stages/reference/write.py`, `report.py` |
+
+#### The judge
+
+The judge never looks for ŷ and never picks T0. It gets one passage of a case and one target, and answers a closed question:
+
+| Label | The passage |
+|---|---|
+| `EXPECTS` | states what somebody expected the target to be, with the value |
+| `NO_REPORTS_OUTCOME` | reports how the target turned out |
+| `NO_OTHER_TARGET` | has an expectation, of something else (another period, entity or quantity) |
+| `NO_EXPECTATION` | has none, or only a hedge or a condition |
+
+- **Input**, the same for every dataset (`prompts/judge/user.txt`): the target, the form of the answer, and the passage with its date and title. It is not given y, the dataset's reasoning or the outcome documents.
+- **Output**: `reason`, `label`, `value` (copied as the passage writes it), `quote` (copied from the passage).
+- **Per dataset** (`prompts/judge/<dataset>.txt`): the wording of the target (`---target---`, or `---target_<kind>---` when the dataset has several kinds), the answer form (`---answer...---`, else `answer_forms.txt` by answer type), a few more rules and the worked examples. The annotations do two things: `judge_target` makes the target specific (ReFoRM: the company and the quarter, the series and the month; Dr-CiK: the series, the entity and the window), and `judge_reads` narrows the passages (Dr-CiK: the distractor documents that name the entity; ReFoRM revenue: passages that name the company).
+- **A passage** is a candidate document of the case as `candidates.py` gives it: one of its own documents or one of the articles stage `corpus` selected for it, dated before the outcome was known, with an expectation word; its text up to `max_doc_chars`, else its best paragraphs. Nothing is searched.
+- **After the answer**, without an LLM: a quote that is not in the passage drops the answer; `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); the earliest passage that reports the outcome moves the day the outcome was known to its date (not for a dataset that fixes T0), and later statements are dropped. The statements then go to step select like any other expectation.
+
+- **The cases the rules found** are read too. Nothing changes for them: the rules keep ŷ and T0, and the judge's statements are recorded (`meta.reference.judge`). For those that are kept, step check records what the statements of the last `view_days` say at T0 (`at_t0`) and whether that is the ŷ of the rules (`agrees`).
+
+Files, in `data_build/2_reference/<dataset>/`:
+
+- `passages.jsonl`: every passage, written also with `--llm-backend none`.
+- `judged.jsonl`: every passage with the answer and what came of it (`statement`, `outcome`, `after_outcome_reported`, `quote_not_in_passage`, `value_not_usable`).
+- `to_check.jsonl`: one row per case with a ŷ, to check it and T0 by reading: the question, y, ŷ with its quote, source and date, T0, the day the outcome was known, the part that found it, and for a case of the rules the judge also read, `judge_at_t0` and `judge_agrees`. The funnel counts these (`rules_vs_judge`: agree, disagree, no_statement); the rows that disagree are the ones to read first. Nothing is decided on it.
 
 Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `expectation_right_throughout` (select); `no_deviation`, `not_prevailing`, `t0_after_outcome` (check). No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
@@ -233,7 +280,7 @@ A dataset is one package with one part per stage, each written against that stag
 2. If the release withholds something that can be fetched, add `source/complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/source/complete.py`; the shared parts are in `stages/source/recovery/`). `FETCHES = False` when it only fills in (`datasets/drcik/source/complete.py`).
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-5. For stage `reference`, add `reference.py` with `rules`, and later `judge` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
+5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_target`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
 
 ## Dataset notes
 

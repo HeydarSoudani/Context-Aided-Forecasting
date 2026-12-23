@@ -6,21 +6,29 @@ The two parts that find what was expected:
     rules(case, cfg, docs) -> Found   from the dataset's gold fields, prices, annotations and the outside
                            records of dataset_creation/expectations, no LLM. ``docs``: doc_id -> Doc, the
                            dataset's documents. It may see y. Without it every case is open.
-    judge(cases, tools) -> {case_id: Found}   for the cases the rules left open, in one call so that its
-                           LLM calls run at once; only with --backend. A case missing from the answer
-                           stays open. Each dataset defines its own task (its question, what it reads,
-                           its closed set of answers, its prompt). ``cases`` come without y, the
-                           dataset's reasoning and the outcome documents; ``meta`` is kept, a judge must
-                           not put anything of it that tells the outcome in a prompt. ``tools``: ``JudgeTools``.
+The judge (step 3, judge.py) is one task for every dataset; a dataset only says what it is asked about:
 
-Both return a ``Found``: found (dated expectations), impossible (a reason: the case leaves Task 2) or open.
-Neither picks T0 or y_hat: step select does, the same way for every dataset (select.py).
+    judge_target(case) -> dict | None   the values of the target's wording in prompts/judge/<dataset>.txt
+                           (``$name`` of its ``---target---``; with "kind": of ``---target_<kind>---``
+                           and ``---answer_<kind>---``); None: the judge is not asked about the case.
+                           ``case`` comes without y, the dataset's reasoning and the outcome documents;
+                           nothing of ``meta`` that tells the outcome may go in. Default: the question
+                           and how it is resolved.
+    judge_reads(case, candidate) -> bool   is this candidate document read for the case? (default: all
+                           of candidates.py) The place to narrow the passages with the annotations.
+    judge_value(case, value) -> str | None   what the judge copied from a passage, in the form y_hat is
+                           compared in (default: as it is); None: not usable
+
+The rules return a ``Found``: found (dated expectations), impossible (a reason: the case leaves Task 2) or
+open; the judge turns a case into found or leaves it open. Neither picks T0 or y_hat: step select does, the same way for every dataset (select.py).
 
 What it can say about its cases (the default is below):
 
     USE_CORPUS             False: the dataset has no selected forecast-news articles
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
+    unit(case)             the unit a numeric answer is in: 1,000 when "142" stands for 142,000 (default:
+                           what the question says, ``values.declared_unit``; else 1)
     expectations_needed(case)   the outside records to fetch for it, beside its market match:
                            {"kalshi": (series, month) pairs, "steo": months} (default: none). Asked by
                            stage source, step expectations, which fetches them
@@ -31,6 +39,7 @@ What it can say about its cases (the default is below):
     report(case, t0, days, cfg)     more to record about a chosen T0 (``days``: select.Day)
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from types import ModuleType
@@ -52,6 +61,7 @@ class Expectation:
 
     date: str
     value: str | None              # the expected answer; None: that day's source favours none (a tie)
+    #                                (step select puts it in the form and unit of y)
     source: str                    # market | own | corpus
     doc_id: str
     kind: str = "other"            # market, consensus, poll, odds, guidance, plan, forecast, ...
@@ -61,6 +71,7 @@ class Expectation:
     y_probability: float | None = None   # and the one it gives y, when it prices every answer
     wrong: bool | None = None      # set by the rules when comparing the value with y is not enough (a
     #                                range); None: step select compares them
+    raw: str | None = None         # the value as it was stated, kept by step select when it changes ``value``
 
 
 @dataclass
@@ -93,22 +104,17 @@ def still_open(**info) -> Found:
     return Found(OPEN, info=info)
 
 
-@dataclass
-class JudgeTools:
-    """What a judge works with."""
-
-    cfg: dict                      # the ``reference`` options of the config
-    calls: object                  # pipeline.llm_calls.LLMCalls: many calls at once, cached
-    documents: Callable[[list[Case]], dict]   # cases -> {case_id: [candidates.Candidate]}: dated before the
-    #                                outcome was known, with expectation words; no search
+def question_target(case: Case) -> dict:
+    """The default target of the judge: the question and how it is resolved (HTML tags removed)."""
+    criteria = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", case.resolution_criteria or "")).strip()
+    return {"question": case.question.strip(), "criteria": criteria or "(not given)"}
 
 
 class Hooks:
     USE_CORPUS = True
-    judge = None
 
     def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "rules", "judge", "framing", "outcome", "expectations_needed", "known", "fixed_t0",
+        for name in ("USE_CORPUS", "rules", "judge_target", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "fixed_t0",
                      "latest_date", "report"):
             if hasattr(module, name):
                 setattr(self, name, getattr(module, name))
@@ -122,12 +128,29 @@ class Hooks:
         return still_open()
 
     @staticmethod
+    def judge_target(case: Case) -> dict | None:
+        return question_target(case)
+
+    @staticmethod
+    def judge_reads(case: Case, candidate) -> bool:
+        return True
+
+    @staticmethod
+    def judge_value(case: Case, value: str) -> str | None:
+        return value
+
+    @staticmethod
     def framing(case: Case) -> tuple[str, list[str]]:
         return case.answer_type, list(case.options) or (["Yes", "No"] if case.answer_type == "binary" else [])
 
     @staticmethod
     def outcome(case: Case, cfg: dict) -> str | None:
         return case.answer
+
+    @staticmethod
+    def unit(case: Case) -> float:
+        from dataset_creation.stages.reference import values   # values imports nothing of this module
+        return values.declared_unit(case.question)
 
     @staticmethod
     def expectations_needed(case: Case) -> dict:

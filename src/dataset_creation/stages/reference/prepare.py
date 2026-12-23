@@ -27,7 +27,7 @@ def run(ctx, hooks: Hooks) -> State:
         if y is None or not known:
             state.exclude(case, "answer_not_comparable")
         else:
-            state.todo.append(Work(case, framing, y, known))
+            state.todo.append(Work(case, framing, y, known, unit=float(hooks.unit(case)) if framing[0] == "numeric" else 1.0))
     console.line(ctx.dataset, f"{len(cases):,} cases, {len(state.todo):,} with an outcome y_hat can be compared with"
                  + (f" [--limit {ctx.limit}]" if ctx.limit is not None else ""))
     return state

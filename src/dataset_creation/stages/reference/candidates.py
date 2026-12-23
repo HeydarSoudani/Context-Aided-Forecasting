@@ -1,5 +1,5 @@
-"""Stage reference: the documents of a case that may state y_hat, for a dataset's judge
-(``JudgeTools.documents``). No search.
+"""Stage reference: the documents of a case that may state y_hat, for the judge
+(judge.py: its passages). No search.
 
 A case's candidates come only from what it already has:
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;

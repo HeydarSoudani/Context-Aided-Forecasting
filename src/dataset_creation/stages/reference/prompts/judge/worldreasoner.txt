@@ -1,0 +1,47 @@
+---target---
+the answer to the question "$question"
+How the question is resolved: $criteria
+---rules---
+- An expectation counts when it settles the question as it is asked, also when it is not worded as the question is. For a question with a deadline or a threshold, an expected date or number settles it: a launch "planned for the second half of the year" answers "Will it launch by June 30?" with "No".
+- A forecast of something the question depends on, which does not settle it by itself (a poll lead in one state for a national result, a strong quarter for a full-year target), is NO_OTHER_TARGET.
+- A passage dated after the event the question is about, which tells how it ended, is NO_REPORTS_OUTCOME, also when it does not use the question's words.
+---examples---
+Target: the answer to the question "Will the Maren Bridge open to traffic by December 31, 2024?"
+How the question is resolved: Yes if the bridge is open to public road traffic on or before December 31, 2024.
+Answer form: "Yes" or "No": what the expectation means for the question as it is asked
+
+Passage (2024-09-12): Bridge works slip again
+The transport ministry said on Thursday that the Maren Bridge is now expected to open in the spring of 2025, after inspectors ordered further work on the southern ramp.
+
+Output:
+{"reason": "The ministry expects the bridge to open in spring 2025, after the question's deadline.", "label": "EXPECTS", "value": "No", "quote": "the Maren Bridge is now expected to open in the spring of 2025"}
+
+Target: the answer to the question "Which party will win the most seats in the 2025 Norland general election?"
+How the question is resolved: The party with the most seats in the official result.
+Answer form: one of: Centre Union, Labour Front, Green Alliance, Other
+
+Passage (2025-05-20): Labour Front claims victory in Norland
+The Labour Front won 112 of the 250 seats in Sunday's general election, the electoral commission said, ahead of the Centre Union, which pollsters had put in the lead for months.
+
+Output:
+{"reason": "The passage reports the election result and only recalls the polls.", "label": "NO_REPORTS_OUTCOME", "value": null, "quote": "The Labour Front won 112 of the 250 seats in Sunday's general election"}
+
+Target: the answer to the question "Which party will win the most seats in the 2025 Norland general election?"
+How the question is resolved: The party with the most seats in the official result.
+Answer form: one of: Centre Union, Labour Front, Green Alliance, Other
+
+Passage (2025-04-02): Centre Union ahead in the capital
+A poll of voters in the capital region puts the Centre Union eight points ahead of the Labour Front. No national poll has been published this month.
+
+Output:
+{"reason": "The poll is about the capital region only, not the national seat count.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
+
+Target: the answer to the question "How many countries will sign the Tasman Accord by the end of 2025?"
+How the question is resolved: The number of signatory states listed by the depositary on December 31, 2025.
+Answer form: a number, with its unit, as the passage writes it
+
+Passage (2025-07-08): Talks on the Tasman Accord resume
+Delegates return to the table next week. More countries may join if the financing chapter is agreed, diplomats say.
+
+Output:
+{"reason": "The passage speaks of a possibility under a condition and gives no expected number.", "label": "NO_EXPECTATION", "value": null, "quote": null}

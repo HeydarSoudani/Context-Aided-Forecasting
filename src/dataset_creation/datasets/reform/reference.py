@@ -1,4 +1,4 @@
-"""Stage reference for ReFoRM: y_hat from published expectations of the same figure. No LLM, no judge yet.
+"""Stage reference for ReFoRM: y_hat from published expectations of the same figure.
 
 The release has no consensus value, but its questions come from fixed families (``finance.family_id``),
 each about a figure somebody publishes expectations of:
@@ -11,6 +11,20 @@ each about a figure somebody publishes expectations of:
     revenue of Nvidia, Meta, Amazon              the company's own guidance, quoted from the corpus
 
 The others (yields, indices, spreads, volatility, other macro series, the other companies) are open.
+
+For the open cases the judge (stages/reference/judge.py, prompts/judge/reform.txt) is asked for the
+figure itself, which the annotations name (``judge_target``: the entity and the period of
+``meta.finance``), by kind of family (``JUDGED``):
+    revenue   the revenue expected for the company's quarter (consensus or guidance), in dollars
+    change    the expected change on the month before, in percent (CPI, PCE, retail sales, ...)
+    jobs      the jobs payrolls were expected to add
+    figure    the expected level of a published figure (unemployment rate, housing starts, ...)
+    price     the level a price, yield, index or spread was expected to end the month at
+Fed funds has no kind: its monthly average follows from meeting decisions, not from a figure somebody
+states. ``judge_value`` puts what the judge copied (a number as the passage writes it) in the question's
+options, with the same arithmetic as the rules; a number it cannot read, or a level in another unit
+than the series (not within a factor two of the value of the period before, whatever the thousands), is
+not used.
 
 The questions ask for the change from the previous period, as a range or as "at least x". What is
 expected is a level or a change, so it is put in the question's options with the release's own numbers:
@@ -250,19 +264,25 @@ def _from_steo(case: Case, series: str) -> Found | None:
                  margin=round(margin, 3))
 
 
-def _from_guidance(case: Case, company: str) -> Found | None:
+def _revenue_option(case: Case, billions: float) -> str | None:
+    """The option a revenue of the quarter falls in; None when the release does not give the growth."""
     r = case.intermediate["resolution"]
     m = re.search(r"growth was (-?[\d.]+) percent and growth acceleration was (-?[\d.]+)", r["reasoning"])
     if not m:
         return None
     growth, faster = float(m.group(1)), float(m.group(2))
     year_ago = r["resolution_value"] / (1 + growth / 100)
-    end = r["source_observation_date"]
+    expected = (billions * 1e9 / year_ago - 1) * 100
+    # "at least the growth of the quarter before", or the change of the growth, by the question
+    return _option(case, expected if not isinstance(case.intermediate["thresholds"], dict) else expected - (growth - faster))
 
-    def option(billions: float) -> str:
-        expected = (billions * 1e9 / year_ago - 1) * 100
-        # "at least the growth of the quarter before", or the change of the growth, by the question
-        return _option(case, expected if not isinstance(case.intermediate["thresholds"], dict) else expected - (growth - faster))
+
+def _from_guidance(case: Case, company: str) -> Found | None:
+    r = case.intermediate["resolution"]
+    if _revenue_option(case, 1.0) is None:
+        return None
+    end = r["source_observation_date"]
+    option = lambda billions: _revenue_option(case, billions)   # noqa: E731
     said = guidance.of_quarter(company, end)
     if not said:
         return None
@@ -282,6 +302,95 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
         if result is not None:
             return result
     return still_open()
+
+
+# ── the judge ────────────────────────────────────────────────────────────────
+
+# family -> the kind of figure the judge is asked for (prompts/judge/reform.txt)
+JUDGED = {
+    **{f: "change" for f in ("us_cpi_monthly_change", "us_core_cpi_monthly_change", "us_pce_price_monthly_change",
+                             "us_retail_sales_monthly_growth", "us_industrial_production_monthly_growth")},
+    "us_payroll_monthly_growth": "jobs",
+    **{f: "figure" for f in ("us_unemployment_rate_change", "us_housing_starts_monthly_growth", "us_m2_monthly_growth",
+                             "fed_balance_sheet_monthly_growth", "stl_financial_stress_monthly_change")},
+    **{f: "price" for f in (
+        "wti_monthly_return", "brent_monthly_return", "henry_hub_monthly_return", "us_diesel_monthly_change",
+        "us_gasoline_monthly_change", "global_aluminum_monthly_return", "global_copper_monthly_return",
+        "global_wheat_monthly_return", "broad_usd_monthly_return", "nasdaq_monthly_return", "sp500_monthly_return",
+        "vix_monthly_change", "us_baa_credit_spread_change", "us_high_yield_spread_monthly_change",
+        "us_10y_yield_monthly_change", "us_10y_real_yield_monthly_change", "us_2y_yield_monthly_change",
+        "us_30y_yield_monthly_change", "us_3m_yield_monthly_change", "us_5y_breakeven_monthly_change")},
+}
+COMPANY = {"googl": r"alphabet|google|googl", "meta": r"meta|facebook", "nvda": r"nvidia|nvda", "aapl": r"apple|aapl",
+           "amzn": r"amazon|amzn", "msft": r"microsoft|msft", "tsla": r"tesla|tsla", "wmt": r"walmart|wmt"}
+_NUMBER = re.compile(r"(?P<minus>[-−–]\s?)?\$?\s?(?P<n>\d[\d,]*(?:\.\d+)?)\s?(?P<scale>trillion|billion|million|thousand|bn|tn|mn|[kmb]\b)?", re.I)
+_SCALE = {"trillion": 1e12, "tn": 1e12, "billion": 1e9, "bn": 1e9, "b": 1e9, "million": 1e6, "mn": 1e6, "m": 1e6,
+          "thousand": 1e3, "k": 1e3}
+_DOWN = re.compile(r"\b(?:fall|fell|drop|decline|decrease|loss|lost|shed|contract\w*|down|lower)\b", re.I)
+
+
+def _kind(case: Case) -> str | None:
+    return "revenue" if case.meta["finance"]["category"] == "corporate_earnings" else JUDGED.get(_family(case))
+
+
+def _numbers(text: str) -> list[float]:
+    """The numbers of a copied value (one, or the two ends of a range), scale words applied; a scale
+    written once after a range ("$$42.5 to $$45.5 billion") holds for both ends."""
+    found_ = [(m.group("minus"), float(m.group("n").replace(",", "")), (m.group("scale") or "").lower()) for m in _NUMBER.finditer(text)]
+    if not found_:
+        return []
+    last = next((s for _, _, s in reversed(found_) if s), "")
+    return [(-n if minus else n) * _SCALE.get(s or last, 1.0) for minus, n, s in found_[:2]]
+
+
+def _number(text: str) -> float | None:
+    """One number of the value: the middle of a range. A fall written in words is negative."""
+    ns = _numbers(text)
+    if not ns:
+        return None
+    v = sum(ns) / len(ns)
+    return -abs(v) if _DOWN.search(text) and v > 0 else v
+
+
+def month_name(month: str) -> str:
+    return f"{calendar.month_name[int(month[5:7])]} {month[:4]}"
+
+
+def judge_target(case: Case) -> dict | None:
+    f, kind = case.meta["finance"], _kind(case)
+    if kind is None:
+        return None
+    if kind == "revenue":
+        return {"kind": kind, "company": f["entity"], "quarter_end": f["target_period"][-10:]}
+    return {"kind": kind, "entity": f["entity"], "month": month_name(_month(case))}
+
+
+def judge_reads(case: Case, candidate) -> bool:
+    """A revenue passage names the company."""
+    names = COMPANY.get(_family(case).split("_")[0]) if _kind(case) == "revenue" else None
+    return names is None or re.search(rf"\b(?:{names})\b", f"{candidate.title}\n{candidate.excerpt}", re.I) is not None
+
+
+def judge_value(case: Case, value: str) -> str | None:
+    """The option of the figure the judge copied; None when it cannot be read as the series' figure."""
+    kind, v = _kind(case), _number(value)
+    if kind is None or v is None:
+        return None
+    if kind == "revenue":
+        return _revenue_option(case, abs(v) / 1e9) if abs(v) >= 1e8 else None   # in dollars: no scale word, no revenue
+    if kind == "change":
+        return _option(case, v) if "%" in value or "percent" in value.lower() else None
+    before = _previous(case)
+    if kind == "jobs":   # the series is in thousands of jobs
+        return _option(case, v / 1000 / before * 100) if abs(v) >= 1000 else None
+    if re.search(r"\bbasis points?\b|\bbps?\b", value, re.I):
+        v /= 100
+    if before > 0 and v > 0:   # the series' unit: thousands apart, the level is near the one before
+        v = next((v * 1000.0 ** k for k in range(-4, 5) if 0.5 <= v * 1000.0 ** k / before <= 2), None)
+        if v is None:
+            return None
+    pct = "mode 'pct'" in case.resolution_criteria
+    return _option(case, (v / before - 1) * 100 if pct else v - before)
 
 
 def known(case: Case) -> str | None:

@@ -9,26 +9,28 @@
 # ============================================================================
 
 defaults:
-  # ── LLM of every LLM step (src/llm/: backends api and vllm). The command line overrides these:
-  #    --model, --backend, --workers. Keys come from the environment or .env, never from here.
+  # ── LLM of every LLM step (src/generator/: backends api and vllm, the setup of DRA_Uncertainty's
+  #    reasoner_component). The model, the backend and the calls at once are flags of build_dataset.py,
+  #    with their defaults there: --llm-model, --llm-backend, --llm-workers. Keys come from the environment or .env.
   llm:
-    model: Qwen/Qwen3.8-27B-FP8   # vllm: a Hugging Face id; api: litellm's name (openrouter/<vendor>/<model>, anthropic/<model>, ...)
-    backend: null          # null: rules only, no LLM is called | vllm (this node's GPUs) | api (hosted, through litellm)
     api_base: null         # an OpenAI-compatible server already running (http://host:port/v1): nothing is started
-    workers: 32            # calls at once (vllm: up to max_num_seqs; api: mind the provider's rate limit)
     temperature: 0.0
     max_tokens: 1500
-    max_retries: 3
+    max_retries: 3         # vllm: retries of a request (api: the transport's own backoff, up to 60 s of waiting)
     timeout: 300           # seconds per call
     thinking: false        # false: a reasoning model answers without thinking (JSON replies)
-    vllm:                  # the server (src/llm/server.py); python: one with vLLM (else $CAF_VLLM_PYTHON)
-      python: null
+    vllm:                  # the server. A model's own settings are its spec in src/generator/vllm_server/registry.py
+                           #   (weights size, allowed TP, max_num_seqs, vLLM flags); a key here overrides the
+                           #   spec's, null keeps it. A model without a spec is served with these alone
+      python: null         # a Python with vLLM (else $CAF_VLLM_PYTHON, set by the launcher)
       port: null           # null: one of the Slurm job's own, else 8100
-      tensor_parallel_size: null   # null: every visible GPU
-      max_model_len: 16384
-      max_num_seqs: 64
-      gpu_memory_utilization: 0.90
-      enable_prefix_caching: true
+      tensor_parallel_size: null   # GPUs per copy. null: the smallest that holds the weights (no spec: every GPU)
+      data_parallel_size: null     # copies of the server. null: one per tensor-parallel group of the visible GPUs
+      max_model_len: 16384         # the longest prompt + answer of an LLM step, in tokens
+      max_num_seqs: null           # requests a copy serves at once
+      gpu_memory_utilization: null
+      enable_prefix_caching: null
+      extra_args: []               # more vLLM flags, after the spec's
       health_timeout: 1200
 
   # ── after every stage: the sample to read by hand (<stage>/sample.jsonl)
@@ -62,7 +64,7 @@ defaults:
 
   # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
-    # the documents a judge gets: the case's own, the articles stage corpus selected for it (no search)
+    # the passages the judge reads: the case's own, the articles stage corpus selected for it (no search)
     own_roles: [supporting, unlabelled, distractor]   # never outcome
     window_days: 365       # candidates dated from T1 - window_days to buffer_days before the outcome was known (<= T1)
     buffer_days: 2

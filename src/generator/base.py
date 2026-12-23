@@ -1,10 +1,12 @@
 """The generator interface every backend implements, and the reply handling they share.
 
-Ported from DRA_Uncertainty (src/reasoner_component/base.py), cut down to what the pipeline needs:
-a plain completion and a completion parsed into a Pydantic model. No tools, no stop patterns.
+As DRA_Uncertainty's ``reasoner_component/base.py``, without what only its agents use (tool calls,
+stop patterns):
 
-    complete(messages)               -> str        the answer, thinking dropped
-    complete_json(messages, Model)   -> Model      the answer as JSON, validated by the model
+    complete(messages)                                  -> str     the answer, thinking dropped
+    complete_with_structured_output(messages, Model)    -> Model   the answer as JSON, validated
+    disable_thinking()                                  -> self    a reasoning model answers at once
+    cleanup()
 
 A reasoning model's thinking comes out of band (``reasoning_content`` / ``reasoning``) or inline in
 ``<think>...</think>``; both are dropped from the answer.
@@ -24,20 +26,25 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
-class Generator(ABC):
+class BaseGenerator(ABC):
     """One model behind a uniform chat interface. Thread-safe: the pipeline calls it from a pool."""
 
-    model: str
+    model_name: str
     backend: str
     token_meter: TokenMeter
+    server = None   # the vLLM server this run started for it (vllm_server.process.VLLMServer); None: none
 
     @abstractmethod
-    def complete(self, messages: list[dict[str, Any]], **params) -> str: ...
+    def complete(self, messages: list[dict[str, Any]], **kwargs) -> str: ...
 
     @abstractmethod
-    def complete_json(self, messages: list[dict[str, Any]], schema: type[T], **params) -> T: ...
+    def complete_with_structured_output(self, messages: list[dict[str, Any]], response_format: type[T], **kwargs) -> T: ...
 
-    def close(self) -> None:
+    def disable_thinking(self) -> "BaseGenerator":
+        """Switch the model's own reasoning off for every call; returns the generator."""
+        return self
+
+    def cleanup(self) -> None:
         pass
 
 
@@ -59,7 +66,7 @@ def reply_text(message: Any, finish_reason: str | None = None, model: str | None
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.S)
 
 
-def parse_json(text: str | None, schema: type[T]) -> T:
+def parse_structured(text: str | None, schema: type[T]) -> T:
     """``text`` as ``schema``: thinking and a Markdown fence dropped, else the first {...} block.
     Raises ValueError when no valid object is found."""
     text = (text or "").split("</think>")[-1].strip()

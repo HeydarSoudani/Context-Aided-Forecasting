@@ -3,6 +3,11 @@
     calls = LLMCalls(ctx, cfg["llm"])        # the model opens at the first call that is not cached
     answers = calls.run("extract", items, messages_of, Schema)   # [Schema | None], in the order of items
 
+Calls at once (``--llm-workers``): a number, or 0 = auto, as DRA_Uncertainty sizes its
+query threads (``auto_workers``): per copy of the vLLM server this run started, as many as it serves at
+once (``max_num_seqs``), fewer when its KV cache is small; ``API_AUTO_WORKERS`` for a hosted API or a
+server the run did not start. The threads only wait for the model.
+
 The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/llm_cache.jsonl``:
 one row per answer, keyed by a hash of the model, the step, the messages and the schema. A --limit run
 reads the real cache too and writes its own (under data_build/_limit/). Failed calls are not cached:
@@ -22,6 +27,31 @@ from utils.io import iter_jsonl
 
 T = TypeVar("T", bound=BaseModel)
 
+#: Calls at once with workers 0 (auto) for a hosted API (it takes them in parallel, within the
+#: provider's rate limits) or a server this run did not start.
+API_AUTO_WORKERS = 16
+#: ... and per copy of a vLLM server this run started, when its spec sets no ``max_num_seqs``.
+LOCAL_AUTO_WORKERS = 64
+#: The KV cache tokens of a server's copy per call at once: a copy whose cache (from its log) is
+#: smaller than its calls at once times this gets fewer, at least ``LOCAL_MIN_WORKERS``. A call of
+#: the pipeline is short (a prompt of a few thousand tokens, most of it the shared system prompt).
+KV_TOKENS_PER_WORKER = 10_000
+LOCAL_MIN_WORKERS = 8
+
+
+def auto_workers(gen) -> tuple[int, str]:
+    """(the calls at once for the generator ``gen``, how they were chosen)."""
+    server = getattr(gen, "server", None)
+    if server is None or server.reused:
+        return API_AUTO_WORKERS, "no vLLM server of this run: the default for an API"
+    per_copy = server.spec.max_num_seqs or LOCAL_AUTO_WORKERS
+    note = f"max_num_seqs {per_copy}"
+    kv = server.kv_cache_tokens()
+    if kv:
+        per_copy = max(LOCAL_MIN_WORKERS, min(per_copy, kv // KV_TOKENS_PER_WORKER))
+        note += f", {kv:,} KV cache tokens per copy / {KV_TOKENS_PER_WORKER:,} per call"
+    return per_copy * server.dp, f"{per_copy} per copy x {server.dp} ({note})"
+
 
 class LLMCalls:
     def __init__(self, ctx, llm_cfg: dict, say=console.detail):
@@ -29,7 +59,8 @@ class LLMCalls:
         self.model = (llm_cfg.get("model") or "").removeprefix("vllm/")
         self._gen = None
         self._lock = threading.Lock()
-        self.workers = max(1, int(llm_cfg.get("workers") or 8))
+        self.workers = max(0, int(llm_cfg.get("workers") or 0))   # 0: auto, set at the first run that calls the model
+        self.workers_note = "set by --llm-workers" if self.workers else ""
         self.file = ctx.paths.stage_dir(ctx.stage) / "llm_cache.jsonl"
         self.cache: dict[str, dict] = {}
         for path in dict.fromkeys([ctx.inputs.stage_dir(ctx.stage) / "llm_cache.jsonl", self.file]):
@@ -41,12 +72,12 @@ class LLMCalls:
 
     @property
     def gen(self):
-        """The model, opened once per run (``llm.shared``: a vLLM server starts here, not before)."""
+        """The model, opened once per run (``generator.shared``: a vLLM server starts here, not before)."""
         if self._gen is None:
-            import llm
+            import generator
             with self._lock:
                 if self._gen is None:
-                    self._gen = llm.shared(self.cfg, say=self.say)
+                    self._gen = generator.shared(self.cfg, say=self.say)
         return self._gen
 
     def key(self, step: str, messages: list[dict], schema: type[BaseModel]) -> str:
@@ -70,7 +101,7 @@ class LLMCalls:
         last: Exception | None = None
         for _ in range(2):   # a reply that does not parse is asked once more
             try:
-                answer = self.gen.complete_json(messages, schema)
+                answer = self.gen.complete_with_structured_output(messages, schema)
                 self._save(key, step, answer.model_dump())
                 with self._lock:
                     self.counts["called"] += 1
@@ -88,15 +119,29 @@ class LLMCalls:
         return None
 
     def run(self, step: str, items: Sequence[Any], messages_of: Callable[[Any], list[dict]],
-            schema: type[T], label: str | None = None) -> list[T | None]:
-        """One call per item, ``workers`` at once, with a progress bar; answers in the order of items."""
+            schema: type[T], label: str | None = None, on_done: Callable[[int, T | None], str | None] | None = None,
+            ) -> list[T | None]:
+        """One call per item, ``workers`` at once, with a progress bar; answers in the order of items.
+        ``on_done(i, answer)`` is called after each, one at a time; what it returns is shown on the bar
+        after the counts of the calls."""
         if not items:
             return []
         out: list[T | None] = [None] * len(items)
-        bars = console.worker_bars(len(items), label or step, self.workers)
+        if not self.workers:
+            # Auto needs the model open (its server's copies and KV cache); a run that finds every
+            # answer in the cache opens none.
+            if all(self.key(step, messages_of(item), schema) in self.cache for item in items):
+                workers = API_AUTO_WORKERS
+            else:
+                self.workers, self.workers_note = auto_workers(self.gen)
+                self.say(f"{self.workers} calls at once: {self.workers_note}")
+                workers = self.workers
+        else:
+            workers = self.workers
+        bars = console.worker_bars(len(items), label or step, workers)
         slots = threading.local()
-        free = list(range(self.workers))
-        free_lock = threading.Lock()
+        free = list(range(workers))
+        free_lock, done_lock = threading.Lock(), threading.Lock()
 
         def work(i: int) -> None:
             if not hasattr(slots, "n"):
@@ -104,11 +149,14 @@ class LLMCalls:
                     slots.n = free.pop() if free else 0
             bars.status(slots.n, f"{step} {i + 1}")
             out[i] = self.one(step, messages_of(items[i]), schema)
-            bars.note = f"cached {self.counts['cached']}, called {self.counts['called']}, failed {self.counts['failed']}"
+            with done_lock:
+                more = on_done(i, out[i]) if on_done else None
+            bars.note = (f"cached {self.counts['cached']}, called {self.counts['called']}, failed {self.counts['failed']}"
+                         + (f" | {more}" if more else ""))
             bars.done(slots.n, str(i), "ok" if out[i] is not None else "failed", ok=out[i] is not None)
 
         try:
-            with ThreadPoolExecutor(self.workers) as pool:
+            with ThreadPoolExecutor(workers) as pool:
                 list(pool.map(work, range(len(items))))
         finally:
             bars.close()
@@ -116,4 +164,5 @@ class LLMCalls:
 
     def report(self) -> dict:
         tokens = self._gen.token_meter.snapshot() if self._gen is not None else None
-        return {"model": self.model, **self.counts, "errors": self.errors, "tokens": tokens}
+        return {"model": self.model, "workers": self.workers or None, "workers_chosen": self.workers_note or None,
+                **self.counts, "errors": self.errors, "tokens": tokens}

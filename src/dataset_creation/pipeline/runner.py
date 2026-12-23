@@ -115,12 +115,12 @@ def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int |
     """Run the stages; returns the failures (dataset -> what failed), empty when all went well.
     ``datasets`` are those of the per-dataset stages; the shared stages always take all. An LLM the
     stages opened (a vLLM server) is closed at the end, also on an error."""
-    import llm
+    import generator
 
     try:
         return _run(stages, datasets, config, limit, overrides)
     finally:
-        llm.close_shared()
+        generator.close_shared()
 
 
 def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None,

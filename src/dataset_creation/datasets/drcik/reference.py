@@ -1,4 +1,4 @@
-"""Stage reference for Dr-CiK: y_hat from forecast sentences in its distractor documents. No judge yet.
+"""Stage reference for Dr-CiK: y_hat from forecast sentences in its distractor documents.
 
 What is settled. Dr-CiK has no news and no documents after the forecast: the outcome is the future
 series itself. So, unlike the other datasets:
@@ -16,6 +16,11 @@ names the series' entity. Sentences with a condition, a negation, a part of the 
 or a level without a comparison ("remain low", "stabilize at a higher level") are left out. When the
 sentences do not all give the same direction the case is open. The distractors are written to mislead, so
 a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
+
+The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for the cases the rules leave
+open, where the series of the entity is heading over the forecast window (``judge_target``); it reads the
+distractor documents that name the entity (``judge_reads``), and its answer counts when it is one of the
+three directions (``judge_value``).
 """
 
 import json
@@ -112,6 +117,23 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     if len(said) != 1:
         return still_open(**({"forecasts_disagree": sorted(said)} if said else {}))
     return found(out, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
+
+
+def judge_target(case: Case) -> dict | None:
+    series = _series(case)
+    m = re.search(r" be from (.+?) to (.+?) \(", case.question)
+    if not series or not m:
+        return None
+    return {"series": series, "entity": case.meta["entity"]["name"], "window": f"{m.group(1)} to {m.group(2)}"}
+
+
+def judge_reads(case: Case, candidate) -> bool:
+    return candidate.role == "distractor" and case.meta["entity"]["name"].lower() in f"{candidate.title}\n{candidate.excerpt}".lower()
+
+
+def judge_value(case: Case, value: str) -> str | None:
+    said = re.sub(r"[^a-z]", "", value.lower())
+    return said if said in OPTIONS else None
 
 
 def direction(history: list[float], future: list[float], band_std: float) -> str | None:

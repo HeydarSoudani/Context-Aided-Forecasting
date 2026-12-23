@@ -1,0 +1,7 @@
+Target: $target
+Answer form: $answer_form
+
+Passage ($date): $title
+$passage
+
+Label the passage.

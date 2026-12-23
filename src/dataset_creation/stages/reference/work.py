@@ -19,8 +19,10 @@ class Work:
     known: str                       # the day the outcome became known
     found: Found | None = None       # step rules, then step judge: found, impossible or open
     part: str = "rules"              # which of the two said so
+    judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
+    unit: float = 1.0                # the unit a numeric y is in (1,000: "142" stands for 142,000)
 
     @property
     def answer_type(self) -> str:
@@ -39,8 +41,10 @@ class State:
     dates: dict[str, list[str]]      # case_id -> the sorted dates of its documents
     todo: list[Work] = field(default_factory=list)      # step prepare
     by_rules: dict | None = None     # step rules: its tally
-    by_judge: dict | None = None     # step judge: its tally; None when it did not run
+    by_judge: dict | None = None     # step judge: its tally of the open cases; None when it did not run
     judged: list[Work] = field(default_factory=list)    # the cases the judge was asked about
+    passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
+    judge_report: dict | None = None  # how many cases and passages, the labels
     calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls)
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
     kept: list[Case] = field(default_factory=list)      # step check: those that pass

@@ -12,7 +12,7 @@
 #   STAGE=corpus bash scripts/experiments/run_build_dataset.sh                       # all datasets
 #   STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh                # rules only, no LLM
 #   STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the judge, on a GPU
-#   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
+#   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
 #
 # Partition. Everything that calls no LLM runs on staging: it has internet (stage source needs it) and it
 # is the CPU partition this account can submit to. BACKEND turns on the LLM part of the stages reference,
@@ -24,7 +24,9 @@
 #                                    the config), so the stage's files are always written; it is
 #                                    resumable: a run that stopped there is simply run again
 #   corpus    4 h   32 CPUs  84 GB   corpus.workers months of forecast-news in memory at once
-#   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU
+#   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU.
+#                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
+#                                    once grow with them (--llm-workers 0 = auto)
 #   the same stages without BACKEND (rules only): 1 h, 8 CPUs, 32 GB
 #   export    2 h    8 CPUs  16 GB
 # A run that includes source and corpus (STAGE=all, source:corpus) gets the larger of each.
@@ -41,9 +43,9 @@ DATASET=${DATASET-}                        # for the stages after corpus: openfo
 LIMIT=${LIMIT-}                            # empty = all cases; else at most N per dataset and stage, written to data_build/_limit/
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
-MODEL=${MODEL-}                            # empty = llm.model of the config; else --model (needs BACKEND)
-BACKEND=${BACKEND-}                        # empty = rules only, no LLM; vllm | api: --backend
-WORKERS=${WORKERS-}                        # LLM calls at once: --workers
+MODEL=${MODEL-}                            # empty = the backend's default model (build_dataset.py); else --llm-model
+BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-backend none); vllm | api
+WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
 
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
@@ -56,7 +58,7 @@ case "$STAGE" in
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
-if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): without it no LLM is called" >&2; exit 1; fi
+if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
 if [[ "$LLM_STAGE" == 1 && "$BACKEND" == vllm ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
 PARTITION=${PARTITION-$D_PARTITION}
 GPUS=${GPUS-$D_GPUS}
@@ -77,7 +79,7 @@ fi
 source scripts/_activate.sh
 if [[ "${GPUS:-0}" -gt 0 ]] || nvidia-smi -L >/dev/null 2>&1; then
     module load CUDA/12.8.0 2>/dev/null
-    # vLLM is not in this project's venv: the server runs with DRA_Uncertainty's (src/llm/server.py)
+    # vLLM is not in this project's venv: the server runs with DRA_Uncertainty's (src/generator/vllm_server/process.py)
     export CAF_VLLM_PYTHON="${CAF_VLLM_PYTHON:-/projects/0/prjs0834/heydars/DRA_training/venvs/dra313_vllm034/bin/python}"
     export HF_HOME="${HF_HOME:-/projects/0/prjs0834/heydars/.cache/huggingface}"
     export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-/projects/0/prjs0834/heydars/.cache/vllm}"
@@ -88,4 +90,4 @@ echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${DATA
 
 python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
-    ${MODEL:+--model "$MODEL"} ${BACKEND:+--backend "$BACKEND"} ${WORKERS:+--workers "$WORKERS"}
+    --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"}

@@ -32,6 +32,23 @@ def numbers(infos: list[dict]) -> dict:
     return {k: quartiles(v) for k, v in out.items()}
 
 
+def rules_vs_judge(kept: list[Case]) -> dict | None:
+    """Of the kept cases the rules found and the judge also read: does the judge's view at T0 give the
+    same y_hat?"""
+    seen = [c.meta["reference"]["judge"].get("agrees") for c in kept if "at_t0" in (c.meta["reference"].get("judge") or {})]
+    return {"agree": seen.count(True), "disagree": seen.count(False), "no_statement": seen.count(None)} if seen else None
+
+
+def check_view(case: Case) -> dict:
+    """to_check.jsonl: what a reader needs to check the y_hat and T0 of a case."""
+    r, info = case.reference, case.meta["reference"]
+    judge = info.get("judge")
+    return {"case_id": case.case_id, "question": case.question, "options": case.options,
+            "y": info["y"], "y_hat": r.value, "quote": r.quote, "by": r.holder or r.kind, "source": r.source, "doc_id": r.doc_id,
+            "date": r.date, "t0": case.t0, "known": info.get("known"), "part": info.get("part"),
+            **({"judge_at_t0": judge.get("at_t0"), "judge_agrees": judge.get("agrees")} if judge and "at_t0" in judge else {})}
+
+
 def metrics(state: State) -> dict:
     kept = state.kept
     part = {w.case.case_id: w.part for w in state.todo}
@@ -39,6 +56,8 @@ def metrics(state: State) -> dict:
         "cases": len(state.eligible),
         "rules": state.by_rules,
         "judge": state.by_judge,
+        "judge_passages": state.judge_report,
+        "rules_vs_judge": rules_vs_judge(kept),
         "with_y_hat": len(kept),
         "y_hat_by_part": dict(Counter(part[c.case_id] for c in kept)),
         "y_hat_kind": dict(Counter(c.reference.kind for c in kept).most_common()),
