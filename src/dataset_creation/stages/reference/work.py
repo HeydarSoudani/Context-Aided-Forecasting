@@ -20,7 +20,7 @@ class Work:
     rules: Found | None = None       # step rules: what the dataset's rules said (kept when the judge takes the case over)
     found: Found | None = None       # step rules, then step judge: found, impossible or open
     part: str = "rules"              # which of the two said so
-    asked: tuple[str, str] | None = None   # step judge: (the target, the answer form) its passages are read for
+    asked: tuple[str, str] | None = None   # step judge: (the question, the answer form) its passages are read for
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation

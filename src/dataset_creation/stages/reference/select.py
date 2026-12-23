@@ -184,8 +184,8 @@ def run(state: State) -> None:
             info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
         if w.unit != 1:
             info["unit"] = w.unit
-        if w.asked:   # the judge's target for the case and, when it ran, what it read (also when the rules decide)
-            info["judge"] = {"target": w.asked[0], "answer_form": w.asked[1],
+        if w.asked:   # the judge's question for the case and, when it ran, what it read (also when the rules decide)
+            info["judge"] = {"question": w.asked[0], "answer_form": w.asked[1],
                              **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
         if r.status != FOUND:
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")

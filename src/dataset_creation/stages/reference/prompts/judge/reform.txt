@@ -1,61 +1,48 @@
----target_revenue---
-the total revenue $company is expected to report for its fiscal quarter ending $quarter_end: the analyst consensus, or the company's own guidance
+---question_revenue---
+What total revenue will $company report for its fiscal quarter ending $quarter_end?
 ---answer_revenue---
-a dollar amount of revenue, as the passage writes it; for a range, both ends (for example "$$42.5 billion to $$45.5 billion")
----target_change---
-the change of $entity in $month from the month before that was expected before the figure was published: the consensus forecast of the monthly change
+a dollar amount, as the passage writes it; for a range, both ends (for example "$$42.5 billion to $$45.5 billion")
+---question_change---
+By how much will $entity change in $month from the month before?
 ---answer_change---
 a percentage change on the month before, as the passage writes it (for example "0.3%"); a fall with a minus sign ("-0.2%")
----target_jobs---
-the number of jobs US nonfarm payrolls were expected to add in $month, before the figure was published: the consensus forecast
+---question_jobs---
+How many jobs will US nonfarm payrolls add in $month?
 ---answer_jobs---
-a number of jobs, as the passage writes it (for example "110,000"); a loss of jobs with a minus sign ("-20,000")
----target_figure---
-the value of $entity for $month that was expected before the figure was published: the consensus forecast of the level, not of its change
+a number of jobs, as the passage writes it (for example "110,000"); a loss with a minus sign ("-20,000")
+---question_figure---
+What will the level of $entity be for $month?
 ---answer_figure---
 a level with its unit, as the passage writes it (for example "4.2%" or "1.35 million units")
----target_price---
-the level $entity was expected to be at by the end of $month
+---question_price---
+What level will $entity be at by the end of $month?
 ---answer_price---
 a level with its unit, as the passage writes it (for example "4.25%" or "$$68 a barrel")
 ---rules---
-- The period must be the target's: a forecast for another month, another quarter or the full year is NO_OTHER_TARGET. When the passage does not say which period a forecast is for, it is the next one to be published after the passage's date.
-- The quantity must be the target's. A year-over-year change when the target is the change on the month before, a segment's revenue or earnings per share when the target is total revenue, a yearly average or a level "in the coming years" when the target is the end of a month: NO_OTHER_TARGET.
-- Take the consensus over a single analyst, and a company's own guidance when the passage gives no consensus. If the passage gives both for the target, take the consensus.
-- A figure the passage reports as published ("revenue came in at", "the economy added", "closed the month at") is the outcome: NO_REPORTS_OUTCOME.
+- When the passage does not say which period a forecast is for, it is the next one to be published after the passage's date.
+- Take the analyst consensus over a single analyst and over the company's own guidance. Take the guidance when the passage gives no consensus.
 ---examples---
-Target: the total revenue Brightwell Inc. is expected to report for its fiscal quarter ending 2024-09-30: the analyst consensus, or the company's own guidance
-Answer form: a dollar amount of revenue, as the passage writes it; for a range, both ends (for example "$42.5 billion to $45.5 billion")
+Question: What total revenue will Brightwell Inc. report for its fiscal quarter ending 2024-09-30?
+Answer form: a dollar amount, as the passage writes it; for a range, both ends (for example "$42.5 billion to $45.5 billion")
 
 Passage (2024-10-21): Brightwell earnings preview: what to watch
 Brightwell reports third-quarter results on Thursday. Analysts polled by FactView expect revenue of $18.4 billion, up 9% from a year earlier, and earnings of $1.12 a share. Cloud revenue is seen at $6.1 billion.
 
 Output:
-{"reason": "The passage gives the analyst consensus for Brightwell's total revenue in the quarter about to be reported.", "label": "EXPECTS", "value": "$18.4 billion", "quote": "Analysts polled by FactView expect revenue of $18.4 billion"}
+{"quote": "Analysts polled by FactView expect revenue of $18.4 billion", "reason": "The passage gives the analyst consensus for Brightwell's total revenue in the quarter about to be reported.", "label": "EXPECTATION", "value": "$18.4 billion"}
 
-Target: the change of United States retail sales in February 2025 from the month before that was expected before the figure was published: the consensus forecast of the monthly change
-Answer form: a percentage change on the month before, as the passage writes it (for example "0.3%"); a fall with a minus sign ("-0.2%")
+The same question, another passage:
 
-Passage (2025-03-17): Retail sales rebound less than forecast
-U.S. retail sales rose 0.2% in February, the Commerce Department said on Monday. Economists polled by the agency had forecast a 0.6% gain.
-
-Output:
-{"reason": "The passage reports the published February figure and only recalls the forecast.", "label": "NO_REPORTS_OUTCOME", "value": null, "quote": "U.S. retail sales rose 0.2% in February"}
-
-Target: the level United States 10-year Treasury yield was expected to be at by the end of May 2025
-Answer form: a level with its unit, as the passage writes it (for example "4.25%" or "$68 a barrel")
-
-Passage (2025-05-06): Strategists trim rate calls
-Strategists at Norvale now see the 10-year Treasury yield ending the year at 3.9%, down from 4.2% in their previous call. They expect two rate cuts before December.
+Passage (2024-09-05): Brightwell lifts its outlook
+Brightwell raised its full-year revenue guidance to between $71 billion and $73 billion on Thursday. The chief executive said demand for its cloud services remains strong. The shares rose 3% in early trading.
 
 Output:
-{"reason": "The forecast is for the end of the year, not the end of May.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
+{"quote": null, "reason": "The guidance is for the full year, not for the quarter ending 2024-09-30.", "label": "NONE", "value": null}
 
-Target: the number of jobs US nonfarm payrolls were expected to add in April 2025, before the figure was published: the consensus forecast
-Answer form: a number of jobs, as the passage writes it (for example "110,000"); a loss of jobs with a minus sign ("-20,000")
+The same question, another passage:
 
-Passage (2025-04-28): Week ahead: jobs report in focus
-Friday's jobs report is the main event of the week. Hiring could slow if tariffs weigh on employers, and some economists warn the unemployment rate may tick up.
+Passage (2024-10-24): Brightwell tops estimates
+Brightwell's third-quarter revenue came in at $18.9 billion, the company said on Thursday. Analysts had expected $18.4 billion. Cloud revenue grew 14%.
 
 Output:
-{"reason": "The passage speaks of what could happen and gives no forecast number of jobs.", "label": "NO_EXPECTATION", "value": null, "quote": null}
+{"quote": "Brightwell's third-quarter revenue came in at $18.9 billion", "reason": "The passage reports the published revenue of the quarter and only recalls the consensus.", "label": "OUTCOME", "value": null}

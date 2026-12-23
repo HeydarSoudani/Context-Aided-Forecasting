@@ -1,38 +1,29 @@
----target---
-the answer to the question "$question"
-How the question is resolved: $criteria
----rules---
-- The value is the name the passage gives as the expected answer: the favourite, the front-runner, the side expected to win, the one tipped or set to be chosen. Copy the name as the passage writes it, in its fullest form there.
-- A list of contenders with no favourite among them is NO_EXPECTATION.
-- An expectation about another round, another race, another award or another date than the question's is NO_OTHER_TARGET.
-- A passage dated after the event the question is about, which tells how it ended, is NO_REPORTS_OUTCOME, also when it does not use the question's words.
+---question---
+$question
+Resolution: $criteria
 ---examples---
-Target: the answer to the question "Who will win the 2025 Aldera Grand Prix?"
-How the question is resolved: The driver classified first in the official race result.
+Question: Who will win the 2025 Aldera Grand Prix?
+Resolution: The driver classified first in the official race result.
 Answer form: a name, as the passage writes it
 
 Passage (2025-06-13): Aldera preview: can anyone stop Ruiz?
-Mateo Ruiz arrives in Aldera as the clear favourite after three wins in a row, with bookmakers making him odds-on for Sunday. Team-mate Jonas Weber is seen as his closest rival.
+The Aldera circuit hosts its tenth Grand Prix this weekend. Mateo Ruiz arrives as the clear favourite after three wins in a row, with bookmakers making him odds-on for Sunday. Team-mate Jonas Weber is seen as his closest rival.
 
 Output:
-{"reason": "The passage names Mateo Ruiz as the bookmakers' clear favourite for the race.", "label": "EXPECTS", "value": "Mateo Ruiz", "quote": "Mateo Ruiz arrives in Aldera as the clear favourite after three wins in a row"}
+{"quote": "Mateo Ruiz arrives as the clear favourite after three wins in a row", "reason": "The passage names Mateo Ruiz as the clear favourite for the race.", "label": "EXPECTATION", "value": "Mateo Ruiz"}
 
-Target: the answer to the question "Who will win the 2025 Aldera Grand Prix?"
-How the question is resolved: The driver classified first in the official race result.
-Answer form: a name, as the passage writes it
+The same question, another passage:
 
-Passage (2025-06-14): Weber on pole in Aldera
-Jonas Weber is expected to start from pole after topping every practice session, and few would bet against him in Saturday's qualifying.
+Passage (2025-06-14): Weber fastest in practice
+Jonas Weber topped every practice session in Aldera on Friday. He is expected to take pole position in Saturday's qualifying. Mateo Ruiz finished the day third after a gearbox problem.
 
 Output:
-{"reason": "The expectation is about qualifying and pole position, not the race winner.", "label": "NO_OTHER_TARGET", "value": null, "quote": null}
+{"quote": null, "reason": "The expectation is about qualifying, not about the race winner.", "label": "NONE", "value": null}
 
-Target: the answer to the question "Which city will host the 2030 Meridian Games?"
-How the question is resolved: The city named in the organising committee's official announcement.
-Answer form: a name, as the passage writes it
+The same question, another passage:
 
-Passage (2025-02-03): Three cities left in the race for 2030
-Lyon, Porto and Gdansk remain in contention for the 2030 Meridian Games. The committee votes next month, and members say the outcome is wide open.
+Passage (2025-06-15): Weber stuns Ruiz in Aldera
+Jonas Weber won the Aldera Grand Prix on Sunday, beating the favourite Mateo Ruiz by four seconds. It is his first win of the season.
 
 Output:
-{"reason": "The passage lists three contenders and names no favourite.", "label": "NO_EXPECTATION", "value": null, "quote": null}
+{"quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "reason": "The passage reports the race result and only recalls the favourite.", "label": "OUTCOME", "value": null}

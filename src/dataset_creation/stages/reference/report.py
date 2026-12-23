@@ -51,12 +51,12 @@ def rules_vs_judge(cases: list[Case], kept: list[Case]) -> dict | None:
 OWN_KEYS = ("part", "y", "known", "judge")
 #: ... and what is only for a reader: in the case's file, not in its row.
 READ_ONLY = ("timeline",)
-JUDGE_READ_ONLY = ("target", "answer_form")
+JUDGE_READ_ONLY = ("question", "answer_form")
 
 
 def row(case: Case) -> dict:
     """reference.jsonl: what the stage decided about a case, and nothing the case already holds or only
-    a reader needs (the timeline, the judge's target, the passages: the case's file, ``case_view``).
+    a reader needs (the timeline, the judge's question, the passages: the case's file, ``case_view``).
 
         task2_excluded  None, or "reference/<reason>"
         part            rules | judge: which of them found the expectations (None: nobody)
@@ -95,7 +95,7 @@ def case_view(case: Case, w: Work | None, passages: list, ran: bool) -> dict:
                    T0, y_hat (the ``Reference``), the deviation, ``info``
         rules      what the dataset's rules said: found, impossible or open, the reason, how many
                    expectations and of which kinds
-        judge      the target and the answer form its passages were read for and, when it ran
+        judge      the question and the answer form its passages were read for and, when it ran
                    (``ran``), what it found (as ``judge`` of the row)
         timeline   the prevailing expectation day by day: [date, value, support, wrong]
         passages   what the judge read, by date: the document, the judge's answer on it and what came

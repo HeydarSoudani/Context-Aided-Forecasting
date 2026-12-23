@@ -14,8 +14,7 @@ Two kinds of folder:
                  system.txt     the task, with ``{placeholder}`` lines the variant fills
                  user.txt       the user message, with ``$name`` placeholders
                  <variant>.txt  ``---name---`` sections: those of ``fills`` go into the system prompt
-                                (``- `` lines numbered after its last numbered rule), the others are
-                                parts the code fills itself (``Variant.part``: ``$name`` placeholders)
+                                as they are, the others are parts the code fills itself (``Variant.part``: ``$name`` placeholders)
 
              ``variants(folder, ...)`` builds every variant when it is called, at import of the step,
              and fails there on a file with text before its first section, a section it does not
@@ -33,7 +32,6 @@ from pathlib import Path
 from string import Template
 
 _SECTION = re.compile(r"^---(\w+)---$", re.MULTILINE)
-_RULE_NUMBER = re.compile(r"^(\d+)\. ", re.MULTILINE)
 
 
 @lru_cache(maxsize=None)
@@ -74,19 +72,6 @@ class Variant:
                 {"role": "user", "content": self.user.substitute(values).strip()}]
 
 
-def _numbered(core: str, placeholder: str, body: str) -> str:
-    """The ``- `` lines of ``body`` numbered after the last numbered rule of ``core`` before the placeholder."""
-    numbers = _RULE_NUMBER.findall(core[:core.index("{" + placeholder + "}")])
-    if not numbers:
-        return body
-    n, lines = int(numbers[-1]), body.split("\n")
-    for i, line in enumerate(lines):
-        if line.startswith("- "):
-            n += 1
-            lines[i] = f"{n}. {line[2:]}"
-    return "\n".join(lines)
-
-
 def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = (), parts: tuple[str, ...] = (),
              skip: tuple[str, ...] = ()) -> dict[str, Variant]:
     """Every variant of a folder. ``fills``: section name -> the ``{placeholder}`` of system.txt it fills;
@@ -116,6 +101,6 @@ def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = ()
             body = found.get(name, "")
             if not body:
                 system = system.replace("{" + placeholder + "}\n", "")
-            system = system.replace("{" + placeholder + "}", _numbered(system, placeholder, body) if body else "")
+            system = system.replace("{" + placeholder + "}", body)
         out[path.stem] = Variant(path.stem, system, user, own)
     return out

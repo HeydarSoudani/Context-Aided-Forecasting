@@ -18,7 +18,7 @@ sentences do not all give the same direction the case is open. The distractors a
 a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
 
 The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for the cases the rules leave
-open, where the series of the entity is heading over the forecast window (``judge_target``); it reads the
+open, where the series of the entity is heading over the forecast window (``judge_question``); it reads the
 distractor documents that name the entity (``judge_reads``), and its answer counts when it is one of the
 three directions (``judge_value``).
 """
@@ -119,7 +119,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     return found(out, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
 
 
-def judge_target(case: Case) -> dict | None:
+def judge_question(case: Case) -> dict | None:
     series = _series(case)
     m = re.search(r" be from (.+?) to (.+?) \(", case.question)
     if not series or not m:

@@ -9,7 +9,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open                    (rules.py)
   3. judge     one task for every dataset: an LLM reads one passage at a time and says whether it
-               states what was expected of the case's target, and which value. The passages are
+               states an expectation for the case's question, and which value. The passages are
                prepared always, read only with an --llm-backend; an open case becomes found or stays open.
                It reads the cases the rules found too: their statements are only recorded, the rules
                keep the y_hat                                                       (judge.py)
@@ -19,7 +19,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                file per case, to read: the decision, the timeline, the passages the judge reads and
                its answers), funnel.json                                            (write.py)
 
-The rules are the dataset's, and of the judge its target, its passages and the form of its values
+The rules are the dataset's, and of the judge its question, its passages and the form of its values
 (datasets/<name>/reference.py; the wording: prompts/judge/<name>.txt); what it provides, and the defaults:
 contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by the
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),

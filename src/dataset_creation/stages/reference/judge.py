@@ -1,25 +1,25 @@
 """Stage reference, step judge: what the passages of the cases say was expected. One task for every
-dataset; only the wording of the target and a few rules and examples are the dataset's.
+dataset; only the wording of the question, a rule or two and the examples are the dataset's.
 
-The judge reads one passage at a time and answers a closed question: does it state what someone
-expected the target to be? It never picks y_hat or T0 (step select does, from the dated statements this
+The judge reads one passage at a time and answers a closed question: does it state an expectation for
+the case's question? It never picks y_hat or T0 (step select does, from the dated statements this
 step returns) and never sees y, the dataset's reasoning or the outcome documents.
 
-  the cases     every case the rules did not call impossible, for which the dataset words a target
-                (``judge_target``, contract.py; default: the question): the open ones, and those the
-                rules found
+  the cases     every case the rules did not call impossible, for which the dataset words a question
+                (``judge_question``, contract.py; default: the case's own): the open ones, and those
+                the rules found
   the passages  the case's candidate documents (candidates.py: its own and the selected articles,
                 dated before the outcome was known, with an expectation word, that the dataset
                 reads for the case: ``judge_reads``)
-  the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the target
-                (``---target---`` or ``---target_<kind>---``), the answer form (``---answer...---``, else
-                answer_forms.txt by answer type), its rules and its examples
-  the answer    reason, label (``Label``), value, quote
+  the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
+                (``---question---`` or ``---question_<kind>---``), the answer form (``---answer...---``,
+                else answer_forms.txt by answer type), its rules, if any, and its examples
+  the answer    quote, reason, label (``Label``: EXPECTATION, OUTCOME or NONE), value
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
-  - an EXPECTS or NO_REPORTS_OUTCOME answer whose quote is not in the passage is dropped
+  - an EXPECTATION or OUTCOME answer whose quote is not in the passage is dropped
     (``quote_not_in_passage``);
-  - the value of an EXPECTS answer is put in the question's form (``judge_value``; one that cannot be
+  - the value of an EXPECTATION answer is put in the question's form (``judge_value``; one that cannot be
     is dropped, ``value_not_usable``) and becomes a dated statement;
   - the earliest passage that reports the outcome moves the day the outcome was known to its date
     (not for a dataset that fixes T0), and later statements are dropped
@@ -30,7 +30,7 @@ compares what they say, day by day, with what the rules say (``select.versus``):
 A passage whose call failed counts as not read; the case records how many (``failed``).
 
 The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
-its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The target and
+its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The question and
 the answer form are the case's (``Work.asked``), written once at the top of that file.
 """
 
@@ -52,18 +52,18 @@ from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, 
 from dataset_creation.stages.reference.work import State, Work
 
 HERE = Path(__file__).parent / "prompts" / "judge"
-Label = Literal["EXPECTS", "NO_REPORTS_OUTCOME", "NO_OTHER_TARGET", "NO_EXPECTATION"]
-EXPECTS, OUTCOME = "EXPECTS", "NO_REPORTS_OUTCOME"
+Label = Literal["EXPECTATION", "OUTCOME", "NONE"]
+EXPECTATION, OUTCOME = "EXPECTATION", "OUTCOME"
 FORMS = {name: Template(body) for name, body in prompts.sections(HERE / "answer_forms.txt").items()}
 PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",),
-                           parts=("target", "answer"), skip=("answer_forms",))
+                           parts=("question", "answer"), skip=("answer_forms",))
 
 
 class Answer(BaseModel):
+    quote: str | None = None
     reason: str = ""
     label: Label
     value: str | None = None
-    quote: str | None = None
 
 
 @dataclass
@@ -78,7 +78,7 @@ class Passage:
     role: str
     title: str
     text: str
-    target: str
+    question: str
     answer_form: str
     answer: Answer | None = None
     value: str | None = None       # the answer's value in the question's form
@@ -101,11 +101,11 @@ def blind(case: Case) -> Case:
     return replace(case, answer="", intermediate={}, docs=[d for d in case.docs if d.role != "outcome"])
 
 
-def wording(prompt: prompts.Variant, w: Work, target: dict) -> tuple[str, str] | None:
-    """(the target, the answer form) of a case; None when its answer type has no form."""
-    values = dict(target)
+def wording(prompt: prompts.Variant, w: Work, question: dict) -> tuple[str, str] | None:
+    """(the question, the answer form) of a case; None when its answer type has no form."""
+    values = dict(question)
     kind = values.pop("kind", None)
-    text = prompt.part(f"target_{kind}" if kind else "target", **values)
+    text = prompt.part(f"question_{kind}" if kind else "question", **values)
     own = next((n for n in ((f"answer_{kind}",) if kind else ()) + ("answer",) if n in prompt.parts), None)
     if own:
         return text, prompt.part(own, **values)
@@ -125,21 +125,21 @@ def quoted(quote: str | None, text: str) -> bool:
 
 
 def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
-    """The cases with a target (not those the rules call impossible), each with its passages."""
+    """The cases with a question (not those the rules call impossible), each with its passages."""
     hooks, prompt = state.hooks, PROMPTS[state.ctx.dataset]
     asked = []
     for w in (w for w in state.todo if w.found.status != IMPOSSIBLE):
-        target = hooks.judge_target(blind(w.case))
-        said = wording(prompt, w, target) if target is not None else None
+        question = hooks.judge_question(blind(w.case))
+        said = wording(prompt, w, question) if question is not None else None
         if said:
             asked.append((w, said))
     known = {w.case.case_id: w.known for w, _ in asked}
     picked, state.steps["judge"]["candidates"] = candidates.gather(
         [blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks, state.selected, known)
     out = []
-    for w, (target, form) in asked:
-        cid, w.asked = w.case.case_id, (target, form)
-        out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, target, form)
+    for w, (question, form) in asked:
+        cid, w.asked = w.case.case_id, (question, form)
+        out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, question, form)
                         for c in picked[cid]]))
     return out
 
@@ -153,12 +153,12 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
         a = p.answer
         if a is None:
             p.used = "failed"
-        elif a.label in (EXPECTS, OUTCOME) and not quoted(a.quote, p.text):
+        elif a.label in (EXPECTATION, OUTCOME) and not quoted(a.quote, p.text):
             p.used = "quote_not_in_passage"
         elif a.label == OUTCOME:
             p.used = "outcome"
             reported.append(p.date)
-        elif a.label == EXPECTS:
+        elif a.label == EXPECTATION:
             p.value = hooks.judge_value(case, a.value or "")
             if not p.value or not p.date:
                 p.used = "value_not_usable"
@@ -187,7 +187,7 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
 
 def run(state: State) -> None:
     """The step's counts (``state.steps["judge"]``): ``read``, whether it ran, or why not; the cases
-    (open after the rules, with a target, of them open, without a passage); the passages, and the
+    (open after the rules, with a question, of them open, without a passage); the passages, and the
     documents behind them (``candidates``: read, and not read by reason); once it ran, the labels, what
     came of the passages (``used``), the open cases it found, and the cases with an outcome reported
     early or with failed calls."""
@@ -204,8 +204,8 @@ def run(state: State) -> None:
     asked = prepare(state)
     state.passages = [p for _, ps in asked for p in ps]
     asked_open = sum(w.found.status == OPEN for w, _ in asked)
-    counts["cases"].update(with_target=len(asked), with_target_open=asked_open,
-                           with_target_found_by_rules=len(asked) - asked_open, without_passage=sum(not ps for _, ps in asked))
+    counts["cases"].update(with_question=len(asked), with_question_open=asked_open,
+                           with_question_found_by_rules=len(asked) - asked_open, without_passage=sum(not ps for _, ps in asked))
     counts["passages"] = len(state.passages)
     counts["candidates"] = counts.pop("candidates")   # after the passages they explain
     if not ctx.cfg["llm"].get("backend"):
@@ -229,7 +229,7 @@ def run(state: State) -> None:
         return ", ".join(f"{k} {v}" for k, v in labels.most_common())
 
     state.calls.run("judge", state.passages, lambda p: prompt.messages(
-        target=p.target, answer_form=p.answer_form, date=p.date or "undated", title=p.title or "(no title)", passage=p.text),
+        question=p.question, answer_form=p.answer_form, date=p.date or "undated", title=p.title or "(no title)", passage=p.text),
         Answer, on_done=read)
     for w, ps in asked:
         if not ps:

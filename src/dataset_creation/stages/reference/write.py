@@ -6,7 +6,7 @@ written once.
                        deviation (``report.row``). The stages after read the cases with these rows laid
                        over them (``report.apply``)
     cases/<case>.json  one file per case of reference.jsonl, to read by hand: the question, the decision,
-                       what the rules said, the judge's target, the timeline, and every passage the judge
+                       what the rules said, the judge's question, the timeline, and every passage the judge
                        reads with its answer (``report.case_view``; the name: ``paths.case_name``).
                        Which to read first: ``to_read`` of funnel.json
     funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner

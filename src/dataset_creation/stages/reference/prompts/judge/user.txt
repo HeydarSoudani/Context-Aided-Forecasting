@@ -1,7 +1,7 @@
-Target: $target
+Question: $question
 Answer form: $answer_form
 
 Passage ($date): $title
 $passage
 
-Label the passage.
+Judge the passage.

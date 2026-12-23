@@ -8,8 +8,8 @@ The two parts that find what was expected:
                            dataset's documents. It may see y. Without it every case is open.
 The judge (step 3, judge.py) is one task for every dataset; a dataset only says what it is asked about:
 
-    judge_target(case) -> dict | None   the values of the target's wording in prompts/judge/<dataset>.txt
-                           (``$name`` of its ``---target---``; with "kind": of ``---target_<kind>---``
+    judge_question(case) -> dict | None   the values of the question's wording in prompts/judge/<dataset>.txt
+                           (``$name`` of its ``---question---``; with "kind": of ``---question_<kind>---``
                            and ``---answer_<kind>---``); None: the judge is not asked about the case.
                            ``case`` comes without y, the dataset's reasoning and the outcome documents;
                            nothing of ``meta`` that tells the outcome may go in. Default: the question
@@ -104,8 +104,8 @@ def still_open(**info) -> Found:
     return Found(OPEN, info=info)
 
 
-def question_target(case: Case) -> dict:
-    """The default target of the judge: the question and how it is resolved (HTML tags removed)."""
+def default_question(case: Case) -> dict:
+    """The default question of the judge: the question and how it is resolved (HTML tags removed)."""
     criteria = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", case.resolution_criteria or "")).strip()
     return {"question": case.question.strip(), "criteria": criteria or "(not given)"}
 
@@ -114,7 +114,7 @@ class Hooks:
     USE_CORPUS = True
 
     def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "rules", "judge_target", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "fixed_t0",
+        for name in ("USE_CORPUS", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "fixed_t0",
                      "latest_date", "report"):
             if hasattr(module, name):
                 setattr(self, name, getattr(module, name))
@@ -128,8 +128,8 @@ class Hooks:
         return still_open()
 
     @staticmethod
-    def judge_target(case: Case) -> dict | None:
-        return question_target(case)
+    def judge_question(case: Case) -> dict | None:
+        return default_question(case)
 
     @staticmethod
     def judge_reads(case: Case, title: str, text: str) -> bool:

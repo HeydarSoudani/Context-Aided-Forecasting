@@ -13,7 +13,7 @@ each about a figure somebody publishes expectations of:
 The others (yields, indices, spreads, volatility, other macro series, the other companies) are open.
 
 For the open cases the judge (stages/reference/judge.py, prompts/judge/reform.txt) is asked for the
-figure itself, which the annotations name (``judge_target``: the entity and the period of
+figure itself, which the annotations name (``judge_question``: the entity and the period of
 ``meta.finance``), by kind of family (``JUDGED``):
     revenue   the revenue expected for the company's quarter (consensus or guidance), in dollars
     change    the expected change on the month before, in percent (CPI, PCE, retail sales, ...)
@@ -365,7 +365,7 @@ def month_name(month: str) -> str:
     return f"{calendar.month_name[int(month[5:7])]} {month[:4]}"
 
 
-def judge_target(case: Case) -> dict | None:
+def judge_question(case: Case) -> dict | None:
     f, kind = case.meta["finance"], _kind(case)
     if kind is None:
         return None
