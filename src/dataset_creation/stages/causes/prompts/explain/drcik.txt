@@ -1,0 +1,41 @@
+---rules---
+- This question is about a series of measurements, and the passages were written before its outcome. So a passage that says what the series is going to do, or has begun to do, in the period asked about counts as reporting the outcome, if that is what came true; quote that sentence as "outcome_quote".
+- An error, a bug, a gap or noise in the measurements is not a cause: it changes the record, not the thing measured. Nor is a method or a pattern of the series itself (its usual seasonality).
+- If the series came back to a level it already had just before the period, the cause is what had ended, or was over, by then: say that it was over.
+
+---examples---
+All examples are about this question:
+
+Question: Did the electricity consumption of Harlow Court Offices increase, stay stable or decrease from 2025-03-02 00:00:00 to 2025-03-06 00:00:00, compared with its level just before?
+Came true: decrease: on average the series was below its level just before the window
+Had been expected: increase (forecast, on 2025-03-01)
+
+
+### Example 1
+
+Passage: Server room project: closing report
+Published: 2025-03-01
+The installation of the two server rooms at Harlow Court Offices was completed on 1 March, and the heavy cooling units used for the work have been removed. As a result, the electricity consumption of the building will fall back during the first week of March.
+
+Output:
+{"reason": "It says that the consumption will fall in the period asked about, because the installation is complete and the cooling units are gone.", "outcome_quote": "the electricity consumption of the building will fall back during the first week of March", "grade": 3, "causes": [{"quote": "The installation of the two server rooms at Harlow Court Offices was completed on 1 March, and the heavy cooling units used for the work have been removed", "cause": "The installation of the server rooms at Harlow Court Offices ended on 1 March 2025 and its cooling units were removed.", "earlier_quote": null, "earlier": null}]}
+
+
+### Example 2
+
+Passage: Meter inspection
+Published: 2025-03-01
+The meter of Harlow Court Offices recorded values that were too high in February because of a faulty sensor. The sensor has been replaced, and readings will be lower from March on.
+
+Output:
+{"reason": "It says that the readings will be lower, but because of a faulty sensor: an error of measurement is not a cause.", "outcome_quote": "readings will be lower from March on", "grade": 1, "causes": []}
+
+
+### Example 3
+
+Passage: Use of the cooling units
+Published: 2025-03-01
+The heavy cooling units at Harlow Court Offices ran day and night in the second half of February and drew a large load.
+
+Output:
+{"reason": "It describes February and does not say what the consumption does in the period asked about.", "outcome_quote": null, "grade": 0, "causes": []}

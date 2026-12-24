@@ -8,8 +8,8 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     source     case_id .. intermediate, meta; the documents
     corpus     meta["coverage"]
     reference  reference, t0, deviation, meta["reference"]
-    causes     causes
-    relevance  pre_t0_doc_ids, causes[*].gold_doc_ids, gold_doc_ids
+    causes     causes, with their developments
+    relevance  pre_t0_doc_ids, causes[*].developments[*].gold_doc_ids, gold_doc_ids
     filter     meta["difficulty"]
 
 Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that took
@@ -92,12 +92,49 @@ class Reference:
 
 
 @dataclass
+class Evidence:
+    """A sentence of a document that says a cause or a development, copied exactly (checked by code)."""
+
+    doc_id: str
+    quote: str
+    date: str | None = None        # the document's availability date
+
+
+# Where a development comes from: "stated", a document names it (as the cause itself when that held
+# before T0, or as what led to it); "hypothesised", an LLM proposed it for the cause.
+ORIGINS = ("stated", "hypothesised")
+
+
+@dataclass
+class Development:
+    """Something that happened or held before T0 and made a cause more likely: what a system should find
+    at T0, and what the pre-T0 documents are judged against."""
+
+    development_id: str            # "<cause_id>.D1"
+    text: str
+    origin: str                    # one of ORIGINS
+    link: str = ""                 # how it led to the cause, in one sentence (hypothesised)
+    evidence: list[Evidence] = field(default_factory=list)   # stated: the post-outcome documents that name it
+    gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1
+
+
+@dataclass
 class Cause:
-    cause_id: str
-    text: str                                  # a development, not a restatement of the outcome
-    evidence_doc_ids: list[str] = field(default_factory=list)   # post-T0 docs it was extracted from
-    knowable_at_t0: bool | None = None         # False -> kept as a hindsight distractor
-    gold_doc_ids: list[str] = field(default_factory=list)       # pre-T0 docs with r(d, k) = 1
+    """Why y came true rather than y_hat, as a document published after the outcome says. It may have
+    happened after T0; what could be found at T0 are its developments."""
+
+    cause_id: str                  # "K1", in the order of ``sources``
+    text: str                      # one sentence, not a restatement of the outcome
+    evidence: list[Evidence] = field(default_factory=list)
+    sources: int = 0               # documents that state it, the same sentence in several counted once
+    held_before_t0: str = ""       # yes | no | unclear
+    developments: list[Development] = field(default_factory=list)
+
+
+def _cause(d: dict) -> Cause:
+    developments = [Development(**{**v, "evidence": [Evidence(**e) for e in v.get("evidence", [])]})
+                    for v in d.get("developments", [])]
+    return Cause(**{**d, "evidence": [Evidence(**e) for e in d.get("evidence", [])], "developments": developments})
 
 
 @dataclass
@@ -141,5 +178,9 @@ class Case:
         if d.get("reference") is not None:
             d["reference"] = Reference(**d["reference"])
         d["docs"] = [DocRef(**x) for x in d.get("docs", [])]
-        d["causes"] = [Cause(**x) for x in d.get("causes", [])]
+        d["causes"] = cls.causes_from(d.get("causes", []))
         return cls(**d)
+
+    @staticmethod
+    def causes_from(rows: list[dict]) -> list[Cause]:
+        return [_cause(x) for x in rows]

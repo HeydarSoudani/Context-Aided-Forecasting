@@ -1,0 +1,11 @@
+---passage_rules---
+- Rely only on the passage. Do not use your own knowledge.
+- Copy every quote exactly from the passage or its title: one sentence, or a part of one, without changing, adding or leaving out a word.
+
+---statement_wording---
+- One sentence about one thing that happened or held. Name who or what, and where; add when, if it is known.
+- State it as a fact of its own. Leave out who said or cited it ("the ministry blamed a lack of welders" is "There was a lack of welders"), the expectation ("than expected", "surprisingly") and the outcome it led to ("which caused ...").
+- Not so general that it would fit any case in any year.
+
+---json_output---
+ONLY a raw JSON object, no markdown, no code blocks.

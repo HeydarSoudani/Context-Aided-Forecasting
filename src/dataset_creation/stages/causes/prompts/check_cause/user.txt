@@ -1,0 +1,10 @@
+Question: $question
+Came true: $happened (known on $known)
+Had been expected: $expected
+T0: $t0
+
+Cause: $cause
+Quotes:
+$quotes
+
+Check the cause. Output only the JSON object.

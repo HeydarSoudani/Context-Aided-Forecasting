@@ -60,8 +60,6 @@ its case (cases/<case>.json), with the judge's answer and what came of it once i
 the answer form are the case's (``Work.asked``), written once at the top of that file.
 """
 
-import re
-import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
@@ -73,6 +71,7 @@ from pydantic import BaseModel, field_validator
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
+from dataset_creation.pipeline.quotes import quoted
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report, select, values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, shift, still_open
@@ -149,22 +148,6 @@ def wording(prompt: prompts.Variant, w: Work, question: dict) -> tuple[str, str]
         return text, prompt.part(own, **values)
     form = FORMS.get(w.answer_type)
     return None if form is None else (text, form.substitute(options=", ".join(w.framing[1])).strip())
-
-
-_SIGNS = str.maketrans("‘’“”‐‑‒–—−", "''\"\"------")
-
-
-def _plain(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text or "").translate(_SIGNS)
-    text = "".join(c for c in text if unicodedata.category(c) != "Cf")   # zero-width characters of web pages
-    return re.sub(r"\s+", " ", text).strip(" .…\"'").lower()
-
-
-def quoted(quote: str | None, text: str) -> bool:
-    """Is the quote in the passage? Case, spaces, invisible characters and the kind of quotation marks and
-    dashes aside."""
-    q = _plain(quote or "")
-    return bool(q) and q in _plain(text)
 
 
 def prepare(state: State) -> list[tuple[Work, list[Passage]]]:

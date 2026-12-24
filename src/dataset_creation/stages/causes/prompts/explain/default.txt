@@ -1,0 +1,63 @@
+---examples---
+Examples 1 to 4 are about this question:
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Came true: No
+Had been expected: Yes (statement, on 2024-09-02)
+
+
+### Example 1
+
+Passage: Maren Bridge misses its year-end opening
+Published: 2025-01-02
+The Maren Bridge did not open by the end of the year as the ministry had promised. The opening was put off after inspectors found cracks in the southern ramp in November. The ramp had been built with steel from a supplier that was under investigation since the spring. Shop owners on both banks said they would ask for compensation.
+
+Output:
+{"reason": "It reports that the bridge did not open by the end of the year and says that the cracks put the opening off.", "outcome_quote": "The Maren Bridge did not open by the end of the year", "grade": 3, "causes": [{"quote": "The opening was put off after inspectors found cracks in the southern ramp in November", "cause": "Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024.", "earlier_quote": "The ramp had been built with steel from a supplier that was under investigation since the spring", "earlier": "The supplier of the steel for the southern ramp of the Maren Bridge was under investigation from the spring of 2024."}]}
+
+
+### Example 2
+
+Passage: New year, old ferry
+Published: 2025-01-03
+With the Maren Bridge still closed at the turn of the year, the ferry carried a record number of cars on Thursday. The contractor changed its management twice last autumn.
+
+Output:
+{"reason": "It reports that the bridge is still closed, and the changes at the contractor may have played a part, but it does not say so.", "outcome_quote": "With the Maren Bridge still closed at the turn of the year", "grade": 2, "causes": []}
+
+
+### Example 3
+
+Passage: Ferry timetable for January
+Published: 2025-01-02
+The ferry will run every twenty minutes in January, as the Maren Bridge did not open in December. Tickets cost the same as last year.
+
+Output:
+{"reason": "It reports that the bridge did not open in December and gives no reason.", "outcome_quote": "the Maren Bridge did not open in December", "grade": 1, "causes": []}
+
+
+### Example 4
+
+Passage: Will the bridge open in time?
+Published: 2024-12-31
+The Maren Bridge is due to open tonight, but engineers were still at work on the ramp on Tuesday morning because of the cracks found in November.
+
+Output:
+{"reason": "It looks ahead to the opening and does not report whether the bridge opened.", "outcome_quote": null, "grade": 0, "causes": []}
+
+
+Example 5 is about this question:
+
+Question: Will consumer prices in Norvia rise by at least 0.2 percent in May from the month before?
+Came true: no (the change was 0.1 percent)
+Had been expected: yes (consensus, on 2023-06-09)
+
+
+### Example 5
+
+Passage: Norvian inflation slows
+Published: 2023-06-14
+Consumer prices in Norvia rose by 0.1% in May, half of what economists had forecast. Transport fell by 0.9% and clothing by 0.4%. Shares rose after the report.
+
+Output:
+{"reason": "It reports the change for May; the falls of transport and clothing are components of the figure, not reasons for it.", "outcome_quote": "Consumer prices in Norvia rose by 0.1% in May", "grade": 1, "causes": []}

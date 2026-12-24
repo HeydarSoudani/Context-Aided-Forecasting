@@ -1,13 +1,12 @@
 """Stage reference: what it writes about a case (its row of reference.jsonl, and the case from it
 again; its file to read, cases/<case>.json), the blocks of funnel.json, and which cases to read first."""
 
-import random
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 
+from dataset_creation.pipeline import case_files
 from dataset_creation.pipeline.funnel import prune, quartiles
-from dataset_creation.pipeline.paths import case_name
 from dataset_creation.schema import Case, Reference
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
@@ -132,7 +131,7 @@ def sections(state: State) -> dict:
         result   the cases with a y_hat: how many, by the part that found it, by kind and by source of
                  the expectation; days from T0 to T1, and every number recorded about them (quartiles)
         llm      the calls and tokens (when the judge ran)
-        to_read  the files of cases/ to read first (``to_read``)
+        to_read  the files of cases/ to read first (``pipeline/case_files.py``)
     """
     kept = state.kept
     part = {w.case.case_id: w.part for w in state.todo}
@@ -150,25 +149,5 @@ def sections(state: State) -> dict:
             "chosen": numbers([c.meta["reference"] for c in kept]),
         },
         "llm": state.calls.report() if state.calls else None,
-        "to_read": to_read(state.ctx.cfg, state.eligible),
+        "to_read": case_files.to_read(state.ctx.cfg, state.eligible, "with_y_hat"),
     })
-
-
-def to_read(cfg: dict, cases: list[Case]) -> dict:
-    """The cases to read first, as their files in cases/: every case with a y_hat, then
-    ``report.sample_size`` of the excluded ones, as many of each reason as of any other (fixed seed)."""
-    report = cfg.get("report") or {}
-    rng = random.Random(report.get("seed", 0))
-    by_reason: dict[str, list[Case]] = defaultdict(list)
-    for c in cases:
-        if c.task2_excluded:
-            by_reason[c.task2_excluded.split("/", 1)[-1]].append(c)
-    for group in by_reason.values():
-        rng.shuffle(group)
-    excluded: dict[str, list[str]] = defaultdict(list)
-    size = min(report.get("sample_size", 50), sum(map(len, by_reason.values())))
-    while sum(map(len, excluded.values())) < size:
-        for reason, group in by_reason.items():
-            if group and sum(map(len, excluded.values())) < size:
-                excluded[reason].append(f"{case_name(group.pop().case_id)}.json")
-    return {"with_y_hat": [f"{case_name(c.case_id)}.json" for c in cases if c.task2_excluded is None], "excluded": dict(excluded)}

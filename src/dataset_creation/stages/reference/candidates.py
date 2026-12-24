@@ -86,13 +86,14 @@ def question_words(case: Case) -> set[str]:
     return {w for w in WORD.findall(case.question.lower()) if w not in STOP}
 
 
-def excerpt(text: str, words: set[str], max_chars: int) -> str:
-    """The text the judge reads: all of it when short, else the best paragraphs in document order."""
+def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
+    """The text a judge reads: all of it when short, else the best paragraphs in document order: those with
+    the most ``words`` and cues (``cues(paragraph)``; default: expectation words)."""
     text = (text or "").strip()
     if len(text) <= max_chars:
         return text
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
-    scored = sorted(range(len(paras)), key=lambda i: -(2 * cue_count(paras[i])
+    scored = sorted(range(len(paras)), key=lambda i: -(2 * cues(paras[i])
                                                         + len(words & set(WORD.findall(paras[i].lower())))
                                                         + (1 if i == 0 else 0)))
     keep, used = set(), 0

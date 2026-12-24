@@ -1,0 +1,10 @@
+Question: $question
+Came true: $happened
+T0: $t0
+Cause: $cause
+
+Development: $development
+Quotes:
+$quotes
+
+Check the development. Output only the JSON object.

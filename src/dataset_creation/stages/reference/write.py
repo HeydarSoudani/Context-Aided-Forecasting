@@ -18,38 +18,26 @@ A --limit run writes them whole too: the cases done before, worked on again, and
 from collections import defaultdict
 
 import generator
+from dataset_creation.pipeline import case_files
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.pipeline.paths import case_name
 from dataset_creation.stages.reference import report
 from dataset_creation.stages.reference.work import State
-from utils.io import write_readable
 
 
-def case_files(state: State) -> int:
-    """cases/: one file per case on its way to Task 2 when the stage started; the files of an earlier
-    run that no case of this one has are removed."""
-    folder = state.ctx.paths.cases_dir(state.ctx.stage)
+def case_file_views(state: State) -> int:
+    """cases/: one file per case on its way to Task 2 when the stage started."""
     work = {w.case.case_id: w for w in state.todo}
     passages = defaultdict(list)
     for p in state.passages:
         passages[p.case_id].append(p)
-    names: dict[str, str] = {}
-    for case in state.eligible:
-        name = f"{case_name(case.case_id)}.json"
-        if name in names:
-            raise RuntimeError(f"{case.case_id} and {names[name]} have the same file name ({name}): paths.case_name")
-        names[name] = case.case_id
-        write_readable(folder / name, report.case_view(case, work.get(case.case_id), passages[case.case_id], state.calls is not None))
-    for old in folder.glob("*.json"):
-        if old.name not in names:
-            old.unlink()
-    return len(names)
+    return case_files.write(state.ctx, state.eligible, lambda case: report.case_view(
+        case, work.get(case.case_id), passages[case.case_id], state.calls is not None))
 
 
 def run(state: State) -> StageResult:
     ctx = state.ctx
     rows = ctx.write_rows(state.cases, (report.row(c) for c in state.eligible))
-    files = case_files(state)
+    files = case_file_views(state)
     result = ctx.result(state.cases, state.cases)
     result.sections = report.sections(state)
     state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), "reference.jsonl": f"{rows:,} rows",

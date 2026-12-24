@@ -1,0 +1,8 @@
+Question: $question
+T0: $t0
+Cause: $cause
+Already stated:
+$stated
+At most: $most
+
+Propose the developments. Output only the JSON object.

@@ -92,8 +92,20 @@ defaults:
     ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
+  # The causes of y rather than y_hat, and their developments before T0 (src/dataset_creation/stages/causes/)
   causes:
-    min_causes: 1          # knowable-at-T0 causes a case needs
+    # the passages step explain reads: the case's own documents and its selected articles (no search), dated
+    # from the day the outcome was known
+    post_days: 30          # articles: up to so many days later
+    max_own_docs: 10       # per case: own documents (outcome documents first) ...
+    max_corpus_docs: 20    # ... and selected articles:
+    early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
+    early_days: 7
+    max_doc_chars: 5000    # the excerpt the judge reads
+    statement_llm:         # over `llm`, for the calls that weigh a statement (check_cause, propose, check_development):
+      thinking: true       #   the model thinks first
+      max_tokens: 8000     #   thinking and answer together
+    max_hypothesised: 3    # developments an LLM may propose per cause, beside those a document states (0: none)
 
   # ── relevance (stage 4): pre-T0 pool and r(d, k) ────────────────────────────
   relevance:

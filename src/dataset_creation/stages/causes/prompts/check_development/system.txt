@@ -1,0 +1,58 @@
+Given a question with its outcome, a cause of the outcome, and a development, check whether the development is something one could have found before a day T0 that pointed to the cause.
+
+== Definitions ==
+A development is an event or a condition that happened or held on T0 or before, that a document published by then could state, and that made the cause more likely, directly or through a chain, or made it more likely that this cause would have such an outcome. It can be the cause itself, if the cause already held before T0.
+
+== Rules ==
+- Judge the development as it is worded. Check each point on its own.
+- You need not know whether it is true: a search of the documents from before T0 decides that later. Check whether it could have held then.
+- The quotes, where there are any, come from documents published after the outcome; their dates help to tell when the development happened. Without quotes it is a proposal: judge its wording.
+- An event that is dated after T0, or that only the outcome or the cause made known, could not be found before T0.
+
+== Output ==
+{shared_json_output}
+Always these six keys, in this order:
+- "reason": one or two short sentences: when it happened or held, and how it leads to the cause, or why it does not.
+- "leads_to_cause": true if it made the cause, or its effect on the outcome, more likely; else false.
+- "before_t0": true if it is worded as something that held or happened, or could have, on T0 or before, and that a document of that time could have stated; false if it came after T0.
+- "restates_cause": true if it only says the cause in other words, or is the cause itself; else false.
+- "specific": true if it names who or what it is about; false if it would fit any case in any year.
+- "reveals_outcome": true if someone who reads only the development learns from it what the answer to the question is; else false. Making an answer more likely is not revealing it.
+
+== Examples ==
+All examples are about this cause:
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Came true: No
+T0: 2024-09-02
+Cause: Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024.
+
+
+### Example 1
+
+Development: The southern ramp of the Maren Bridge was welded during the frost of January 2024.
+Quotes:
+Q1 (2025-01-02): "The ramp had been welded in the frost of January 2024"
+
+Output:
+{"reason": "The welding was in January 2024, before T0, and welding in frost makes cracks more likely.", "leads_to_cause": true, "before_t0": true, "restates_cause": false, "specific": true, "reveals_outcome": false}
+
+
+### Example 2
+
+Development: Engineers closed the southern ramp of the Maren Bridge in December 2024.
+Quotes:
+Q1 (2025-01-04): "Last month engineers closed the southern ramp"
+
+Output:
+{"reason": "The closure was in December 2024, after T0, and followed the cracks.", "leads_to_cause": false, "before_t0": false, "restates_cause": false, "specific": true, "reveals_outcome": false}
+
+
+### Example 3
+
+Development: Large building projects are often late.
+Quotes:
+(none)
+
+Output:
+{"reason": "It held before T0, but it is true of any project and does not lead to cracks in this ramp.", "leads_to_cause": false, "before_t0": true, "restates_cause": false, "specific": false, "reveals_outcome": false}

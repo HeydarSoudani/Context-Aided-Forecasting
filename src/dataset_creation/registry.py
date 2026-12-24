@@ -24,8 +24,8 @@ STAGE_INFO = {
     "source": "every dataset in our format, completed, invalid records removed",
     "corpus": "stage 1: the merged corpus and each case's coverage (writes no cases)",
     "reference": "stage 2: y_hat, T0, y != y_hat",
-    "causes": "stage 3: causes of the deviation, from post-T0 material",
-    "relevance": "stage 4: pre-T0 documents per cause",
+    "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
+    "relevance": "stage 4: pre-T0 documents per development",
     "filter": "stage 5: validity and difficulty rules (designed once we have data)",
     "export": "the Task-1 and Task-2 releases",
 }

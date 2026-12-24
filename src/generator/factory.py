@@ -114,6 +114,7 @@ def open_generator(cfg: dict, say=print) -> Iterator[BaseGenerator]:
 
 
 _open: dict[str, BaseGenerator] = {}
+_servers: list[tuple[dict, BaseGenerator]] = []   # those that started a vLLM server, with their cfg
 _stack = ExitStack()
 
 
@@ -124,10 +125,19 @@ def shared(cfg: dict, say=print) -> BaseGenerator:
     key = json.dumps({k: cfg.get(k) for k in ("model", "backend", "api_base", *CALL_KEYS, "vllm")},
                      sort_keys=True, default=str)
     if key not in _open:
-        _open[key] = _stack.enter_context(open_generator(cfg, say=say))
+        # the same model with other call settings: on the server that already runs for it
+        same = next((g for c, g in _servers if all(c.get(k) == cfg.get(k) for k in ("model", "backend", "vllm"))), None)
+        if same is not None and not cfg.get("api_base"):
+            _open[key] = _stack.enter_context(open_generator({**cfg, "api_base": same.api_base}, say=say))
+            _open[key].server = same.server
+        else:
+            _open[key] = _stack.enter_context(open_generator(cfg, say=say))
+            if getattr(_open[key], "server", None) is not None:
+                _servers.append((cfg, _open[key]))
     return _open[key]
 
 
 def close_shared() -> None:
     _open.clear()
+    _servers.clear()
     _stack.close()

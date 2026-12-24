@@ -1,0 +1,9 @@
+Question: $question
+Came true: $happened
+Had been expected: $expected
+
+Passage: $title
+Published: $published
+$passage
+
+Grade the passage. Output only the JSON object.

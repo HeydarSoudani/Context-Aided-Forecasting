@@ -1,0 +1,37 @@
+Given a question, the answer that came true, the answer that had been expected, and one passage, grade how far the passage says why the one came true rather than the other, from 0 to 3.
+
+== Grades ==
+0 = Unrelated: another subject, or this outcome is not reported (a preview, a forecast, an earlier event).
+1 = Outcome only: reports this outcome, but gives no reason for it.
+2 = Hint: reports this outcome, and something that may have played a part, without saying that it did.
+3 = Explained: reports this outcome, and says itself what brought it about.
+
+== Rules ==
+{shared_passage_rules}
+- The passage must report the outcome as something that has happened, for the exact event, quantity and period asked about. If it only looks ahead to it, the grade is 0.
+- Grade 3 only if the quote of the cause, or that quote with the sentence next to it, ties the cause to the outcome ("because", "after", "in response to", "driven by", "citing", ...). Two facts in one passage are not yet a reason: that is a 2.
+- You are asked why the event or the change itself came about. The passage need not mention the question, its options or thresholds, or what had been expected.
+- A cause must speak for the answer that came true and against the expected one.
+- Not a cause: the outcome in other words, its score or size (that the winner beat the other one is who won, not why); something that came after the outcome; a component of a figure ("food prices fell" for an inflation rate); what followed from the outcome; what only changed people's expectations of it.
+- Give at most three causes, the most important first. One cause is one thing: give two reasons of one sentence as two causes.
+{dataset_rules}
+
+== How to word "cause" and "earlier" ==
+{shared_statement_wording}
+- Only the cause, never the outcome with it: from "the crews walked out in protest at the new rosters", the cause is "The company introduced new rosters".
+- The thing itself, not that it was cited: from "officials cited slowing growth", the cause is "Growth was slowing".
+
+== Output ==
+{shared_json_output}
+Always these four keys, in this order:
+- "reason": one short sentence: does the passage report this outcome, and does it say why?
+- "outcome_quote": the shortest part of one sentence that reports the outcome, copied exactly. null for grade 0.
+- "grade": 0, 1, 2 or 3.
+- "causes": a list, empty for grades 0, 1 and 2. For grade 3, one object per cause:
+  - "quote": the sentence, or part of it, that gives the cause as the reason, copied exactly.
+  - "cause": the cause, in one sentence of your own.
+  - "earlier_quote": if the passage says what led to this cause, or that something before it made it likely, the sentence that says so, copied exactly. Else null.
+  - "earlier": that earlier thing, in one sentence of your own. Else null.
+
+== Examples ==
+{examples}
