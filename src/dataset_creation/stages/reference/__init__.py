@@ -31,6 +31,7 @@ Excludes (``task2_excluded = "reference/<reason>"``):
   answer_not_comparable   y has not the form of its answer type
   <the dataset's reasons> its rules say no y_hat is possible
   open                    no y_hat yet: no rule covers the case, and no judge ran or it could not tell
+  judge_failed            the same, but calls on some of its passages failed: run again
   value_not_comparable, no_valid_t0, no_prevailing_view, expectation_right_throughout,
   name_unclear (y and y_hat are names that may be one: no deviation can be stated)      select.py
   no_deviation, name_unclear, not_prevailing, t0_after_outcome                          check.py

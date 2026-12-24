@@ -62,10 +62,14 @@ def _patch_logging_worker() -> None:
         return
     enqueue = GLOBAL_LOGGING_WORKER.ensure_initialized_and_enqueue
 
-    def enqueue_if_callbacks(async_coroutine):
+    # Newer LiteLLM versions also pass ``on_discard``, to be called when the handler is dropped.
+    def enqueue_if_callbacks(async_coroutine, **kwargs):
         if litellm.callbacks or litellm.success_callback or litellm._async_success_callback:
-            return enqueue(async_coroutine)
+            return enqueue(async_coroutine, **kwargs)
         async_coroutine.close()
+        on_discard = kwargs.get("on_discard")
+        if on_discard is not None:
+            on_discard()
 
     GLOBAL_LOGGING_WORKER.ensure_initialized_and_enqueue = enqueue_if_callbacks
 
@@ -268,8 +272,6 @@ class LiteLLMClient:
     def __init__(self, config: Optional[Dict[str, Any]] = None, **kwargs):
         self.config: Dict[str, Any] = {**(config or {}), **kwargs}
         self.token_meter = TokenMeter()  # cumulative usage of every call
-        # The finish reason of the last ``complete`` reply, None before any.
-        self.last_finish_reason: Optional[str] = None
         # Whether the provider takes a JSON schema as ``response_format``; without it a structured
         # reply is asked for by the prompt alone and parsed.
         try:
@@ -308,8 +310,7 @@ class LiteLLMClient:
             response = await litellm.acompletion(**request)
             self.token_meter.record_usage(getattr(response, "usage", None))
             choice = response.choices[0]
-            self.last_finish_reason = getattr(choice, "finish_reason", None)
-            return reply_text(choice.message, self.last_finish_reason, request["model"])
+            return reply_text(choice.message, getattr(choice, "finish_reason", None), request["model"])
 
         return await _with_retries(call, attempt_timeout=_attempt_timeout(request))
 

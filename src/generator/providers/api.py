@@ -4,7 +4,7 @@ The model name is LiteLLM's (``providers.routing.resolve_provider_config``); eve
 a ``LiteLLMClient`` (``providers.litellm_client``), which retries what is worth retrying.
 """
 
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Type
 
 from ..base import BaseGenerator, T
 from .routing import get_litellm_client
@@ -29,11 +29,6 @@ class APIGenerator(BaseGenerator):
     def token_meter(self):
         """Cumulative token usage of every call."""
         return self._client.token_meter
-
-    @property
-    def last_finish_reason(self) -> Optional[str]:
-        """The finish reason of the last ``complete`` reply (None before any)."""
-        return self._client.last_finish_reason
 
     def set_extra_body(self, **fields: Any) -> "APIGenerator":
         """Merge *fields* into the ``extra_body`` of every call (e.g. an OpenRouter ``provider``

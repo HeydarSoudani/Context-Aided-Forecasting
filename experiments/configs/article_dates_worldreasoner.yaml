@@ -1,0 +1,13 @@
+# Articles whose publication date in the WorldReasoner release is wrong: the right one, checked on the page.
+# Applied by stage source, step load (src/dataset_creation/datasets/worldreasoner/source/dates.py), also to the
+# events the release dates by them. Candidates to add: documents.dates_to_check of the stage's funnel.json.
+
+- article: worldreasoner/art_politics_20251201_004_805a843f
+  released: '2025-12-01'
+  published: '2026-03-10'
+  note: datePublished of the Fox News page; the text is about day 11 of a war that began on 2026-02-28
+
+- article: worldreasoner/art_general_20251210_004_98403ff9
+  released: '2025-12-10'
+  published: '2026-03-12'
+  note: datePublished of the Fox News page; a caption names March 10 to 11, 2026

@@ -1,26 +1,35 @@
 ---question---
 Will the $series of $entity increase, stay stable or decrease over the window $window, compared with its level just before the window?
+
 ---answer---
 one of: increase, stable, decrease
+
 ---examples---
+All examples are about this question:
+
 Question: Will the electricity consumption of Harlow Court Offices increase, stay stable or decrease over the window 2025-03-02 00:00:00 to 2025-03-06 00:00:00, compared with its level just before the window?
 Answer form: one of: increase, stable, decrease
 
-Passage: Facilities bulletin
-Harlow Court Offices completed the installation of two additional server rooms in February. The new equipment has been running at full load for a week. Electricity consumption is projected to hold at its current level over the coming days.
+
+### Example 1
+
+Passage: Server room project: closing report
+Electricity consumption at Harlow Court Offices rose through February while the server rooms were being installed. With the work complete, consumption is expected to decline steadily over the coming days.
 
 Output:
-{"quote": "Electricity consumption is projected to hold at its current level over the coming days", "grade": 3, "value": "stable", "stated_as": "expected"}
+{"quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected"}
 
-The same question, another passage:
 
-Passage: Energy team note
-Harlow Court Offices will switch off the atrium lighting at night from Monday. Night-time electricity consumption is expected to fall as a result. Daytime use is not covered by the change.
+### Example 2
+
+Passage: Peak load outlook
+Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week. The report does not cover use outside peak hours.
 
 Output:
-{"quote": "Night-time electricity consumption is expected to fall as a result", "grade": 2, "value": null, "stated_as": null}
+{"quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null}
 
-The same question, another passage:
+
+### Example 3
 
 Passage: Monthly energy review
 Electricity consumption at Harlow Court Offices rose by 12% in February, after two server rooms were added. It is now higher than at any time last year.

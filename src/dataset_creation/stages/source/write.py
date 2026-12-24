@@ -9,7 +9,7 @@
 
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
-dated, synthetic, available by design); document references per role; documents per case. On
+dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case. On
 the removals: cases removed per split. From the other steps: ``forecast_news``, ``complete``.
 ``release``: where the release comes from and its licence.
 
@@ -17,7 +17,9 @@ Config recorded: the dataset's splits, what decided its forecast-news days, the 
 of step complete (the config over the module's defaults) and the step's time budget.
 """
 
+import re
 from collections import Counter
+from datetime import date
 from statistics import median
 
 from dataset_creation import registry
@@ -27,6 +29,33 @@ from dataset_creation.schema import Case, Doc
 
 FIELDS = ("question", "answer", "options", "background", "resolution_criteria", "question_start", "t1",
           "docs", "intermediate")
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+FULL_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")[a-z]*\.? (\d{1,2})(?: to \d{1,2})?,? (20\d\d)\b", re.I)
+LATER_DAYS, MOST_LISTED = 7, 100
+
+
+def names_later_date(doc: Doc) -> bool:
+    """Does the text name a full date more than ``LATER_DAYS`` days after the document's own?"""
+    if not doc.available:
+        return False
+    for month, d, year in FULL_DATE.findall(doc.text):
+        try:
+            named = date(int(year), MONTHS.index(month.lower()) + 1, int(d))
+        except ValueError:
+            continue
+        if (named - date.fromisoformat(doc.available)).days > LATER_DAYS:
+            return True
+    return False
+
+
+def dates_to_check(cases: list[Case], docs: list[Doc]) -> dict:
+    """The documents whose text names a later date, the supporting ones first: their date may be wrong, or
+    the text speaks of something planned. To look at by hand; nothing is changed."""
+    supporting = {r.doc_id for c in cases for r in c.docs if r.role == "supporting"}
+    found = sorted((d.doc_id for d in docs if not d.synthetic and names_later_date(d)), key=lambda i: (i not in supporting, i))
+    return {"n": len(found), "supporting": sum(i in supporting for i in found), "first": found[:MOST_LISTED]}
 
 
 def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
@@ -45,6 +74,7 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
             "dated": sum(d.available is not None for d in docs),
             "synthetic": sum(d.synthetic for d in docs),
             "available_by_design": sum(d.available_by_design for d in docs),
+            "dates_to_check": dates_to_check(cases, docs),
         },
         "doc_refs_by_role": dict(Counter(r.role for c in cases for r in c.docs).most_common()),
         "docs_per_case": {"min": per_case[0], "median": median(per_case), "max": per_case[-1]} if per_case else None,

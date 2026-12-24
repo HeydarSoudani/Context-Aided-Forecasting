@@ -25,25 +25,32 @@ documents.
                 (``---question---`` or ``---question_<kind>---``), the answer form (``---answer...---``,
                 else answer_forms.txt by answer type), its rules, if any, and its examples
   the date      a passage is shown with its publication date, except in a dataset that fixes T0
-                (Dr-CiK: every document has the forecast date, not one of its own)
+                (Dr-CiK: most documents have the forecast date, not one of their own)
   the answer    the same four keys for every grade, null where one does not apply: quote (of a 2 or a
                 3), grade and, of a 3 only, value and stated_as (``expected``: an expectation;
                 ``fact``: the outcome). Short on purpose: no reason
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
   - a 2 is recorded (``hint``) and changes nothing;
-  - a 3 whose quote is not in the passage is dropped (``quote_not_in_passage``), and one that
+  - a 3 whose quote is not in the passage or its title is dropped (``quote_not_in_passage``), and one that
     does not say whether it is expected or a fact (``stated_as_missing``);
   - the value of an expected answer is put in the question's form (``judge_value``; one that cannot be
     is dropped, ``value_not_usable``) and becomes a dated statement;
-  - a passage that states the answer as a fact reports the outcome (``outcome``): the earliest one
+  - a passage that states the answer as a fact, but cannot be about this outcome, is about an earlier
+    event or an interim state and changes nothing: dated before the first day the outcome can be
+    reported (the dataset's ``earliest_outcome``: ``before_outcome_possible``) or, when it has no such
+    day, more than ``outcome_max_days_before`` days before the outcome was known
+    (``too_early_to_be_outcome``); or its value is clearly not y (``fact_is_not_y``, ``is_not_y``: a
+    value that cannot be read, or a name that may be y's, counts as y; not for a dataset that fixes T0);
+  - any other passage that states the answer as a fact reports the outcome (``outcome``): the earliest one
     moves the day the outcome was known to its date (not for a dataset that fixes T0), and later
     statements are dropped (``after_outcome_reported``).
 An open case with a statement is found; the others stay open, and one whose best passage is a 2 is a
 ``near_miss``. The judge never says impossible. For a
 case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step select
 compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
-A passage whose call failed counts as not read; the case records how many (``failed``).
+A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
+is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
 
 The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
 its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The question and
@@ -51,6 +58,7 @@ the answer form are the case's (``Work.asked``), written once at the top of that
 """
 
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
@@ -58,13 +66,13 @@ from pathlib import Path
 from string import Template
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference import candidates, report
-from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, still_open
+from dataset_creation.stages.reference import candidates, report, select, values
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, shift, still_open
 from dataset_creation.stages.reference.work import State, Work
 
 HERE = Path(__file__).parent / "prompts" / "judge"
@@ -81,6 +89,14 @@ class Answer(BaseModel):
     grade: Grade
     value: str | None = None
     stated_as: Literal["expected", "fact"] | None = None
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def as_text(cls, value):
+        """A model may write 335 or true where the text "335" or "Yes" is asked."""
+        if isinstance(value, bool):
+            return "Yes" if value else "No"
+        return f"{value:.12g}" if isinstance(value, (int, float)) else value
 
 
 @dataclass
@@ -100,7 +116,7 @@ class Passage:
     dated: bool = True             # the judge is shown the date
     answer: Answer | None = None
     value: str | None = None       # the answer's value in the question's form
-    used: str = ""                 # statement | hint | outcome | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
+    used: str = ""                 # statement | hint | outcome | before_outcome_possible | too_early_to_be_outcome | fact_is_not_y | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
 
     def shown(self, ran: bool) -> dict:
         """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
@@ -131,13 +147,18 @@ def wording(prompt: prompts.Variant, w: Work, question: dict) -> tuple[str, str]
     return None if form is None else (text, form.substitute(options=", ".join(w.framing[1])).strip())
 
 
+_SIGNS = str.maketrans("‘’“”‐‑‒–—−", "''\"\"------")
+
+
 def _plain(text: str) -> str:
-    text = (text or "").translate(str.maketrans("‘’“”–—", "''\"\"--"))
+    text = unicodedata.normalize("NFKC", text or "").translate(_SIGNS)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")   # zero-width characters of web pages
     return re.sub(r"\s+", " ", text).strip(" .…\"'").lower()
 
 
 def quoted(quote: str | None, text: str) -> bool:
-    """Is the quote in the passage? Case, spaces and the kind of quotation marks aside."""
+    """Is the quote in the passage? Case, spaces, invisible characters and the kind of quotation marks and
+    dashes aside."""
     q = _plain(quote or "")
     return bool(q) and q in _plain(text)
 
@@ -169,10 +190,36 @@ def by_grade(answers) -> dict[str, int]:
     return {str(g): n[g] for g in sorted(n, reverse=True)}
 
 
+def too_old(day: str | None, earliest: str | None, known: str, most: int | None) -> str | None:
+    """Why a fact of ``day`` cannot be the outcome of the question (None: it can)."""
+    if day and earliest:
+        return "before_outcome_possible" if day < earliest else None
+    if day and most is not None and day < shift(known, -int(most)):
+        return "too_early_to_be_outcome"
+    return None
+
+
+FACT_TOLERANCE = 0.05   # a reported number this near y is y as an article rounds it
+
+
+def is_not_y(state: State, w: Work, value: str | None) -> bool:
+    """Is a value stated as a fact (in the question's form) clearly another one than y? No LLM sees y."""
+    if not value:
+        return False
+    e = Expectation(date=w.known, value=value, source="", doc_id="")
+    if not select.comparable([e], w.case.answer, *w.framing, w.unit):
+        return False
+    if w.answer_type == "entity":
+        return values.names(w.y, e.value) == values.DIFFERENT
+    cfg = {**state.cfg, "min_surprise": max(FACT_TOLERANCE, state.cfg.get("min_surprise") or 0)}
+    return values.compare(w.y, e.value, w.answer_type, cfg)[0] is not None
+
+
 def settle(state: State, w: Work, passages: list[Passage]) -> None:
     """The case's result from the answers on its passages (``Work.judge``). An open case takes it as
     its result; a case the rules found keeps theirs."""
     hooks, case = state.hooks, w.case
+    earliest, fixed = hooks.earliest_outcome(case), hooks.fixed_t0(case) is not None
     stated, reported = [], []
     for p in passages:
         a = p.answer
@@ -180,13 +227,16 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
             p.used = "failed"
         elif a.grade < STATED:
             p.used = "hint" if a.grade == HINT else ""
-        elif not quoted(a.quote, p.text):
+        elif not quoted(a.quote, f"{p.title}\n{p.text}"):
             p.used = "quote_not_in_passage"
         elif a.stated_as is None:
             p.used = "stated_as_missing"
         elif a.stated_as == FACT:
-            p.used = "outcome"
-            reported.append(p.date)
+            p.value = hooks.judge_value(case, a.value or "")
+            p.used = too_old(p.date, earliest, w.known, state.cfg.get("outcome_max_days_before")) or (
+                "fact_is_not_y" if not fixed and is_not_y(state, w, p.value) else "outcome")
+            if p.used == "outcome":
+                reported.append(p.date)
         else:
             p.value = hooks.judge_value(case, a.value or "")
             if not p.value or not p.date:
@@ -200,7 +250,7 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
     if failed:
         info["failed"] = failed   # passages not read: the case may be open for that only
     first = min((d for d in reported if d), default=None)
-    if first and hooks.fixed_t0(case) is None:
+    if first and not fixed:
         info["outcome_reported_from"] = first
         # one wrong label moves the day for the whole case: how far from the dataset's day is recorded
         info["outcome_reported_days_before_known"] = (date.fromisoformat(w.known) - date.fromisoformat(first)).days

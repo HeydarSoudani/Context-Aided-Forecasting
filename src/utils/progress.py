@@ -15,7 +15,7 @@ each finished item prints one line instead:
   their current step; failed queries print above the bar.  Off a terminal
   one line per finished query, and a line per busy worker when no query
   finished for a while.
-* :class:`StepBar` / :func:`step_iter`: one bar per eval step (loading the
+* :class:`StepBar`: one bar per eval step (loading the
   results, the judge calls); off a terminal one line when the step ends
   (and, with *report_every*, one line each time that share of it is done).
 * :func:`elapsed_eta`: the elapsed and remaining time of a loop that prints
@@ -25,11 +25,10 @@ each finished item prints one line instead:
 import sys
 import threading
 import time
-from typing import Iterable, Iterator, List, Optional, Tuple, TypeVar
+from typing import List, Optional, Tuple
 
 from tqdm import tqdm
 
-T = TypeVar("T")
 
 _MAIN_FORMAT = "{desc} {percentage:3.0f}%|{bar}| {n}/{total} [{elapsed}<{remaining}, {rate_fmt}{postfix}]"
 _LINE_FORMAT = "{desc}"
@@ -254,18 +253,3 @@ class StepBar:
         self.bar.close()
         if not self.live and not QUIET:
             say(f"{self.desc} {self.n}/{self.total} done [{_elapsed(self.start)}]" + (f" {self.note}" if self.note else ""))
-
-    def __enter__(self) -> "StepBar":
-        return self
-
-    def __exit__(self, *exc) -> None:
-        self.close()
-
-
-def step_iter(iterable: Iterable[T], total: int, desc: str, unit: str = "it",
-              report_every: Optional[float] = None) -> Iterator[T]:
-    """*iterable* under a :class:`StepBar` (*report_every*: see there)."""
-    with StepBar(total, desc, unit, report_every=report_every) as bar:
-        for item in iterable:
-            yield item
-            bar.update()

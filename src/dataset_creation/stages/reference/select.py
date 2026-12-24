@@ -1,6 +1,6 @@
 """Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
 every dataset, whether the rules or the judge found them (``run``; a case that is not found leaves Task 2
-here, with the dataset's reason or ``open``).
+here, with the dataset's reason, ``open``, or ``judge_failed``: open, and some of its passages were not read).
 
 ``days_of`` turns the expectations into a timeline of the prevailing expectation, one ``Day`` each:
   daily        the expectation of the day as it is (a market's favourite);
@@ -51,8 +51,12 @@ class Day:
     expectation: Expectation       # the newest one that states it
 
 
-def counts(dates: list[str], t0: str, t1: str, cfg: dict) -> tuple[int, int]:
-    """The case's documents before and after T0."""
+def counts(dates: list[str], t0: str, t1: str, cfg: dict, fixed: bool = False) -> tuple[int, int]:
+    """The case's documents before and after T0. A T0 the dataset fixes (``fixed``) is the day it hands
+    its documents to the forecaster: those of that day are before it, however old."""
+    if fixed:
+        pre = bisect.bisect_right(dates, t0)
+        return pre, bisect.bisect_right(dates, shift(t1, int(cfg["post_days"]))) - pre
     pre = bisect.bisect_right(dates, shift(t0, -int(cfg["buffer_days"]))) - \
         bisect.bisect_left(dates, shift(t0, -int(cfg["pre_window_days"])))
     post = bisect.bisect_right(dates, shift(t1, int(cfg["post_days"]))) - bisect.bisect_left(dates, t0)
@@ -145,10 +149,11 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     return max(against, key=lambda d: (d.against, d.date)), days, None
 
 
-def judge_view(w, t0: str, cfg: dict) -> tuple[str | None, int]:
+def judge_view(w, t0: str, cfg: dict, fixed: bool = False) -> tuple[str | None, int]:
     """(what the judge's statements of the last ``view_days`` say on ``t0``, how many they are), for a
-    case the rules found."""
-    es = [e for e in w.judge.expectations if shift(t0, -int(cfg["view_days"])) <= e.date <= t0]
+    case the rules found. With a T0 the dataset fixes: all the statements up to it, as for y_hat."""
+    first = "" if fixed else shift(t0, -int(cfg["view_days"]))
+    es = [e for e in w.judge.expectations if first <= e.date <= t0]
     if not es:
         return None, 0
     _, days, _ = pick(Found(FOUND, es), w.y, w.case.answer, *w.framing, w.known, cfg, fixed=t0, unit=w.unit)
@@ -188,7 +193,7 @@ def run(state: State) -> None:
             info["judge"] = {"question": w.asked[0], "answer_form": w.asked[1],
                              **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
         if r.status != FOUND:
-            state.exclude(case, r.reason if r.status == IMPOSSIBLE else "open")
+            state.exclude(case, r.reason if r.status == IMPOSSIBLE else "judge_failed" if r.info.get("failed") else "open")
             continue
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit)

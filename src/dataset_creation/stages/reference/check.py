@@ -43,9 +43,10 @@ def check(day: Day, days: list[Day], t0: str, y: str, answer_type: str, known: s
 def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     for w in state.chosen:
+        fixed = hooks.fixed_t0(w.case) is not None
         case, day, info = w.case, w.day, w.case.meta["reference"]
         e = day.expectation
-        deviation, broken = check(day, w.days, case.t0, w.y, w.answer_type, w.known, cfg, hooks.fixed_t0(case) is not None)
+        deviation, broken = check(day, w.days, case.t0, w.y, w.answer_type, w.known, cfg, fixed)
         if broken:
             case.t0 = None
             state.exclude(case, broken)
@@ -53,11 +54,11 @@ def run(state: State) -> None:
         case.deviation = deviation
         case.reference = Reference(value=day.value, kind=e.kind, doc_id=e.doc_id, quote=e.quote, date=e.date,
                                    probability=e.probability, source=e.source, holder=e.holder)
-        pre, post = select.counts(state.dates[case.case_id], case.t0, case.t1 or w.known, cfg)
+        pre, post = select.counts(state.dates[case.case_id], case.t0, case.t1 or w.known, cfg, fixed)
         info.update(support=round(day.support, 3) if day.support is not None else None,
                     pre=pre, post=post, **hooks.report(case, case.t0, w.days, cfg))
         if w.judge is not None and w.part == "rules":
-            view, n = select.judge_view(w, case.t0, cfg)
+            view, n = select.judge_view(w, case.t0, cfg, fixed)
             info["judge"].update(at_t0=view, statements_at_t0=n, agrees=None if view is None else values.compare(view, day.value, w.answer_type, cfg)[0] is None)
         state.kept.append(case)
     state.steps["check"] = {"cases": len(state.chosen), "pass": len(state.kept)}

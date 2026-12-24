@@ -1,10 +1,16 @@
 ---question---
 $question
 Resolution: $criteria
+
 ---examples---
+All examples are about this question:
+
 Question: Will the Maren Bridge open to traffic by December 31, 2024?
 Resolution: Yes if the bridge is open to public road traffic on or before December 31, 2024.
 Answer form: "Yes" or "No"
+
+
+### Example 1
 
 Passage: Bridge works slip again
 Published: 2024-09-12
@@ -13,16 +19,18 @@ Inspectors ordered further work on the southern ramp of the Maren Bridge last mo
 Output:
 {"quote": "the bridge is now expected to open in the spring of 2025", "grade": 3, "value": "No", "stated_as": "expected"}
 
-The same question, another passage:
 
-Passage: Operator named for the Maren Bridge
-Published: 2024-06-03
-The transport ministry has chosen Norda to run the Maren Bridge for ten years. Norda is expected to hire forty people for the toll station by November. The company already runs two tunnels in the region.
+### Example 2
+
+Passage: More work on the Maren Bridge
+Published: 2024-08-15
+Inspectors have ordered further work on the southern ramp of the Maren Bridge. An engineer close to the project said the order could push back the opening. Norda, which will run the bridge, is expected to hire forty people by November.
 
 Output:
-{"quote": null, "grade": 1, "value": null, "stated_as": null}
+{"quote": "the order could push back the opening", "grade": 2, "value": null, "stated_as": null}
 
-The same question, another passage:
+
+### Example 3
 
 Passage: First cars cross the Maren Bridge
 Published: 2024-12-23
@@ -30,12 +38,3 @@ The Maren Bridge opened to traffic on Monday morning, a week earlier than the mi
 
 Output:
 {"quote": "The Maren Bridge opened to traffic on Monday morning", "grade": 3, "value": "Yes", "stated_as": "fact"}
-
-The same question, another passage:
-
-Passage: More work on the Maren Bridge
-Published: 2024-08-15
-Inspectors have ordered further work on the southern ramp of the Maren Bridge. An engineer close to the project said the order could push back the opening. The ministry declined to comment.
-
-Output:
-{"quote": "the order could push back the opening", "grade": 2, "value": null, "stated_as": null}

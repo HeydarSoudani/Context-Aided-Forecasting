@@ -11,5 +11,10 @@ from dataset_creation.stages.reference import markets
 from dataset_creation.stages.reference.contract import Found
 
 
+def earliest_outcome(case: Case) -> str | None:
+    """The question's own start date: the release asks what is not known yet then."""
+    return case.question_start
+
+
 def rules(case: Case, cfg: dict, docs: dict) -> Found:
     return markets.matched(case, cfg)

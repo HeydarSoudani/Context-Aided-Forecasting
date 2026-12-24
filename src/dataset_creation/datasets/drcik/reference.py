@@ -81,9 +81,9 @@ def framing(case: Case) -> tuple[str, list[str]]:
 
 
 def _series(case: Case) -> str:
-    m = re.match(r"What will the (.+?) (?:of|at|in) ", case.question)
-    asked = m.group(1) if m else ""
-    return "number of cash withdrawals" if asked == "number" and "cash withdrawals" in case.question else asked
+    """The name of the series: what the question (source/load.py) has before " of <entity> be from"."""
+    name, cut, _ = case.question.partition(f" of {case.meta['entity']['name']} be from ")
+    return name.removeprefix("What will the ") if cut else ""
 
 
 def stated(sentence: str, series: str) -> str | None:

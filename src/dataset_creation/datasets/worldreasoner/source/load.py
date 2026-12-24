@@ -10,7 +10,7 @@ Files used, in data_raw/worldreasoner/:
   rehydration/*manifest.jsonl.gz    every article of a question's pool (URL, date, text hashes)
   rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
-The documents have no text and the Polymarket questions no wording here: step complete adds both.
+Wrong publication dates found by hand are corrected (dates.py). The documents have no text and the Polymarket questions no wording here: step complete adds both.
 """
 
 import gzip
@@ -19,6 +19,7 @@ from collections import defaultdict
 
 from dataset_creation.datasets.common import yes_no
 from dataset_creation.datasets.worldreasoner import RAW
+from dataset_creation.datasets.worldreasoner.source import dates
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 from utils.normalize import day, decode_json
@@ -88,8 +89,8 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             "causal_links": [{k: h[k] for k in ("source_event_id", "target_event_id", "relation_type", "strength", "confidence")}
                              for h in links if h["source_event_id"] in ids and h["target_event_id"] in ids],
         }
-        dates = sorted(d for d in simulated.get(qid, ()) if d)
-        before = [d for d in dates if t1 and d <= t1]
+        asked = sorted(d for d in simulated.get(qid, ()) if d)
+        before = [d for d in asked if t1 and d <= t1]
         options = decode_json(q["options"]) or []
         cases.append(Case(
             case_id=f"worldreasoner/benchmark/{qid}",
@@ -105,8 +106,10 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             question_start=before[0] if before else None,
             docs=refs,
             intermediate=inter if rows else {},
-            meta={"qid": qid, "domain": q["domain"], "origin": q["source"], "simulated_dates": dates,
+            meta={"qid": qid, "domain": q["domain"], "origin": q["source"], "simulated_dates": asked,
                   "withheld_fields": withheld.get(qid, [])},
         ))
     used = {r.doc_id for c in cases for r in c.docs}
-    return cases, [d for d in docs.values() if d.doc_id in used]
+    kept = [d for d in docs.values() if d.doc_id in used]
+    dates.correct(cases, kept)
+    return cases, kept

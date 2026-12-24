@@ -45,18 +45,31 @@ the previous value is the resolved value less its change (``intermediate.resolut
 ``answer_disagrees_with_market``: the figure as first published gives another option than y (payrolls are
 revised for years): the case is about a revision, not a miss.
 
-T1 is when the release considers the figure available, up to weeks after it was published:
-``known`` is the day it came out (the market's last day; the first day the nowcast shows it).
+T1 is when the release considers the figure available, up to weeks after it was published. ``known`` is the
+day it came out:
+  revenue                     the day of the results (experiments/configs/earnings_dates_reform.yaml)
+  prices, yields and other    the end of the month: the series is there to see every day or week (``WATCHED``)
+  daily or weekly series
+  a statistic of the month    the market's last day, or the first day the nowcast shows it; without them the
+                              earliest day it usually comes out (``USUAL``): some days too early at times,
+                              never knowingly too late
+No figure can be reported before its period ends (``earliest_outcome``).
 """
 
 import calendar
 import re
+from datetime import date
+from functools import lru_cache
+
+import yaml
 
 from dataset_creation.expectations import guidance, kalshi, official
 from dataset_creation.expectations.survival import Survival
 from dataset_creation.schema import Case
+from dataset_creation.stages.reference import values
 from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
 from dataset_creation.stages.reference.markets import from_prices
+from utils.paths import CONFIG_DIR
 
 KALSHI = {"us_cpi_monthly_change": "cpi", "us_core_cpi_monthly_change": "core_cpi", "us_payroll_monthly_growth": "payrolls",
           "us_unemployment_rate_change": "unemployment", "fed_funds_monthly_change": "fed_funds",
@@ -332,9 +345,6 @@ JUDGED = {
 }
 COMPANY = {"googl": r"alphabet|google|googl", "meta": r"meta|facebook", "nvda": r"nvidia|nvda", "aapl": r"apple|aapl",
            "amzn": r"amazon|amzn", "msft": r"microsoft|msft", "tsla": r"tesla|tsla", "wmt": r"walmart|wmt"}
-_NUMBER = re.compile(r"(?P<minus>[-−–]\s?)?\$?\s?(?P<n>\d[\d,]*(?:\.\d+)?)\s?(?P<scale>trillion|billion|million|thousand|bn|tn|mn|[kmb]\b)?", re.I)
-_SCALE = {"trillion": 1e12, "tn": 1e12, "billion": 1e9, "bn": 1e9, "b": 1e9, "million": 1e6, "mn": 1e6, "m": 1e6,
-          "thousand": 1e3, "k": 1e3}
 _DOWN = re.compile(r"\b(?:fall|fell|drop|decline|decrease|loss|lost|shed|contract\w*|down|lower)\b", re.I)
 
 
@@ -342,23 +352,11 @@ def _kind(case: Case) -> str | None:
     return "revenue" if case.meta["finance"]["category"] == "corporate_earnings" else JUDGED.get(_family(case))
 
 
-def _numbers(text: str) -> list[float]:
-    """The numbers of a copied value (one, or the two ends of a range), scale words applied; a scale
-    written once after a range ("$$42.5 to $$45.5 billion") holds for both ends."""
-    found_ = [(m.group("minus"), float(m.group("n").replace(",", "")), (m.group("scale") or "").lower()) for m in _NUMBER.finditer(text)]
-    if not found_:
-        return []
-    last = next((s for _, _, s in reversed(found_) if s), "")
-    return [(-n if minus else n) * _SCALE.get(s or last, 1.0) for minus, n, s in found_[:2]]
-
-
 def _number(text: str) -> float | None:
-    """One number of the value: the middle of a range. A fall written in words is negative."""
-    ns = _numbers(text)
-    if not ns:
-        return None
-    v = sum(ns) / len(ns)
-    return -abs(v) if _DOWN.search(text) and v > 0 else v
+    """The number of a copied value (``values.number``: of a range, its middle). A fall written in words
+    is negative."""
+    v = values.number(text)
+    return -v if v is not None and v > 0 and _DOWN.search(text) else v
 
 
 def month_name(month: str) -> str:
@@ -402,10 +400,44 @@ def judge_value(case: Case, value: str) -> str | None:
     return _option(case, (v / before - 1) * 100 if pct else v - before)
 
 
+# Series anybody can follow through the month: at its end the figure is known.
+WATCHED = {f for f, kind in JUDGED.items() if kind == "price"} | {
+    "fed_funds_monthly_change", "fed_balance_sheet_monthly_growth", "stl_financial_stress_monthly_change"}
+# Statistics published once: the earliest day of the next month they usually come out (0: its first Friday).
+USUAL = {"us_payroll_monthly_growth": 0, "us_unemployment_rate_change": 0, "us_cpi_monthly_change": 10,
+         "us_core_cpi_monthly_change": 10, "us_retail_sales_monthly_growth": 14,
+         "us_industrial_production_monthly_growth": 14, "us_housing_starts_monthly_growth": 16, "us_pce_price_monthly_change": 20}
+
+
+@lru_cache(maxsize=1)
+def earnings_dates() -> dict[str, dict[str, str]]:
+    """company (as in ``family_id``) -> {end of the quarter: the day of its results}."""
+    return yaml.safe_load((CONFIG_DIR / "earnings_dates_reform.yaml").read_text(encoding="utf-8"))
+
+
+def _usual_day(family: str, month: str) -> str | None:
+    if family not in USUAL:
+        return None
+    after = official.next_month(month)
+    first_friday = 1 + (4 - date.fromisoformat(f"{after}-01").weekday()) % 7
+    return f"{after}-{USUAL[family] or first_friday:02d}"
+
+
+def earliest_outcome(case: Case) -> str | None:
+    """The end of the period the figure is about."""
+    if case.meta["finance"]["category"] == "corporate_earnings":
+        return case.meta["finance"]["target_period"][-10:]
+    month = _month(case)
+    return f"{month}-{calendar.monthrange(int(month[:4]), int(month[5:7]))[1]}"
+
+
 def known(case: Case) -> str | None:
     if case.meta["finance"]["category"] == "corporate_earnings":
-        return case.t1
+        results = earnings_dates().get(_family(case).split("_")[0], {}).get(earliest_outcome(case))
+        return min(case.t1, results or case.t1)
     family, days = _family(case), [case.t1]
+    if family in WATCHED:
+        days.append(earliest_outcome(case))
     event = kalshi.events().get((KALSHI.get(family, ""), _month(case)))
     if event:
         days.append(event["close"])
@@ -413,4 +445,6 @@ def known(case: Case) -> str | None:
         n = official.nowcast(NOWCAST[family], _month(case))
         if n and n["released"]:
             days.append(n["released"])
+    if len(days) == 1:   # no source for the day it came out
+        days.append(_usual_day(family, _month(case)) or case.t1)
     return min(days)

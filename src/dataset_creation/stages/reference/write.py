@@ -11,7 +11,7 @@ written once.
                        Which to read first: ``to_read`` of funnel.json
     funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner
                        from what this step returns: ``report.sections``)
-    cache/llm.jsonl    the cache of the LLM calls, not a result (pipeline/llm_calls.py)
+    llm_cache.jsonl    the cache of the LLM calls, not a result (pipeline/llm_calls.py)
 A --limit run writes them whole too: the cases done before, worked on again, and the new ones.
 """
 

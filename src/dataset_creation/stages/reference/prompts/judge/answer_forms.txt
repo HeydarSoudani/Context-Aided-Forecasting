@@ -1,14 +1,14 @@
 ---binary---
 "Yes" or "No"
+
 ---mcq---
 one of: $options
----range---
-one of: $options
----time_series---
-one of: $options
+
 ---numeric---
 a number with its unit, as the passage writes it
+
 ---timeframe---
 a date or a period, as the passage writes it
+
 ---entity---
 a name, as the passage writes it

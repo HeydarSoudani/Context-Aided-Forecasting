@@ -104,6 +104,20 @@ def ladder_view(tl, options: list[str], y: str, how: str, start: str | None) -> 
     return out
 
 
+def market_view(case: Case, tl, y: str) -> list[tuple]:
+    """The timeline as [(day, expectation or None: no favourite, its price, whether it is wrong, the price of y)]."""
+    m = case.meta["market"]
+    how = (m.get("resolved") or {}).get("how") or ""
+    if how.startswith("ladder_"):
+        return ladder_view(tl, case.options, y, how, m.get("start"))
+    return [(d, f, p, f is not None and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
+
+
+def earliest_outcome(case: Case) -> str | None:
+    """The day the market opened. A news question has no such day: ``question_start`` is a simulated one."""
+    return (case.meta.get("market") or {}).get("start")
+
+
 def unit(case: Case) -> float:
     return UNITS.get(case.case_id) or values.declared_unit(case.question)
 
@@ -132,12 +146,9 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
         return impossible("several_answers", **info)
     if not is_ladder and close[1] is not None and close[1] != y:
         return impossible("answer_disagrees_with_market", **info)
-    # per day: the expectation (None: no favourite), its price, whether it is wrong, the price of y
     if is_ladder:
         info["ladder"] = how
-        view = ladder_view(tl, case.options, y, how, m.get("start"))
-    else:
-        view = [(d, f, p, f is not None and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
+    view = market_view(case, tl, y)
     out = []
     for (d, value, price, wrong, y_price), (_, _, _, listed) in zip(view, tl):
         out.append(Expectation(
@@ -148,25 +159,25 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
 
 
 def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
-    if case.meta.get("origin") != "polymarket":
+    if case.meta.get("origin") != "polymarket" or not (case.meta.get("market") or {}).get("prices"):
         return {}
     dates = [d.date for d in days]
     runs = _stretches(dates, {d.date for d in days if d.wrong})
     run = next(r for r in runs if r[0] <= t0 <= r[1])
-    after_run = [d for d in dates if d > run[1]]
     events = [{**e, "occurred": e["occurred"][:10]} for e in (case.intermediate or {}).get("events") or []
               if e.get("is_key_event") and day_ok(e.get("occurred")) and e["occurred"][:10] <= case.t1]
     pre = [e for e in events if e["occurred"] <= t0]
     post = [e for e in events if e["occurred"] > t0]
     y = case.meta["reference"]["y"]
-    tl = timeline(case.meta["market"]["prices"], dates[-1])
+    tl = timeline(case.meta["market"]["prices"], "9999-12-31")   # to its end: past the last day T0 can have
+    righted = next((d for d, _, _, wrong, _ in market_view(case, tl, y) if d > t0 and not wrong), None)
     rises = []
     for e in post:
         before = _price_of(tl, y, shift(e["occurred"], -1))
         after = _price_of(tl, y, shift(e["occurred"], JUMP_DAYS))
         if before is not None and after is not None:
             rises.append(round(after - before, 3))
-    return {"crossover": after_run[0] if after_run else case.t1,   # the first day after the stretch
+    return {"crossover": righted or case.t1,   # the first day after T0 the market was not wrong
             "days_from_market_start": dates.index(t0),
             "y_price_at_t0": round(next(d for d in days if d.date == t0).expectation.y_probability, 3),
             "wrong_stretches": len(runs),

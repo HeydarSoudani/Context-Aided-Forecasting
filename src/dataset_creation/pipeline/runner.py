@@ -53,12 +53,12 @@ def context(dataset: str, stage: str, config: Path, limit: int | None = None,
                         paths=DatasetPaths(dataset))
 
 
-def finish(ctx: StageContext, result: StageResult, view=None, pick=None) -> dict:
+def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
     """The stage's funnel entry and its sample; returns the entry."""
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
     summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
     if result.sample:
-        summary["sample"] = sample.write(ctx, view, pick)
+        summary["sample"] = sample.write(ctx, view)
     return summary
 
 
@@ -142,6 +142,5 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
         for dataset in datasets:
             ctx = context(dataset, name, config, limit, overrides)
             module = registry.stage(name)
-            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None),
-                                                  getattr(module, "sample_pick", None))))
+            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
     return {}

@@ -85,12 +85,6 @@ def block(counts: dict) -> None:
         _out(f"{BLOCK_INDENT}{label:<{width}}  {value}")
 
 
-def clip(text: str, width: int) -> str:
-    """``text`` on one line, at most ``width`` characters."""
-    text = " ".join((text or "").split())
-    return text if len(text) <= width else text[:width - 1] + "…"
-
-
 class Steps:
     """The numbered steps of one stage: ``start`` prints "<stage> i/n <step>"."""
 

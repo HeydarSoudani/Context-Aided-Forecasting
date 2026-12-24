@@ -75,6 +75,9 @@ defaults:
     recent_days: 60
     max_per_month: 4       #   the rest from the whole window, at most this many per month
     max_doc_chars: 5000    # the excerpt the judge reads
+    outcome_max_days_before: null   # a passage that reports the outcome longer before it was known is about an
+    #                                 earlier event (null: no limit). Only for questions whose dataset gives no first
+    #                                 day the outcome can be reported (earliest_outcome of its reference.py)
     # step rules
     unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
     #                              (experiments/configs/market_matches/<dataset>.yaml), for a trial only
@@ -145,6 +148,9 @@ datasets:
         partial_below: 90      # an article recovered under this % of its text is "partial" ...
         partial_retries: 1     # ... and gets this many retries only: they rarely gain anything
         live: true             # also try the live page
+
+    reference:
+      outcome_max_days_before: 60   # the news questions: they have no real opening day (the markets do)
 
   drcik:
     corpus:

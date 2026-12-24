@@ -125,8 +125,8 @@ class Case:
     task2_excluded: str | None = None                        # "<stage>/<reason>"; None = eligible
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields
 
-    def doc_ids(self, role: str | None = None) -> list[str]:
-        return [r.doc_id for r in self.docs if role is None or r.role == role]
+    def doc_ids(self) -> list[str]:
+        return [r.doc_id for r in self.docs]
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -34,6 +34,9 @@ What it can say about its cases (the default is below):
                            {"kalshi": (series, month) pairs, "steo": months} (default: none). Asked by
                            stage source, step expectations, which fetches them
     known(case)            the day the outcome became known (default T1): T0 is before it
+    earliest_outcome(case) the first day the outcome can be reported: the question was opened, or the period
+                           it is about ended (default None: not known). A fact dated before it is an
+                           earlier event or an interim value, not the outcome (judge.settle)
     fixed_t0(case)         a T0 the dataset sets (default None: step select picks it)
     latest_date(case, cfg, known)   the last date of a document given to the judge (default: buffer_days
                            before ``known``)
@@ -114,7 +117,7 @@ class Hooks:
     USE_CORPUS = True
 
     def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "fixed_t0",
+        for name in ("USE_CORPUS", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "earliest_outcome", "fixed_t0",
                      "latest_date", "report"):
             if hasattr(module, name):
                 setattr(self, name, getattr(module, name))
@@ -159,6 +162,10 @@ class Hooks:
     @staticmethod
     def known(case: Case) -> str | None:
         return case.t1
+
+    @staticmethod
+    def earliest_outcome(case: Case) -> str | None:
+        return None
 
     @staticmethod
     def fixed_t0(case: Case) -> str | None:

@@ -63,8 +63,6 @@ class VLLMGenerator(BaseGenerator):
             api_base = require_spec(self.model_name).api_base
         self.api_base = api_base.rstrip("/")
         self.token_meter = TokenMeter()
-        # The finish reason of the last plain completion, None before any.
-        self.last_finish_reason: Optional[str] = None
         if "request_timeout" in params:
             timeout = params.pop("request_timeout")
         self._params: Dict[str, Any] = {"temperature": temperature, "max_tokens": max_tokens, **params}
@@ -85,7 +83,6 @@ class VLLMGenerator(BaseGenerator):
         response = self._sync.chat.completions.create(**self._request(messages, kwargs))
         self.token_meter.record_usage(response.usage)
         choice = response.choices[0]
-        self.last_finish_reason = choice.finish_reason
         return reply_text(choice.message, choice.finish_reason, self.model_name)
 
     def complete_with_structured_output(self, messages: List[Dict[str, Any]], response_format: Type[T], **kwargs) -> T:

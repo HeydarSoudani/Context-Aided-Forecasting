@@ -8,11 +8,15 @@ query threads (``auto_workers``): per copy of the vLLM server this run started, 
 once (``max_num_seqs``), fewer when its KV cache is small; ``API_AUTO_WORKERS`` for a hosted API or a
 server the run did not start. The threads only wait for the model.
 
-The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/cache/llm.jsonl``
+The cache is one JSONL file per stage and dataset, ``data_build/<n>_<stage>/<dataset>/llm_cache.jsonl``
 (apart from the stage's results: it is what a rerun does not pay for again, and says nothing of a case):
-one row per answer, keyed by a hash of the model, the step, the messages and the schema. A --limit run
-adds to it: the cases done before are answered from it. Failed calls are not cached:
-the next run asks again. Answers are valid by construction (the schema checked them).
+one row per answer, keyed by a hash of the model, the settings that change a reply (``KEYED``), the step,
+the messages and the schema. A --limit run adds to it: the cases done before are answered from it. Answers
+are valid by construction (the schema checked them).
+
+Failed calls are not cached: the next run asks again. Asking again within a run is the generator's
+(src/generator/providers/). When nothing works any more (``STOP_AFTER`` failures in a row, or every call of
+a run, at least ``STOP_ALL``) the run raises: a stage must not write its cases as if they had been read.
 """
 
 import hashlib
@@ -38,6 +42,10 @@ LOCAL_AUTO_WORKERS = 64
 #: the pipeline is short (a prompt of a few thousand tokens, most of it the shared system prompt).
 KV_TOKENS_PER_WORKER = 10_000
 LOCAL_MIN_WORKERS = 8
+#: The options of the ``llm`` section, beside the model, that change what is answered.
+KEYED = ("temperature", "max_tokens", "thinking")
+STOP_AFTER = 20
+STOP_ALL = 5
 
 
 def auto_workers(gen) -> tuple[int, str]:
@@ -70,6 +78,7 @@ class LLMCalls:
                 self.cache[row["key"]] = row["answer"]
         self.counts = {"cached": 0, "called": 0, "failed": 0}
         self.errors: dict[str, int] = {}
+        self._failed_in_a_row, self._last_error = 0, ""
 
     @property
     def gen(self):
@@ -82,7 +91,7 @@ class LLMCalls:
         return self._gen
 
     def key(self, step: str, messages: list[dict], schema: type[BaseModel]) -> str:
-        blob = json.dumps([self.model, step, messages, schema.model_json_schema()], sort_keys=True)
+        blob = json.dumps([self.model, {k: self.cfg.get(k) for k in KEYED}, step, messages, schema.model_json_schema()], sort_keys=True)
         return hashlib.sha1(blob.encode()).hexdigest()
 
     def _save(self, key: str, step: str, answer: dict) -> None:
@@ -101,32 +110,30 @@ class LLMCalls:
             with self._lock:
                 self.counts["cached"] += 1
             return schema.model_validate(self.cache[key])
-        last: Exception | None = None
-        for _ in range(2):   # a reply that does not parse is asked once more
-            try:
-                answer = self.gen.complete_with_structured_output(messages, schema)
-                self._save(key, step, answer.model_dump())
-                with self._lock:
-                    self.counts["called"] += 1
-                return answer
-            except ValueError as e:
-                last = e
-            except Exception as e:  # an API or server error: counted, the item gets no answer
-                last = e
-                break
+        gen = self.gen   # a model that does not open ends the run
+        try:
+            answer = gen.complete_with_structured_output(messages, schema)
+        except Exception as e:   # no valid reply, or an API or server error: counted, the item gets no answer
+            name = type(e).__name__
+            with self._lock:
+                self.counts["failed"] += 1
+                self.errors[name] = self.errors.get(name, 0) + 1
+                self._failed_in_a_row += 1
+                self._last_error = f"{name}: {str(e)[:200]}"
+            console.detail(f"{step}: call failed: {name}: {str(e)[:200]}")
+            return None
+        self._save(key, step, answer.model_dump())
         with self._lock:
-            self.counts["failed"] += 1
-            name = type(last).__name__ if last else "unknown"
-            self.errors[name] = self.errors.get(name, 0) + 1
-        console.detail(f"{step}: call failed: {type(last).__name__}: {str(last)[:200]}")
-        return None
+            self.counts["called"] += 1
+            self._failed_in_a_row = 0
+        return answer
 
     def run(self, step: str, items: Sequence[Any], messages_of: Callable[[Any], list[dict]],
             schema: type[T], label: str | None = None, on_done: Callable[[int, T | None], str | None] | None = None,
             ) -> list[T | None]:
         """One call per item, ``workers`` at once, with a progress bar; answers in the order of items.
         ``on_done(i, answer)`` is called after each, one at a time; what it returns is shown on the bar
-        after the counts of the calls."""
+        after the counts of the calls. Raises RuntimeError when the calls keep failing (module docstring)."""
         if not items:
             return []
         out: list[T | None] = [None] * len(items)
@@ -145,13 +152,20 @@ class LLMCalls:
         slots = threading.local()
         free = list(range(workers))
         free_lock, done_lock = threading.Lock(), threading.Lock()
+        before = dict(self.counts)
+        self._failed_in_a_row = 0
+        stop = threading.Event()
 
         def work(i: int) -> None:
+            if stop.is_set():
+                return
             if not hasattr(slots, "n"):
                 with free_lock:
                     slots.n = free.pop() if free else 0
             bars.status(slots.n, f"{step} {i + 1}")
             out[i] = self.one(step, messages_of(items[i]), schema)
+            if self._failed_in_a_row >= STOP_AFTER:
+                stop.set()
             with done_lock:
                 more = on_done(i, out[i]) if on_done else None
             bars.note = (f"cached {self.counts['cached']}, called {self.counts['called']}, failed {self.counts['failed']}"
@@ -163,6 +177,10 @@ class LLMCalls:
                 list(pool.map(work, range(len(items))))
         finally:
             bars.close()
+        failed, called = (self.counts[k] - before[k] for k in ("failed", "called"))
+        if stop.is_set() or (failed >= STOP_ALL and not called):
+            raise RuntimeError(f"{step}: stopped, the LLM calls keep failing ({failed} failed, {called} answered; the last: "
+                               f"{self._last_error}). The answers so far are in {self.file}: run again to go on from there")
         return out
 
     def report(self) -> dict:

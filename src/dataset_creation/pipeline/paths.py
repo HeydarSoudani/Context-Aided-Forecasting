@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dataset_creation.registry import STAGES
-from utils.paths import BUILD_ROOT, DATA_ROOT
+from utils.paths import BUILD_ROOT
 
 def stage_folder(stage: str) -> str:
     return f"{STAGES.index(stage)}_{stage}"
@@ -65,16 +65,4 @@ class DatasetPaths:
 
     def llm_cache(self, stage: str) -> Path:
         """The cache of the stage's LLM calls (pipeline/llm_calls.py): not a result."""
-        return self.stage_dir(stage) / "cache" / "llm.jsonl"
-
-    @property
-    def out(self) -> Path:
-        return DATA_ROOT / self.name
-
-    @property
-    def task1(self) -> Path:
-        return self.out / "task1"
-
-    @property
-    def task2(self) -> Path:
-        return self.out / "task2"
+        return self.stage_dir(stage) / "llm_cache.jsonl"

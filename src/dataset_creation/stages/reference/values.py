@@ -20,7 +20,9 @@ Numbers: the unit belongs to the case, never to a statement. ``declared_unit`` r
 dataset can say otherwise, ``unit`` of contract.py). ``in_unit`` puts a stated number in it: one written
 with a scale word ("$1.77 trillion") is the number itself and is divided by the unit; one written
 without is in the unit already when it is below it ("150", of thousands of barrels) and the number
-itself from the unit on ("150,000"). With the unit 1 nothing is rescaled.
+itself from the unit on ("150,000"). With the unit 1 nothing is rescaled. A range ("3.4%-3.6%", "$42.5 to
+$45.5 billion", "between 3 and 5") is its middle: a dash after a number joins the two ends, elsewhere it is
+a minus sign.
 
 Names (``names``: same, unclear or different):
   same       the same key (accents, case, punctuation, a leading "the", "&" for "and" and a club's
@@ -48,8 +50,13 @@ from datetime import date, datetime
 from utils.normalize import day, name_key
 
 OPTION_TYPES = ("binary", "mcq", "range", "time_series")
-_NUMBER = re.compile(r"[-+]?(?:\d[\d,]*\.?\d*|\.\d+)(?:e[-+]?\d+)?", re.I)
-_MINUS = re.compile(r"\b(?:minus|negative)\s*[$€£]?\s*$", re.I)
+_NUMBER = re.compile(r"(?:\d[\d,]*\.?\d*|\.\d+)(?:e[-+]?\d+)?", re.I)
+# what is before a negative number: "-0.2", "-$5", "$-5", "minus 0.2"; not the dash of "sub-3" or "4%-5%"
+_MINUS = re.compile(r"(?:^\s*[-−–]\s?|(?<![\w%)])[-−–]|\b(?:minus|negative)\s*)(?:(?:US)?[$€£]\s?)?$", re.I)
+# what is between the two ends of a range (after the scale word of the first)
+_TO = re.compile(r"\s*(?:%|percent|per cent|percentage points?|basis points|bps|dollars|jobs)?\s*(?P<by>to|and|[-−–—])\s*"
+                 r"(?P<minus>[-−–]|(?:minus|negative)\s)?\s*(?:(?:US)?[$€£])?\s*(?P<minus2>[-−–])?", re.I)
+_BETWEEN = re.compile(r"\bbetween\s+(?:(?:US)?[$€£])?\s*$", re.I)
 _QUARTER = re.compile(r"Q([1-4])\s+(\d{4})", re.I)
 _MONTH_YEAR = re.compile(r"([A-Za-z]{3,9})\.?,?\s+(\d{4})")
 _BEFORE_DATE = re.compile(r"^(?:by|on|before|until|around|about|early|late|mid)[\s-]+|^the\s+", re.I)
@@ -57,21 +64,32 @@ _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billi
           "trillion": 1e12, "tn": 1e12}
 
 
+def _read(text: str, m: re.Match) -> tuple[float, float | None, int]:
+    """(the number of the match without its sign, the scale of the word after it, where both end)."""
+    word = re.match(r"\s*([a-z]+)", text[m.end():].lower())
+    scale = _SCALE.get(word.group(1)) if word else None
+    return float(m.group(0).replace(",", "")), scale, m.end() + (word.end() if scale else 0)
+
+
 def scaled(text: str) -> tuple[float, bool] | None:
-    """(the first number of ``text``, scaled by a word after it: thousand, million, bn, ...; whether
-    there was such a word)."""
+    """(the first number of ``text``, or the middle of the range it begins, scaled by a word after it:
+    thousand, million, bn, ...; whether there was such a word). A scale written once, after the range,
+    holds for both ends."""
     text = text or ""
     m = _NUMBER.search(text)
     if not m:
         return None
-    try:
-        value = float(m.group(0).replace(",", ""))
-    except ValueError:
-        return None
-    if value > 0 and _MINUS.search(text[:m.start()]):   # "minus 0.2%"
+    value, scale, end = _read(text, m)
+    if _MINUS.search(text[:m.start()]):
         value = -value
-    word = re.match(r"\s*([a-z]+)", text[m.end():].lower())
-    scale = _SCALE.get(word.group(1)) if word else None
+    other = _NUMBER.search(text, end)
+    to = _TO.fullmatch(text, end, other.start()) if other else None
+    if to and (to.group("by").lower() != "and" or _BETWEEN.search(text[:m.start()])):
+        high, high_scale, _ = _read(text, other)
+        if to.group("minus") or to.group("minus2"):
+            high = -high
+        scale = scale or high_scale
+        return (value * (scale or 1) + high * (high_scale or scale or 1)) / 2, scale is not None
     return (value * scale, True) if scale else (value, False)
 
 

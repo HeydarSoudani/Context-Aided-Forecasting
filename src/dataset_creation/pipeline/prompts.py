@@ -4,22 +4,16 @@ the code that asks it, so that a step and its wording are read together:
     stages/<stage>/prompts/<step>/        (reference: judge; causes: extract, knowable; relevance: the
                                           judge of r(d, k); filter: the leak judge)
 
-Two kinds of folder:
+The task is worded once, with a file per variant (a dataset) beside the two:
 
-  plain      ``messages(folder, **values)`` fills the ``$name`` placeholders of both files
-             (string.Template; JSON braces need no escaping) and returns the chat messages.
+    system.txt     the task, with ``{placeholder}`` lines the variant fills
+    user.txt       the user message, with ``$name`` placeholders
+    <variant>.txt  ``---name---`` sections: those of ``fills`` go into the system prompt as they are, the
+                   others are parts the code fills itself (``Variant.part``: ``$name`` placeholders)
 
-  variants   one task, worded once, with a file per variant (a dataset) beside the two:
-
-                 system.txt     the task, with ``{placeholder}`` lines the variant fills
-                 user.txt       the user message, with ``$name`` placeholders
-                 <variant>.txt  ``---name---`` sections: those of ``fills`` go into the system prompt
-                                as they are, the others are parts the code fills itself (``Variant.part``: ``$name`` placeholders)
-
-             ``variants(folder, ...)`` builds every variant when it is called, at import of the step,
-             and fails there on a file with text before its first section, a section it does not
-             know, a missing required one, or a placeholder nothing fills. A placeholder whose
-             section is absent is removed with its line.
+``variants(folder, ...)`` builds every variant when it is called, at import of the step, and fails there on
+a file with text before its first section, a section it does not know, a missing required one, or a
+placeholder nothing fills. A placeholder whose section is absent is removed with its line.
 
 A ``$name`` without a value is an error. A literal dollar sign is written ``$$`` in user.txt and in the
 parts, and as it is in system.txt and in the sections that fill it.
@@ -27,21 +21,10 @@ parts, and as it is in system.txt and in the sections that fill it.
 
 import re
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 from string import Template
 
 _SECTION = re.compile(r"^---(\w+)---$", re.MULTILINE)
-
-
-@lru_cache(maxsize=None)
-def _template(folder: Path, part: str) -> Template:
-    return Template((folder / f"{part}.txt").read_text(encoding="utf-8"))
-
-
-def messages(folder: Path, **values) -> list[dict]:
-    return [{"role": "system", "content": _template(folder, "system").substitute(values).strip()},
-            {"role": "user", "content": _template(folder, "user").substitute(values).strip()}]
 
 
 def sections(path: Path) -> dict[str, str]:
