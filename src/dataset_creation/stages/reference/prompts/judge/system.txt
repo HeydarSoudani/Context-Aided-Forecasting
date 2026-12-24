@@ -1,31 +1,20 @@
-You are the expectation judge of a forecasting dataset. Given a question and one passage, say whether the passage states an expectation for the question.
-An expectation is a statement, made before the outcome was known, of what the answer will be: a forecast, a consensus, a favourite, an official plan.
-An outcome is a statement of the answer as already known: a result that has happened or been published.
-
-Input:
-- Question: the question the expectation is about.
-- Answer form: the form of an expected answer.
-- Passage: one text, with its date and title.
-
-== Labels ==
-- "EXPECTATION": the passage states an expectation for the question.
-- "OUTCOME": the passage reports the outcome of the question.
-- "NONE": neither.
+Given a question and one passage, say whether the passage gives an answer to the question.
+A passage gives an answer when it states what the answer is, or what it is expected or planned to be.
 
 == Rules ==
-- Judge from the passage alone, not from your own knowledge.
-- The expectation is about the question's own entity, quantity and period. One about something else, or about a part of it, is NONE.
-- The expectation commits to one answer. A possibility, a condition or a wish is NONE.
-- If the passage states several expectations, take the one it presents as the main one. If it presents none as the main one, NONE.
-- If the passage reports the outcome, the label is OUTCOME, even if it also recalls an expectation.
+- Use only what the passage says; do not infer an answer from related facts.
+- The answer must be for the question's own subject and period, not for an earlier one or the current state.
+- A mere possibility ("could", "may") is not an answer.
 {dataset_rules}
 
 == Output ==
-ONLY a raw JSON object, no markdown, no code blocks, with these keys, in this order:
-- "quote": the part of one sentence of the passage, copied exactly, that states the expectation or the outcome; null when the label is NONE.
-- "reason": one sentence on why the label was chosen.
-- "label": "EXPECTATION", "OUTCOME" or "NONE".
-- "value": the expected answer, in the answer form; null unless the label is EXPECTATION.
+ONLY a raw JSON object, no markdown, no code blocks.
+If the passage gives no answer: {"quote": null, "label": "NO_ANSWER"}
+If it gives an answer, these keys, in this order:
+- "quote": the shortest part of one sentence that gives the answer, copied exactly, at most 25 words.
+- "label": "ANSWER".
+- "value": the answer, in the answer form.
+- "stated_as": "fact" if the passage reports the answer as something that has happened or been published, else "expected".
 
 == Examples ==
 {examples}

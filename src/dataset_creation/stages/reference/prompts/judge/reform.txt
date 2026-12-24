@@ -19,30 +19,32 @@ What level will $entity be at by the end of $month?
 ---answer_price---
 a level with its unit, as the passage writes it (for example "4.25%" or "$$68 a barrel")
 ---rules---
-- When the passage does not say which period a forecast is for, it is the next one to be published after the passage's date.
-- Take the analyst consensus over a single analyst and over the company's own guidance. Take the guidance when the passage gives no consensus.
+- If the passage gives both an analyst consensus and another forecast or guidance, take the consensus.
 ---examples---
 Question: What total revenue will Brightwell Inc. report for its fiscal quarter ending 2024-09-30?
 Answer form: a dollar amount, as the passage writes it; for a range, both ends (for example "$42.5 billion to $45.5 billion")
 
-Passage (2024-10-21): Brightwell earnings preview: what to watch
+Passage: Brightwell earnings preview: what to watch
+Published: 2024-10-21
 Brightwell reports third-quarter results on Thursday. Analysts polled by FactView expect revenue of $18.4 billion, up 9% from a year earlier, and earnings of $1.12 a share. Cloud revenue is seen at $6.1 billion.
 
 Output:
-{"quote": "Analysts polled by FactView expect revenue of $18.4 billion", "reason": "The passage gives the analyst consensus for Brightwell's total revenue in the quarter about to be reported.", "label": "EXPECTATION", "value": "$18.4 billion"}
+{"quote": "Analysts polled by FactView expect revenue of $18.4 billion", "label": "ANSWER", "value": "$18.4 billion", "stated_as": "expected"}
 
 The same question, another passage:
 
-Passage (2024-09-05): Brightwell lifts its outlook
-Brightwell raised its full-year revenue guidance to between $71 billion and $73 billion on Thursday. The chief executive said demand for its cloud services remains strong. The shares rose 3% in early trading.
+Passage: Brightwell beats estimates and lifts its outlook
+Published: 2024-07-25
+Brightwell's quarterly revenue came in at $17.6 billion, ahead of the $17.2 billion analysts had expected. The company now expects full-year revenue of between $71 billion and $73 billion. The shares rose 3% in early trading.
 
 Output:
-{"quote": null, "reason": "The guidance is for the full year, not for the quarter ending 2024-09-30.", "label": "NONE", "value": null}
+{"quote": null, "label": "NO_ANSWER"}
 
 The same question, another passage:
 
-Passage (2024-10-24): Brightwell tops estimates
+Passage: Brightwell tops estimates
+Published: 2024-10-24
 Brightwell's third-quarter revenue came in at $18.9 billion, the company said on Thursday. Analysts had expected $18.4 billion. Cloud revenue grew 14%.
 
 Output:
-{"quote": "Brightwell's third-quarter revenue came in at $18.9 billion", "reason": "The passage reports the published revenue of the quarter and only recalls the consensus.", "label": "OUTCOME", "value": null}
+{"quote": "Brightwell's third-quarter revenue came in at $18.9 billion", "label": "ANSWER", "value": "$18.9 billion", "stated_as": "fact"}

@@ -1,7 +1,7 @@
 Question: $question
 Answer form: $answer_form
 
-Passage ($date): $title
+Passage: $title$published
 $passage
 
-Judge the passage.
+Does the passage give an answer to the question?

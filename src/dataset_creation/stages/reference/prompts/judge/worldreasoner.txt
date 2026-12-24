@@ -1,31 +1,32 @@
 ---question---
 $question
 Resolution: $criteria
----rules---
-- For a question with a deadline or a threshold, an expected date or number is an expectation only if it settles the question: "in early August" settles "by August 15", "in August" does not.
 ---examples---
 Question: Will the Maren Bridge open to traffic by December 31, 2024?
 Resolution: Yes if the bridge is open to public road traffic on or before December 31, 2024.
 Answer form: "Yes" or "No"
 
-Passage (2024-09-12): Bridge works slip again
+Passage: Bridge works slip again
+Published: 2024-09-12
 Inspectors ordered further work on the southern ramp of the Maren Bridge last month. The transport ministry said on Thursday that the bridge is now expected to open in the spring of 2025. The works have already cost 40 million more than planned.
 
 Output:
-{"quote": "the bridge is now expected to open in the spring of 2025", "reason": "The ministry expects the bridge to open in spring 2025, after the question's deadline.", "label": "EXPECTATION", "value": "No"}
+{"quote": "the bridge is now expected to open in the spring of 2025", "label": "ANSWER", "value": "No", "stated_as": "expected"}
 
 The same question, another passage:
 
-Passage (2024-11-20): Maren Bridge nears completion
-Work on the southern ramp of the Maren Bridge is almost finished. A ministry spokesperson said the bridge should open around the turn of the year. Shop owners on both banks hope it will be before the holidays.
+Passage: Operator named for the Maren Bridge
+Published: 2024-06-03
+The transport ministry has chosen Norda to run the Maren Bridge for ten years. Norda is expected to hire forty people for the toll station by November. The company already runs two tunnels in the region.
 
 Output:
-{"quote": null, "reason": "\"Around the turn of the year\" can be before or after December 31, so it does not settle the question.", "label": "NONE", "value": null}
+{"quote": null, "label": "NO_ANSWER"}
 
 The same question, another passage:
 
-Passage (2024-12-23): First cars cross the Maren Bridge
+Passage: First cars cross the Maren Bridge
+Published: 2024-12-23
 The Maren Bridge opened to traffic on Monday morning, a week earlier than the ministry had forecast. Hundreds of residents came to watch the first cars cross.
 
 Output:
-{"quote": "The Maren Bridge opened to traffic on Monday morning", "reason": "The passage reports that the bridge has opened and only recalls the forecast.", "label": "OUTCOME", "value": null}
+{"quote": "The Maren Bridge opened to traffic on Monday morning", "label": "ANSWER", "value": "Yes", "stated_as": "fact"}

@@ -1,9 +1,10 @@
 """Stage reference, step judge: what the passages of the cases say was expected. One task for every
-dataset; only the wording of the question, a rule or two and the examples are the dataset's.
+dataset; only the wording of the question, the examples and, rarely, a rule are the dataset's.
 
-The judge reads one passage at a time and answers a closed question: does it state an expectation for
-the case's question? It never picks y_hat or T0 (step select does, from the dated statements this
-step returns) and never sees y, the dataset's reasoning or the outcome documents.
+The judge reads one passage at a time and answers a closed question: does it give an answer to the
+case's question, as a fact or as what is expected? It never picks y_hat or T0 (step select does, from
+the dated statements this step returns) and never sees y, the dataset's reasoning or the outcome
+documents.
 
   the cases     every case the rules did not call impossible, for which the dataset words a question
                 (``judge_question``, contract.py; default: the case's own): the open ones, and those
@@ -14,16 +15,19 @@ step returns) and never sees y, the dataset's reasoning or the outcome documents
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
                 (``---question---`` or ``---question_<kind>---``), the answer form (``---answer...---``,
                 else answer_forms.txt by answer type), its rules, if any, and its examples
-  the answer    quote, reason, label (``Label``: EXPECTATION, OUTCOME or NONE), value
+  the date      a passage is shown with its publication date, except in a dataset that fixes T0
+                (Dr-CiK: every document has the forecast date, not one of its own)
+  the answer    quote, label (``Label``: ANSWER or NO_ANSWER) and, of an ANSWER, value and stated_as
+                (``expected``: an expectation; ``fact``: the outcome). Short on purpose: no reason
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
-  - an EXPECTATION or OUTCOME answer whose quote is not in the passage is dropped
-    (``quote_not_in_passage``);
-  - the value of an EXPECTATION answer is put in the question's form (``judge_value``; one that cannot be
+  - an ANSWER whose quote is not in the passage is dropped (``quote_not_in_passage``), and one that
+    does not say whether it is expected or a fact (``stated_as_missing``);
+  - the value of an expected answer is put in the question's form (``judge_value``; one that cannot be
     is dropped, ``value_not_usable``) and becomes a dated statement;
-  - the earliest passage that reports the outcome moves the day the outcome was known to its date
-    (not for a dataset that fixes T0), and later statements are dropped
-    (``after_outcome_reported``).
+  - a passage that states the answer as a fact reports the outcome (``outcome``): the earliest one
+    moves the day the outcome was known to its date (not for a dataset that fixes T0), and later
+    statements are dropped (``after_outcome_reported``).
 An open case with a statement is found; the others stay open. The judge never says impossible. For a
 case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step select
 compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
@@ -52,8 +56,9 @@ from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, 
 from dataset_creation.stages.reference.work import State, Work
 
 HERE = Path(__file__).parent / "prompts" / "judge"
-Label = Literal["EXPECTATION", "OUTCOME", "NONE"]
-EXPECTATION, OUTCOME = "EXPECTATION", "OUTCOME"
+Label = Literal["ANSWER", "NO_ANSWER"]
+ANSWER = "ANSWER"
+FACT = "fact"
 FORMS = {name: Template(body) for name, body in prompts.sections(HERE / "answer_forms.txt").items()}
 PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",),
                            parts=("question", "answer"), skip=("answer_forms",))
@@ -61,9 +66,9 @@ PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "e
 
 class Answer(BaseModel):
     quote: str | None = None
-    reason: str = ""
     label: Label
     value: str | None = None
+    stated_as: Literal["expected", "fact"] | None = None
 
 
 @dataclass
@@ -80,9 +85,10 @@ class Passage:
     text: str
     question: str
     answer_form: str
+    dated: bool = True             # the judge is shown the date
     answer: Answer | None = None
     value: str | None = None       # the answer's value in the question's form
-    used: str = ""                 # statement | outcome | after_outcome_reported | quote_not_in_passage | value_not_usable | failed | ""
+    used: str = ""                 # statement | outcome | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
 
     def shown(self, ran: bool) -> dict:
         """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
@@ -139,7 +145,8 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
     out = []
     for w, (question, form) in asked:
         cid, w.asked = w.case.case_id, (question, form)
-        out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, question, form)
+        dated = hooks.fixed_t0(w.case) is None
+        out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, question, form, dated)
                         for c in picked[cid]]))
     return out
 
@@ -153,12 +160,16 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
         a = p.answer
         if a is None:
             p.used = "failed"
-        elif a.label in (EXPECTATION, OUTCOME) and not quoted(a.quote, p.text):
+        elif a.label != ANSWER:
+            continue
+        elif not quoted(a.quote, p.text):
             p.used = "quote_not_in_passage"
-        elif a.label == OUTCOME:
+        elif a.stated_as is None:
+            p.used = "stated_as_missing"
+        elif a.stated_as == FACT:
             p.used = "outcome"
             reported.append(p.date)
-        elif a.label == EXPECTATION:
+        else:
             p.value = hooks.judge_value(case, a.value or "")
             if not p.value or not p.date:
                 p.used = "value_not_usable"
@@ -229,7 +240,8 @@ def run(state: State) -> None:
         return ", ".join(f"{k} {v}" for k, v in labels.most_common())
 
     state.calls.run("judge", state.passages, lambda p: prompt.messages(
-        question=p.question, answer_form=p.answer_form, date=p.date or "undated", title=p.title or "(no title)", passage=p.text),
+        question=p.question, answer_form=p.answer_form, title=p.title or "(no title)", passage=p.text,
+        published=f"\nPublished: {p.date or 'unknown'}" if p.dated else ""),
         Answer, on_done=read)
     for w, ps in asked:
         if not ps:
