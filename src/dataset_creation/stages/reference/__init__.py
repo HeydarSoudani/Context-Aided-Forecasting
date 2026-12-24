@@ -8,9 +8,9 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                y_hat is compared in                                                 (prepare.py)
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open                    (rules.py)
-  3. judge     one task for every dataset: an LLM reads one passage at a time and says whether it
-               gives an answer to the case's question, which value, and whether as expected or as a
-               fact. The passages are prepared always, read only with an --llm-backend; an open case becomes found or stays open.
+  3. judge     one task for every dataset: an LLM reads one passage at a time and grades (0 to 3)
+               how far it gives an answer to the case's question; of a 3, which value, and whether as
+               expected or as a fact. The passages are prepared always, read only with an --llm-backend; an open case becomes found or stays open.
                It reads the cases the rules found too: their statements are only recorded, the rules
                keep the y_hat                                                       (judge.py)
   4. select    T0 and y_hat from the dated expectations                             (select.py)
@@ -39,8 +39,8 @@ funnel.json holds them, each with the cases the step excluded by reason. What ha
 printed: it is in the case's file. In funnel.json (``report.sections``):
   steps    prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
            impossible (by reason), open; judge: its cases and passages, the documents behind them
-           (``candidates``: read, and not read by reason), the labels, what came of the passages, the
-           open cases it found, and its measure on the cases the rules found too (``vs_rules``: whether
+           (``candidates``: read, and not read by reason), the grades, what came of the passages, the
+           open cases it found and its near misses, and its measure on the cases the rules found too (``vs_rules``: whether
            its statements at T0 give the same y_hat, and, with a T0 or not, on how many days its view
            is the rules', ``all_days``); select: the cases with a T0 and a y_hat; check: those that pass
   result   the cases with a y_hat, by part, kind and source; days from T0 to T1, documents before and

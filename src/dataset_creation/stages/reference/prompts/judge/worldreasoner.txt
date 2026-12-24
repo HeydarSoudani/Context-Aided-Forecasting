@@ -11,7 +11,7 @@ Published: 2024-09-12
 Inspectors ordered further work on the southern ramp of the Maren Bridge last month. The transport ministry said on Thursday that the bridge is now expected to open in the spring of 2025. The works have already cost 40 million more than planned.
 
 Output:
-{"quote": "the bridge is now expected to open in the spring of 2025", "label": "ANSWER", "value": "No", "stated_as": "expected"}
+{"quote": "the bridge is now expected to open in the spring of 2025", "grade": 3, "value": "No", "stated_as": "expected"}
 
 The same question, another passage:
 
@@ -20,7 +20,7 @@ Published: 2024-06-03
 The transport ministry has chosen Norda to run the Maren Bridge for ten years. Norda is expected to hire forty people for the toll station by November. The company already runs two tunnels in the region.
 
 Output:
-{"quote": null, "label": "NO_ANSWER"}
+{"quote": null, "grade": 1, "value": null, "stated_as": null}
 
 The same question, another passage:
 
@@ -29,4 +29,13 @@ Published: 2024-12-23
 The Maren Bridge opened to traffic on Monday morning, a week earlier than the ministry had forecast. Hundreds of residents came to watch the first cars cross.
 
 Output:
-{"quote": "The Maren Bridge opened to traffic on Monday morning", "label": "ANSWER", "value": "Yes", "stated_as": "fact"}
+{"quote": "The Maren Bridge opened to traffic on Monday morning", "grade": 3, "value": "Yes", "stated_as": "fact"}
+
+The same question, another passage:
+
+Passage: More work on the Maren Bridge
+Published: 2024-08-15
+Inspectors have ordered further work on the southern ramp of the Maren Bridge. An engineer close to the project said the order could push back the opening. The ministry declined to comment.
+
+Output:
+{"quote": "the order could push back the opening", "grade": 2, "value": null, "stated_as": null}

@@ -11,7 +11,7 @@ Published: 2025-06-13
 The Aldera circuit hosts its tenth Grand Prix this weekend. Mateo Ruiz arrives as the clear favourite after three wins in a row, with bookmakers making him odds-on for Sunday. Team-mate Jonas Weber is seen as his closest rival.
 
 Output:
-{"quote": "Mateo Ruiz arrives as the clear favourite", "label": "ANSWER", "value": "Mateo Ruiz", "stated_as": "expected"}
+{"quote": "Mateo Ruiz arrives as the clear favourite", "grade": 3, "value": "Mateo Ruiz", "stated_as": "expected"}
 
 The same question, another passage:
 
@@ -20,7 +20,7 @@ Published: 2024-06-16
 Elias Hakala won the Aldera Grand Prix on Sunday after a late safety car. Mateo Ruiz, second by half a second, said he could win here next year.
 
 Output:
-{"quote": null, "label": "NO_ANSWER"}
+{"quote": null, "grade": 1, "value": null, "stated_as": null}
 
 The same question, another passage:
 
@@ -29,4 +29,13 @@ Published: 2025-06-15
 Jonas Weber won the Aldera Grand Prix on Sunday, beating the favourite Mateo Ruiz by four seconds. It is his first win of the season.
 
 Output:
-{"quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "label": "ANSWER", "value": "Jonas Weber", "stated_as": "fact"}
+{"quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "grade": 3, "value": "Jonas Weber", "stated_as": "fact"}
+
+The same question, another passage:
+
+Passage: Weber fastest in Aldera practice
+Published: 2025-06-13
+Jonas Weber set the best time in both practice sessions at Aldera on Friday, three tenths ahead of Mateo Ruiz. "If we keep this pace, we could fight for the win," he said.
+
+Output:
+{"quote": "If we keep this pace, we could fight for the win", "grade": 2, "value": null, "stated_as": null}

@@ -1,8 +1,17 @@
 """Stage reference, step judge: what the passages of the cases say was expected. One task for every
 dataset; only the wording of the question, the examples and, rarely, a rule are the dataset's.
 
-The judge reads one passage at a time and answers a closed question: does it give an answer to the
-case's question, as a fact or as what is expected? It never picks y_hat or T0 (step select does, from
+The judge reads one passage at a time and grades how far it gives an answer to the case's question, as a
+fact or as what is expected. The scale is UMBRELA's (arXiv 2406.06519), worded for an outcome; a 3
+follows the attribution principle of the TREC RAG support evaluation (arXiv 2504.15205): the passage
+itself says it.
+
+  0 unrelated   another subject
+  1 related     the subject, but nothing on the outcome, or only for another period
+  2 hint        a mere possibility, a part of the answer, or a fact that only makes an outcome likely
+  3 stated      the passage itself says what the outcome is, or is expected or planned to be
+
+Only a 3 (``STATED``) can become an expectation or report the outcome; the others are recorded. It never picks y_hat or T0 (step select does, from
 the dated statements this step returns) and never sees y, the dataset's reasoning or the outcome
 documents.
 
@@ -17,18 +26,21 @@ documents.
                 else answer_forms.txt by answer type), its rules, if any, and its examples
   the date      a passage is shown with its publication date, except in a dataset that fixes T0
                 (Dr-CiK: every document has the forecast date, not one of its own)
-  the answer    quote, label (``Label``: ANSWER or NO_ANSWER) and, of an ANSWER, value and stated_as
-                (``expected``: an expectation; ``fact``: the outcome). Short on purpose: no reason
+  the answer    the same four keys for every grade, null where one does not apply: quote (of a 2 or a
+                3), grade and, of a 3 only, value and stated_as (``expected``: an expectation;
+                ``fact``: the outcome). Short on purpose: no reason
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
-  - an ANSWER whose quote is not in the passage is dropped (``quote_not_in_passage``), and one that
+  - a 2 is recorded (``hint``) and changes nothing;
+  - a 3 whose quote is not in the passage is dropped (``quote_not_in_passage``), and one that
     does not say whether it is expected or a fact (``stated_as_missing``);
   - the value of an expected answer is put in the question's form (``judge_value``; one that cannot be
     is dropped, ``value_not_usable``) and becomes a dated statement;
   - a passage that states the answer as a fact reports the outcome (``outcome``): the earliest one
     moves the day the outcome was known to its date (not for a dataset that fixes T0), and later
     statements are dropped (``after_outcome_reported``).
-An open case with a statement is found; the others stay open. The judge never says impossible. For a
+An open case with a statement is found; the others stay open, and one whose best passage is a 2 is a
+``near_miss``. The judge never says impossible. For a
 case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step select
 compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
 A passage whose call failed counts as not read; the case records how many (``failed``).
@@ -56,8 +68,8 @@ from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, 
 from dataset_creation.stages.reference.work import State, Work
 
 HERE = Path(__file__).parent / "prompts" / "judge"
-Label = Literal["ANSWER", "NO_ANSWER"]
-ANSWER = "ANSWER"
+Grade = Literal[0, 1, 2, 3]
+HINT, STATED = 2, 3
 FACT = "fact"
 FORMS = {name: Template(body) for name, body in prompts.sections(HERE / "answer_forms.txt").items()}
 PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",),
@@ -66,7 +78,7 @@ PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "e
 
 class Answer(BaseModel):
     quote: str | None = None
-    label: Label
+    grade: Grade
     value: str | None = None
     stated_as: Literal["expected", "fact"] | None = None
 
@@ -88,7 +100,7 @@ class Passage:
     dated: bool = True             # the judge is shown the date
     answer: Answer | None = None
     value: str | None = None       # the answer's value in the question's form
-    used: str = ""                 # statement | outcome | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
+    used: str = ""                 # statement | hint | outcome | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
 
     def shown(self, ran: bool) -> dict:
         """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
@@ -96,7 +108,7 @@ class Passage:
         nothing). The text comes last: the answer is read first."""
         answer = None
         if ran:
-            answer = {**(self.answer.model_dump() if self.answer else {"label": None}),
+            answer = {**(self.answer.model_dump() if self.answer else {"grade": None}),
                       "value_used": self.value, "used": self.used or None}
         return {"doc_id": self.doc_id, "date": self.date, "source": self.source, "role": self.role,
                 "title": self.title, "answer": answer, "text": self.text}
@@ -151,6 +163,12 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
     return out
 
 
+def by_grade(answers) -> dict[str, int]:
+    """How many answers have each grade, from 3 down (None, a failed call: not counted)."""
+    n = Counter(a.grade for a in answers if a)
+    return {str(g): n[g] for g in sorted(n, reverse=True)}
+
+
 def settle(state: State, w: Work, passages: list[Passage]) -> None:
     """The case's result from the answers on its passages (``Work.judge``). An open case takes it as
     its result; a case the rules found keeps theirs."""
@@ -160,8 +178,8 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
         a = p.answer
         if a is None:
             p.used = "failed"
-        elif a.label != ANSWER:
-            continue
+        elif a.grade < STATED:
+            p.used = "hint" if a.grade == HINT else ""
         elif not quoted(a.quote, p.text):
             p.used = "quote_not_in_passage"
         elif a.stated_as is None:
@@ -177,7 +195,7 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
                 p.used = "statement"
                 stated.append(Expectation(date=p.date, value=p.value, source=p.source, doc_id=p.doc_id, kind="statement",
                                           quote=(a.quote or "").strip()))
-    info: dict = {"passages": len(passages), "labels": dict(Counter(p.answer.label for p in passages if p.answer))}
+    info: dict = {"passages": len(passages), "grades": by_grade(p.answer for p in passages)}
     failed = sum(p.answer is None for p in passages)
     if failed:
         info["failed"] = failed   # passages not read: the case may be open for that only
@@ -190,6 +208,8 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
         for p in passages:
             if p.used == "statement" and p.date >= first:
                 p.used = "after_outcome_reported"
+    if max((p.answer.grade for p in passages if p.answer), default=0) == HINT:
+        info["near_miss"] = True   # hints, and nothing stated
     w.judge = found(stated, **info) if stated else still_open(**info)
     if w.found.status == OPEN:
         w.found, w.part = w.judge, "judge"
@@ -199,8 +219,9 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
 def run(state: State) -> None:
     """The step's counts (``state.steps["judge"]``): ``read``, whether it ran, or why not; the cases
     (open after the rules, with a question, of them open, without a passage); the passages, and the
-    documents behind them (``candidates``: read, and not read by reason); once it ran, the labels, what
-    came of the passages (``used``), the open cases it found, and the cases with an outcome reported
+    documents behind them (``candidates``: read, and not read by reason); once it ran, the grades, what
+    came of the passages (``used``), the open cases it found and, of those still open, the near misses
+    (hints, nothing stated), and the cases with an outcome reported
     early or with failed calls."""
     ctx = state.ctx
     todo = [w for w in state.todo if w.found.status != IMPOSSIBLE]
@@ -227,17 +248,17 @@ def run(state: State) -> None:
     open_cases = [w for w, _ in asked if w.found.status == OPEN]
     case_of = [(w, ps) for w, ps in asked for _ in ps]   # by passage
     left = {w.case.case_id: len(ps) for w, ps in asked}
-    labels: Counter = Counter()
+    grades: Counter = Counter()
 
     def read(i: int, answer: Answer | None) -> str:
         """A passage is read; its case is settled when it was the last one."""
         w, ps = case_of[i]
         state.passages[i].answer = answer
-        labels[answer.label if answer else "failed"] += 1
+        grades[f"grade {answer.grade}" if answer else "failed"] += 1
         left[w.case.case_id] -= 1
         if not left[w.case.case_id]:
             settle(state, w, ps)
-        return ", ".join(f"{k} {v}" for k, v in labels.most_common())
+        return ", ".join(f"{k} {v}" for k, v in sorted(grades.items(), reverse=True))
 
     state.calls.run("judge", state.passages, lambda p: prompt.messages(
         question=p.question, answer_form=p.answer_form, title=p.title or "(no title)", passage=p.text,
@@ -249,8 +270,9 @@ def run(state: State) -> None:
     state.judged = [w for w, _ in asked]
     by_judge = report.tally(w.found for w in open_cases)
     counts.update(
-        labels=dict(Counter(p.answer.label for p in state.passages if p.answer).most_common()),
+        grades=by_grade(p.answer for p in state.passages),
         used=dict(Counter(p.used or "nothing" for p in state.passages).most_common()),
-        open_cases={"found": by_judge[FOUND], "still_open": by_judge[OPEN]},
+        open_cases={"found": by_judge[FOUND], "still_open": by_judge[OPEN],
+                    "near_miss": sum(w.found.status == OPEN and "near_miss" in w.found.info for w in open_cases)},
         cases_with_outcome_reported=sum("outcome_reported_from" in w.judge.info for w in state.judged),
         cases_with_failed_calls=sum("failed" in w.judge.info for w in state.judged))

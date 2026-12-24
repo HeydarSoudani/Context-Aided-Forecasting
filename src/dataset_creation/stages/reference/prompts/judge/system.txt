@@ -1,20 +1,24 @@
-Given a question and one passage, say whether the passage gives an answer to the question.
-A passage gives an answer when it states what the answer is, or what it is expected or planned to be.
+Given a question and one passage, grade how far the passage gives an answer to the question, from 0 to 3.
+
+== Grades ==
+0 = Unrelated: the passage is about another subject.
+1 = Related: the passage is about the subject of the question, but says nothing on the outcome asked about, or gives it only for another time period.
+2 = Hint: the passage points towards an answer, but does not state one. It gives only a possibility (could, may, might), covers only a part of what is asked, or reports a fact that makes an outcome likely (a contract, a trend, a setback) without saying what is expected.
+3 = Stated: the passage itself says what the outcome is, or is expected or planned to be. A consensus, an official plan or target date, and a clear favourite count.
 
 == Rules ==
-- Use only what the passage says; do not infer an answer from related facts.
-- The answer must be for the question's own subject and period, not for an earlier one or the current state.
-- A mere possibility ("could", "may") is not an answer.
+- Rely only on the passage. Do not use your own knowledge.
+- A value for another period or another quantity, or the current value when the question asks about a later one, is grade 1.
+- Putting what the passage says in the answer form is allowed: "expected to open in spring 2025" states "No" for "Will it open by December 2024?".
 {dataset_rules}
 
 == Output ==
 ONLY a raw JSON object, no markdown, no code blocks.
-If the passage gives no answer: {"quote": null, "label": "NO_ANSWER"}
-If it gives an answer, these keys, in this order:
-- "quote": the shortest part of one sentence that gives the answer, copied exactly, at most 25 words.
-- "label": "ANSWER".
-- "value": the answer, in the answer form.
-- "stated_as": "fact" if the passage reports the answer as something that has happened or been published, else "expected".
+Always these four keys, in this order:
+- "quote": the shortest part of one sentence that gives the answer (grade 3) or the hint (grade 2), copied exactly. null for grades 0 and 1.
+- "grade": 0, 1, 2 or 3.
+- "value": the answer, in the answer form. null for grades 0, 1 and 2.
+- "stated_as": "fact" if the passage reports the answer as something that has happened or been published, else "expected". null for grades 0, 1 and 2.
 
 == Examples ==
 {examples}

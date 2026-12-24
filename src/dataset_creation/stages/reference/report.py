@@ -66,8 +66,8 @@ def row(case: Case) -> dict:
         info            what the rules and the steps record: the source of the expectation, days and
                         wrong days of the timeline, support, documents before and after T0, the
                         dataset's own numbers
-        judge           when it read the case: its passages, labels and statements (``failed``: passages
-                        not read; ``outcome_reported_from``: the earliest passage that reports the
+        judge           when it read the case: its passages, grades and statements (``failed``: passages
+                        not read; ``near_miss``: hints (grade 2), nothing stated; ``outcome_reported_from``: the earliest passage that reports the
                         outcome); for a case of the rules, ``vs_rules`` (days its view is the rules')
                         and its view at T0
     """

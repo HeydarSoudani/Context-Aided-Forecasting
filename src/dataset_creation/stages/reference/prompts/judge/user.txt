@@ -4,4 +4,4 @@ Answer form: $answer_form
 Passage: $title$published
 $passage
 
-Does the passage give an answer to the question?
+Which grade does the passage get?
