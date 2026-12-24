@@ -173,7 +173,7 @@ The stages after `reference` read the cases of `source` with these rows laid ove
 
 Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `expectation_right_throughout`, `name_unclear` (select); `no_deviation`, `name_unclear`, `not_prevailing`, `t0_after_outcome` (check: none is expected, step select works by the same rules).
 
-Tests of the parts without files or an LLM (values, names, dates, select, the choice of articles): `python -m unittest discover -s tests`. No thresholds: how strong the expectation was and the documents around T0 are recorded.
+No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
 Between the steps a case travels as a `Work` record (`stages/reference/work.py`). What a dataset can define is in `stages/reference/contract.py`. So far:
 

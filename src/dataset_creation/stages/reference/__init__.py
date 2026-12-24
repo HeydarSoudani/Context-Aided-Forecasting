@@ -26,7 +26,6 @@ steps and the datasets: values.py (the forms of y and y_hat), markets.py (expect
 candidates.py (the documents a judge reads); what is written about a case, and the funnel: report.py. With
 --llm-backend none nothing calls an LLM and the cases the rules leave open are reported as ``open``;
 such a run is refused once the judge has read cases of the dataset (it would write them back as open).
-Tests of the parts without files or an LLM: tests/test_reference.py.
 
 Excludes (``task2_excluded = "reference/<reason>"``):
   answer_not_comparable   y has not the form of its answer type
