@@ -17,7 +17,7 @@ Published: 2024-09-12
 Inspectors ordered further work on the southern ramp of the Maren Bridge last month. The transport ministry said on Thursday that the bridge is now expected to open in the spring of 2025. The works have already cost 40 million more than planned.
 
 Output:
-{"quote": "the bridge is now expected to open in the spring of 2025", "grade": 3, "value": "No", "stated_as": "expected"}
+{"reason": "It gives the expected opening of the bridge asked about, spring 2025, which is after the date asked about.", "quote": "the bridge is now expected to open in the spring of 2025", "grade": 3, "value": "No", "stated_as": "expected"}
 
 
 ### Example 2
@@ -27,7 +27,7 @@ Published: 2024-08-15
 Inspectors have ordered further work on the southern ramp of the Maren Bridge. An engineer close to the project said the order could push back the opening. Norda, which will run the bridge, is expected to hire forty people by November.
 
 Output:
-{"quote": "the order could push back the opening", "grade": 2, "value": null, "stated_as": null}
+{"reason": "It speaks about the opening asked about, but only says that it could be later.", "quote": "the order could push back the opening", "grade": 2, "value": null, "stated_as": null}
 
 
 ### Example 3
@@ -37,4 +37,14 @@ Published: 2024-12-23
 The Maren Bridge opened to traffic on Monday morning, a week earlier than the ministry had forecast. Hundreds of residents came to watch the first cars cross.
 
 Output:
-{"quote": "The Maren Bridge opened to traffic on Monday morning", "grade": 3, "value": "Yes", "stated_as": "fact"}
+{"reason": "It reports the opening of the bridge asked about, before the date asked about.", "quote": "The Maren Bridge opened to traffic on Monday morning", "grade": 3, "value": "Yes", "stated_as": "fact"}
+
+
+### Example 4
+
+Passage: A short history of the Maren crossing
+Published: 2024-07-03
+The first Maren Bridge opened to traffic in May 1962. It was closed in 2019 after cracks were found, and work on the new bridge began two years later.
+
+Output:
+{"reason": "It speaks about the opening of the first bridge in 1962, not of the bridge asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null}

@@ -95,5 +95,5 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 5 --quiet
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --limit 0 --quiet
 

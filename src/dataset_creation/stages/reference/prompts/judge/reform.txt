@@ -32,7 +32,7 @@ a level with its unit, as the passage writes it (for example "4.25%" or "$$68 a 
 - If the passage gives both an analyst consensus and another forecast or guidance, take the consensus.
 
 ---examples---
-All examples are about this question:
+Examples 1 and 2 are about this question:
 
 Question: What total revenue will Brightwell Inc. report for its fiscal quarter ending 2024-09-30?
 Answer form: a dollar amount, as the passage writes it; for a range, both ends (for example "$42.5 billion to $45.5 billion")
@@ -45,7 +45,7 @@ Published: 2024-10-21
 Brightwell reports third-quarter results on Thursday. The company has guided for revenue of $17.5 billion to $18.1 billion. Analysts polled by FactView expect revenue of $18.4 billion, up 9% from a year earlier.
 
 Output:
-{"quote": "Analysts polled by FactView expect revenue of $18.4 billion", "grade": 3, "value": "$18.4 billion", "stated_as": "expected"}
+{"reason": "It gives the consensus for the revenue of the third quarter, which is the quarter asked about.", "quote": "Analysts polled by FactView expect revenue of $18.4 billion", "grade": 3, "value": "$18.4 billion", "stated_as": "expected"}
 
 
 ### Example 2
@@ -55,14 +55,17 @@ Published: 2024-07-25
 Brightwell's quarterly revenue came in at $17.6 billion, ahead of the $17.2 billion analysts had expected. The company now expects full-year revenue of between $71 billion and $73 billion. The shares rose 3% in early trading.
 
 Output:
-{"quote": null, "grade": 1, "value": null, "stated_as": null}
+{"reason": "It gives the revenue of the second quarter and an outlook for the full year, not the third quarter asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null}
 
 
 ### Example 3
 
-Passage: Brightwell tops estimates
-Published: 2024-10-24
-Brightwell's third-quarter revenue came in at $18.9 billion, the company said on Thursday. Analysts had expected $18.4 billion. Cloud revenue grew 14%.
+Question: What will the level of the Norland unemployment rate be for March 2024?
+Answer form: a level with its unit, as the passage writes it (for example "4.2%" or "1.35 million units")
+
+Passage: Norland unemployment rises
+Published: 2024-04-05
+Norland's unemployment rate rose to 4.3% in March, the statistics office said on Friday. Economists had expected 4.1%.
 
 Output:
-{"quote": "Brightwell's third-quarter revenue came in at $18.9 billion", "grade": 3, "value": "$18.9 billion", "stated_as": "fact"}
+{"reason": "It reports the unemployment rate for March 2024, which is the figure and the month asked about.", "quote": "Norland's unemployment rate rose to 4.3% in March", "grade": 3, "value": "4.3%", "stated_as": "fact"}

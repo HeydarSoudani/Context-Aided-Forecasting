@@ -17,7 +17,7 @@ Published: 2025-06-13
 The Aldera circuit hosts its tenth Grand Prix this weekend. Elias Hakala won here last year after a late safety car. Mateo Ruiz arrives as the clear favourite after three wins in a row, with Jonas Weber seen as his closest rival.
 
 Output:
-{"quote": "Mateo Ruiz arrives as the clear favourite", "grade": 3, "value": "Mateo Ruiz", "stated_as": "expected"}
+{"reason": "It names the favourite for the 2025 race, which is the race asked about.", "quote": "Mateo Ruiz arrives as the clear favourite", "grade": 3, "value": "Mateo Ruiz", "stated_as": "expected"}
 
 
 ### Example 2
@@ -27,7 +27,7 @@ Published: 2025-06-13
 Jonas Weber set the best time in both practice sessions at Aldera on Friday, three tenths ahead of Mateo Ruiz. "If we keep this pace, we could fight for the win," he said.
 
 Output:
-{"quote": "If we keep this pace, we could fight for the win", "grade": 2, "value": null, "stated_as": null}
+{"reason": "It speaks about the race asked about, but gives practice times and a hope, not an expected winner.", "quote": "If we keep this pace, we could fight for the win", "grade": 2, "value": null, "stated_as": null}
 
 
 ### Example 3
@@ -37,14 +37,14 @@ Published: 2025-06-15
 Jonas Weber won the Aldera Grand Prix on Sunday, beating the favourite Mateo Ruiz by four seconds. It is his first win of the season.
 
 Output:
-{"quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "grade": 3, "value": "Jonas Weber", "stated_as": "fact"}
+{"reason": "It reports the winner of the 2025 race, which is the race asked about.", "quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "grade": 3, "value": "Jonas Weber", "stated_as": "fact"}
 
 
 ### Example 4
 
-Passage: Ruiz fit again before Aldera
-Published: 2025-06-11
-Mateo Ruiz has recovered from a wrist injury and will travel to Aldera on Thursday. He is a likely winner on Sunday.
+Passage: Hakala wins in Aldera
+Published: 2024-06-16
+Elias Hakala won the Aldera Grand Prix on Sunday after a late safety car. Mateo Ruiz finished second.
 
 Output:
-{"quote": "He is a likely winner on Sunday", "grade": 3, "value": "Mateo Ruiz", "stated_as": "expected"}
+{"reason": "It reports the winner of the 2024 race, not of the 2025 race asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null}

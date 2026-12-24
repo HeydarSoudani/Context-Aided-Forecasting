@@ -5,7 +5,8 @@ Will the $series of $entity increase, stay stable or decrease over the window $w
 one of: increase, stable, decrease
 
 ---rules---
-- Give a direction only if the passage says where the series itself is heading. A vague statement ("within standard parameters") or a description of its present state is not a direction: grade 2 or lower.
+- The passage must say where the series itself is heading over the window. A cause of it, a part of it, its present state or a general outlook is not enough for grade 3.
+- The direction is that of the whole series over the window. Staying at the level just before the window is "stable", even if that level is high or low.
 
 ---examples---
 All examples are about this question:
@@ -20,7 +21,7 @@ Passage: Server room project: closing report
 Electricity consumption at Harlow Court Offices rose through February while the server rooms were being installed. With the work complete, consumption is expected to decline steadily over the coming days.
 
 Output:
-{"quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected"}
+{"reason": "It forecasts the consumption of the offices for the coming days, which is the series and the window asked about.", "quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected"}
 
 
 ### Example 2
@@ -29,7 +30,7 @@ Passage: Peak load outlook
 Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week. The report does not cover use outside peak hours.
 
 Output:
-{"quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null}
+{"reason": "It forecasts only the afternoon peaks, a part of the consumption asked about.", "quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null}
 
 
 ### Example 3
@@ -38,4 +39,4 @@ Passage: Monthly energy review
 Electricity consumption at Harlow Court Offices rose by 12% in February, after two server rooms were added. It is now higher than at any time last year.
 
 Output:
-{"quote": null, "grade": 1, "value": null, "stated_as": null}
+{"reason": "It reports the consumption in February, before the window asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null}

@@ -7,9 +7,10 @@ follows the attribution principle of the TREC RAG support evaluation (arXiv 2504
 itself says it.
 
   0 unrelated   another subject
-  1 related     the subject, but nothing on the outcome, or only for another period
-  2 hint        a mere possibility, a part of the answer, or a fact that only makes an outcome likely
-  3 stated      the passage itself says what the outcome is, or is expected or planned to be
+  1 related     the same subject, but nothing about the outcome asked about
+  2 hint        bears on this outcome, but leaves the answer open
+  3 stated      says what this outcome is, or is expected or planned to be: the quote, with the title and
+                the date, gives the answer for the exact event, quantity and period, with no further assumption
 
 Only a 3 (``STATED``) can become an expectation or report the outcome; the others are recorded. It never picks y_hat or T0 (step select does, from
 the dated statements this step returns) and never sees y, the dataset's reasoning or the outcome
@@ -26,9 +27,10 @@ documents.
                 else answer_forms.txt by answer type), its rules, if any, and its examples
   the date      a passage is shown with its publication date, except in a dataset that fixes T0
                 (Dr-CiK: most documents have the forecast date, not one of their own)
-  the answer    the same four keys for every grade, null where one does not apply: quote (of a 2 or a
-                3), grade and, of a 3 only, value and stated_as (``expected``: an expectation;
-                ``fact``: the outcome). Short on purpose: no reason
+  the answer    the same five keys for every grade, null where one does not apply: reason (one sentence:
+                is what the passage speaks about what is asked? only to read), quote (of a 2 or a 3),
+                grade and, of a 3 only, value and stated_as (``expected``: an expectation; ``fact``: it
+                had already happened when the passage was published)
 
 Then, without an LLM (``settle``, as soon as the passages of a case are read):
   - a 2 is recorded (``hint``) and changes nothing;
@@ -86,6 +88,7 @@ PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "e
 
 
 class Answer(BaseModel):
+    reason: str | None = None      # first, so that the grade follows from it; only to read, nothing uses it
     quote: str | None = None
     grade: Grade
     value: str | None = None
