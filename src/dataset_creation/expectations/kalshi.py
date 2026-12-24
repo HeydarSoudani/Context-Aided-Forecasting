@@ -39,6 +39,12 @@ def strike(market: dict) -> float | None:
     return float(m.group(1)) if m else None
 
 
+def _rank(event: dict) -> tuple:
+    """Of two events on one month, the higher is used: the one settled on a published figure, then the one
+    that closed last (the other was closed early and replaced), then the plain ticker."""
+    return event["value"] is not None, event["close"], -len(event["event"])
+
+
 @lru_cache(maxsize=1)
 def events() -> dict[tuple[str, str], dict]:
     """(series name, "YYYY-MM") -> {event, markets, close, value}: ``close`` the day the figure came
@@ -47,7 +53,7 @@ def events() -> dict[tuple[str, str], dict]:
     for m in iter_jsonl(path) if path.is_file() else ():
         groups[(m["series"], m["event_ticker"])].append(m)
     out: dict[tuple[str, str], dict] = {}
-    for (series, ticker), ms in sorted(groups.items(), key=lambda kv: len(kv[0][1]), reverse=True):   # the plain ticker wins
+    for (series, ticker), ms in groups.items():
         found = _MONTH.search(ticker)
         if not found or found.group(2) not in _MONTHS:
             continue
@@ -55,7 +61,10 @@ def events() -> dict[tuple[str, str], dict]:
         value = next((v for m in ms if (v := _number(m.get("expiration_value"))) is not None), None)
         if value is None and series == "fed_funds":   # not always filled in: the lowest bound it was not above
             value = min((k for m in ms if m.get("result") == "no" and (k := strike(m)) is not None), default=None)
-        out[(series, month)] = {"event": ticker, "markets": ms, "close": max(m["close_time"] for m in ms)[:10], "value": value}
+        event = {"event": ticker, "markets": ms, "close": max(m["close_time"] for m in ms)[:10], "value": value}
+        have = out.get((series, month))
+        if have is None or _rank(event) > _rank(have):
+            out[(series, month)] = event
     return out
 
 
