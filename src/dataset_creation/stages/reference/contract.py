@@ -26,6 +26,8 @@ open; the judge turns a case into found or leaves it open. Neither picks T0 or y
 What it can say about its cases (the default is below):
 
     USE_CORPUS             False: the dataset has no selected forecast-news articles
+    JUDGE_MAJORITY         True: when the judge ran, y_hat must be what more than half of its statements say, also
+                           a y_hat of the rules (default False: the rules keep theirs)
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
     unit(case)             the unit a numeric answer is in: 1,000 when "142" stands for 142,000 (default:
@@ -115,9 +117,10 @@ def default_question(case: Case) -> dict:
 
 class Hooks:
     USE_CORPUS = True
+    JUDGE_MAJORITY = False
 
     def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "earliest_outcome", "fixed_t0",
+        for name in ("USE_CORPUS", "JUDGE_MAJORITY", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "earliest_outcome", "fixed_t0",
                      "latest_date", "report"):
             if hasattr(module, name):
                 setattr(self, name, getattr(module, name))

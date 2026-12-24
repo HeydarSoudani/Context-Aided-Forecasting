@@ -24,6 +24,8 @@ Reasons when there is none:
   value_not_comparable          no expected value has the form of y
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
   no_prevailing_view            the sources are split on every day
+  no_majority_view              the dataset asks for a majority (``JUDGE_MAJORITY``: Dr-CiK) and no answer, or
+                                another one than the rules', has more than half of the judge's statements
   expectation_right_throughout  the prevailing expectation was y on every day
   name_unclear                  it was another name than y only on days its name may be y's
 No thresholds: how strong the expectation was and the documents around T0 are recorded for stage filter.
@@ -178,6 +180,15 @@ def versus(w, cfg: dict, fixed: str | None) -> dict | None:
     return {"days": n, "agree": agree} if n else None
 
 
+def has_majority(w) -> bool:
+    """Do more than half of the judge's statements say the same, for a case the rules found what they say?"""
+    said = Counter(e.value for e in w.judge.expectations)
+    if not said:
+        return False
+    value, n = said.most_common(1)[0]
+    return 2 * n > said.total() and (w.part != "rules" or all(e.value == value for e in w.found.expectations))
+
+
 def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     for w in state.todo:
@@ -203,6 +214,11 @@ def run(state: State) -> None:
             seen = versus(w, cfg, fixed)
             if seen:
                 info["judge"]["vs_rules"] = seen
+        if hooks.JUDGE_MAJORITY and w.judge is not None:
+            info["judge"]["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
+            if not has_majority(w):   # some passages not read: they may have made one
+                state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
+                continue
         if w.day is None:
             state.exclude(case, reason)
             continue

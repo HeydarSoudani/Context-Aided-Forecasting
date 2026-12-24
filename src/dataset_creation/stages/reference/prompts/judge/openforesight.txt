@@ -38,3 +38,13 @@ Jonas Weber won the Aldera Grand Prix on Sunday, beating the favourite Mateo Rui
 
 Output:
 {"quote": "Jonas Weber won the Aldera Grand Prix on Sunday", "grade": 3, "value": "Jonas Weber", "stated_as": "fact"}
+
+
+### Example 4
+
+Passage: Ruiz fit again before Aldera
+Published: 2025-06-11
+Mateo Ruiz has recovered from a wrist injury and will travel to Aldera on Thursday. He is a likely winner on Sunday.
+
+Output:
+{"quote": "He is a likely winner on Sunday", "grade": 3, "value": "Mateo Ruiz", "stated_as": "expected"}

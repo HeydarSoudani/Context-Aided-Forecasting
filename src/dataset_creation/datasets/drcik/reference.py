@@ -6,15 +6,18 @@ series itself. So, unlike the other datasets:
     date (``question_start``, the end of the history; stage source dates them);
   - T0 is the forecast date (``fixed_t0``);
   - y and y_hat are directions (``framing``, ``outcome``): is the mean of the series over the forecast
-    window above, about the same as, or below its recent level? The mean of the future values against
-    the mean of the last ``prediction_length`` history values, in units of the standard deviation of the
-    history: above ``ts_band_std`` -> increase, below minus it -> decrease, else stable.
+    window above, about the same as, or below its level just before the window (what the judge is asked
+    too)? The mean of the future values against the mean of the last history values (``recent_values``: 30
+    of a daily or slower series, 24 of a faster one), in units of the standard deviation of the history:
+    above ``ts_band_std`` -> increase, below minus it -> decrease, else stable.
 
 y_hat is an in-world forecast its distractor documents state. ``rules`` accepts only a sentence of the
 form "<the series> is expected to / will <go up, go down, stay flat>" (``stated``), in a document that
 names the series' entity. Sentences with a condition, a negation, a part of the period (weekends, peaks)
 or a level without a comparison ("remain low", "stabilize at a higher level") are left out. When the
-sentences do not all give the same direction the case is open. The distractors are written to mislead, so
+sentences do not all give the same direction the case is open. The rules miss a forecast worded otherwise,
+so when the judge ran, y_hat must also be what more than half of its statements say, one per document
+(``JUDGE_MAJORITY``; step select: ``no_majority_view``). The distractors are written to mislead, so
 a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
 
 The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for the cases the rules leave
@@ -33,6 +36,7 @@ from dataset_creation.stages.reference.contract import Expectation, Found, found
 
 OPTIONS = ["increase", "stable", "decrease"]
 USE_CORPUS = False
+JUDGE_MAJORITY = True
 
 # the series (what the question asks "What will the <...> of" about) -> how documents name it
 NAMES = {
@@ -137,10 +141,17 @@ def judge_value(case: Case, value: str) -> str | None:
     return said if said in OPTIONS else None
 
 
-def direction(history: list[float], future: list[float], band_std: float) -> str | None:
+def recent_values(case: Case) -> int:
+    """How many history values are the level just before the window: 30 of a daily or slower series, 24 of a
+    faster one (a day of an hourly one). The step is the one the question states ("one every 1 hour")."""
+    m = re.search(r"one every (\d+) (second|minute|hour)s?\)", case.question)
+    return 24 if m and int(m.group(1)) * {"second": 1, "minute": 60, "hour": 3600}[m.group(2)] < 86400 else 30
+
+
+def direction(history: list[float], future: list[float], band_std: float, n_recent: int) -> str | None:
     if len(history) < 2 or not future:
         return None
-    recent = history[-len(future):]
+    recent = history[-n_recent:]
     sd = statistics.pstdev(history)
     if sd == 0:
         return "stable"
@@ -154,4 +165,4 @@ def outcome(case: Case, cfg: dict) -> str | None:
         history = [float(v) for v in (case.meta.get("series") or {}).get("history_values") or []]
     except (ValueError, TypeError):
         return None
-    return direction(history, future, float(cfg.get("ts_band_std", 0.5)))
+    return direction(history, future, float(cfg.get("ts_band_std", 0.5)), recent_values(case))

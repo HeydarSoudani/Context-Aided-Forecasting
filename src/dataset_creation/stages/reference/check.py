@@ -14,7 +14,8 @@ A case that passes gets its ``reference`` (y_hat) and ``deviation``, and what is
 
 When the judge also read a case the rules found, what its statements say at T0 is recorded beside the
 y_hat of the rules (``judge`` of the case's row in reference.jsonl: ``at_t0``, ``agrees``; None: no
-statement then). Nothing is decided on it: it is for the reader of the case's file.
+statement then). Nothing is decided on it here: it is for the reader of the case's file. For Dr-CiK it always
+agrees: step select kept only such cases (``JUDGE_MAJORITY``); its measure is ``vs_rules``.
 """
 
 from dataset_creation.schema import Reference

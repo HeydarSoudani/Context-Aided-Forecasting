@@ -47,7 +47,8 @@ Then, without an LLM (``settle``, as soon as the passages of a case are read):
     statements are dropped (``after_outcome_reported``).
 An open case with a statement is found; the others stay open, and one whose best passage is a 2 is a
 ``near_miss``. The judge never says impossible. For a
-case the rules found nothing changes: its statements are only recorded (``Work.judge``), and step select
+case the rules found nothing changes here: its statements are only recorded (``Work.judge``; for Dr-CiK step
+select asks that most of them say what the rules do: ``JUDGE_MAJORITY``), and step select
 compares what they say, day by day, with what the rules say (``select.versus``): the measure of the judge.
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).

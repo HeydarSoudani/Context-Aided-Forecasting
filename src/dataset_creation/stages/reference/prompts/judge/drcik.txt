@@ -4,6 +4,9 @@ Will the $series of $entity increase, stay stable or decrease over the window $w
 ---answer---
 one of: increase, stable, decrease
 
+---rules---
+- Give a direction only if the passage says where the series itself is heading. A vague statement ("within standard parameters") or a description of its present state is not a direction: grade 2 or lower.
+
 ---examples---
 All examples are about this question:
 
