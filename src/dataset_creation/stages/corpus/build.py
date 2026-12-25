@@ -40,11 +40,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.corpora.keys import text_key, url_key
+from dataset_creation.corpora.lookup import text_key, url_key
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.corpus import select as selection
-from dataset_creation.stages.corpus.outputs import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
+from dataset_creation.corpora.merged import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
 from utils import console
 from utils.io import file_signature, iter_jsonl, read_json, write_json, write_jsonl
 

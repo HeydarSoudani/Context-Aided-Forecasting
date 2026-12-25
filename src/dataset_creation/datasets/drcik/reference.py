@@ -85,7 +85,7 @@ def framing(case: Case) -> tuple[str, list[str]]:
 
 
 def _series(case: Case) -> str:
-    """The name of the series: what the question (source/load.py) has before " of <entity> be from"."""
+    """The name of the series: what the question (source.py) has before " of <entity> be from"."""
     name, cut, _ = case.question.partition(f" of {case.meta['entity']['name']} be from ")
     return name.removeprefix("What will the ") if cut else ""
 

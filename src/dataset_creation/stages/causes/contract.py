@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from types import ModuleType
 
 from dataset_creation import registry
+from dataset_creation.corpora.merged import Candidate
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.reference.candidates import Candidate
 
 MAX_CRITERIA = 600
 

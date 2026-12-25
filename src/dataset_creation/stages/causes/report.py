@@ -1,11 +1,22 @@
 """Stage causes: what it writes about a case (its row of causes.jsonl, and the case from it again; its file
-to read, cases/<case>.json) and the blocks of funnel.json."""
+to read, cases/<case>.json), the blocks of funnel.json, and step write (``write``): the files, in
+data_build/3_causes/<dataset>/.
+
+    causes.jsonl       one row per case the stage worked on (``row``); the stages after read the cases
+                       with these rows laid over them (``apply``)
+    cases/<case>.json  one file per case, to read by hand (``case_view``); which first: ``to_read`` of
+                       funnel.json
+    funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner)
+    llm_cache.jsonl    the cache of the LLM calls, not a result
+A --limit run writes them whole too: the cases done before, from the cache, and the new ones.
+"""
 
 from collections import Counter
 from dataclasses import asdict
 
-from dataset_creation.pipeline import case_files
-from dataset_creation.pipeline.funnel import prune, quartiles
+import generator
+from dataset_creation.pipeline import samples
+from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.schema import Case
 from dataset_creation.stages.causes.work import State, Statement, Work
 
@@ -85,5 +96,19 @@ def sections(state: State) -> dict:
             "sources_per_cause": quartiles([c.sources for c in causes]),
         },
         "llm": {"explain_merge": state.calls.report(), "propose_check": state.statement_calls.report()},
-        "to_read": case_files.to_read(state.ctx.cfg, state.eligible, "with_causes"),
+        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_causes"),
     })
+
+
+def write(state: State) -> StageResult:
+    ctx = state.ctx
+    rows = ctx.write_rows(state.cases, (row(w) for w in state.works))
+    views = {w.case.case_id: w for w in state.works}
+    files = samples.write_case_files(ctx, state.eligible, lambda case: case_view(views[case.case_id]))
+    result = ctx.result(state.cases, state.cases)
+    result.sections = sections(state)
+    state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), "causes.jsonl": f"{rows:,} rows",
+                            "cases/": f"{files:,} files"}   # for the log only
+    result.sample = False   # the files of cases/ are what is read
+    result.config = {**state.cfg, "llm": generator.describe(ctx.cfg["llm"])}
+    return result

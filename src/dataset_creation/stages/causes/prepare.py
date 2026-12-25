@@ -19,16 +19,15 @@ question, names, and sentences that give a reason about one of them (``REASONS``
 
 import re
 
+from dataset_creation.corpora.merged import Candidate, Texts, corpus_index, excerpt, question_words, selected_for
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Hooks
 from dataset_creation.stages.causes.explain import Passage
 from dataset_creation.stages.causes.work import State, Work
-from dataset_creation.stages.corpus.outputs import selected_for
-from dataset_creation.stages.reference.candidates import Candidate, Texts, corpus_index, excerpt, question_words
-from dataset_creation.stages.reference.contract import shift
 from utils import console
 from utils.io import iter_jsonl
+from utils.normalize import shift
 
 REASONS = re.compile(
     r"\b(because|due to|owing to|thanks to|as a result|result(?:ed|ing) (?:of|from|in)|caused?|causing|reasons?|driven|"

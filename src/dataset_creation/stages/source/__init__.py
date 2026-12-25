@@ -2,13 +2,13 @@
 
 Seven steps, each over every dataset before the next begins; each skips what is already done:
 
-  1. download        each release into data_raw/<dataset>/                        (download.py)
+  1. download        each release into data_raw/<dataset>/                        (load.py)
   2. load            each release as it is, in our format                         (load.py)
-  3. forecast-news   the days of the external corpus the cases need, once         (forecast_news.py)
+  3. forecast-news   the days of the external corpus the cases need, once         (external.py)
   4. complete        what a release withholds, fetched again and verified         (complete.py)
-  5. expectations    what people expected, from outside records, once                (expectations.py)
+  5. expectations    what people expected, from outside records, once                (external.py)
   6. check           invalid cases removed; cases without an answer leave Task 2  (check.py)
-  7. write           cases, documents, removed cases, sample, funnel              (write.py)
+  7. write           cases, documents, removed cases, sample, funnel              (report.py)
 
 Every download and fetch of the pipeline is here: run this stage on a node with internet (on
 Snellius the ``staging`` partition). The services are checked one by one (huggingface.co, the
@@ -19,7 +19,7 @@ steps 5 to 7 inside a Slurm job (``complete.py``).
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. This is the only stage that removes cases.
 
-Files, per dataset, in data_build/0_source/<dataset>/ (``write.py``). The stage always takes every case
+Files, per dataset, in data_build/0_source/<dataset>/ (``report.py``). The stage always takes every case
 (no ``--limit``). What a dataset provides for the steps: contract.py; the closing table and ``--status``: report.py.
 """
 
@@ -27,7 +27,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source import check, complete, download, expectations, forecast_news, load, report, write
+from dataset_creation.stages.source import check, complete, external, load, report
 from utils import console
 from utils import web
 from dataset_creation.stages.source.report import status  # noqa: F401  (``--status``)
@@ -52,7 +52,7 @@ def run_all(run) -> None:
     data: dict[str, Loaded] = {}
 
     steps.start("download")
-    run.each("download", download.run)
+    run.each("download", load.download)
 
     steps.start("load")
 
@@ -64,11 +64,11 @@ def run_all(run) -> None:
 
     online = web.online()
     steps.start("forecast-news", str(online))
-    needed = {ctx.dataset: forecast_news.days_of(data[ctx.dataset].cases, ctx.cfg) for ctx in run.active()}
-    fn_metrics, text = forecast_news.run(needed, online.hub)
+    needed = {ctx.dataset: external.days_of(data[ctx.dataset].cases, ctx.cfg) for ctx in run.active()}
+    fn_metrics, text = external.run_forecast_news(needed, online.hub)
     for ctx in run.active():
         data[ctx.dataset].metrics["forecast_news"] = fn_metrics.get(ctx.dataset)
-        data[ctx.dataset].config["forecast_news"] = forecast_news.window(ctx.cfg)
+        data[ctx.dataset].config["forecast_news"] = external.window(ctx.cfg)
     console.line("all datasets", text)
 
     budget = complete.budget(next(iter(run.contexts.values())).cfg)
@@ -82,7 +82,7 @@ def run_all(run) -> None:
     run.each("complete", complete_one)
 
     steps.start("expectations")
-    found, text = expectations.run({ctx.dataset: data[ctx.dataset].cases for ctx in run.active()}, lambda t: console.line("", t))
+    found, text = external.run_expectations({ctx.dataset: data[ctx.dataset].cases for ctx in run.active()}, lambda t: console.line("", t))
     console.line("all datasets", text)
     for ctx in run.active():
         data[ctx.dataset].metrics["expectations"] = found
@@ -102,7 +102,7 @@ def run_all(run) -> None:
 
     def write_one(ctx) -> str:
         d = data[ctx.dataset]
-        summary = run.finish(ctx, write.run(ctx, d.cases, d.docs, d.kept, d.removed, d.metrics, d.config))
+        summary = run.finish(ctx, report.write(ctx, d.cases, d.docs, d.kept, d.removed, d.metrics, d.config))
         return f"{ctx.paths.stage_dir('source')}  (sample of {summary['sample']})"
     run.each("write", write_one)
 

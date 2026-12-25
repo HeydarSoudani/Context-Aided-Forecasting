@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # works without _activate.sh
 
 from dataset_creation import registry  # noqa: E402
-from dataset_creation.pipeline import runner, status  # noqa: E402
+from dataset_creation.pipeline import runner  # noqa: E402
 from utils import console  # noqa: E402
 from utils.paths import CONFIG_DIR  # noqa: E402
 
@@ -59,7 +59,7 @@ def main() -> None:
     console.configure(args.quiet)
     stages = runner.resolve_stages(args.stage)
     if args.status:
-        status.show(stages, args.config)
+        runner.show_status(stages, args.config)
         return
     per_dataset = [s for s in stages if s not in registry.SHARED]
     if args.dataset != "all" and not per_dataset:
@@ -96,4 +96,3 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --limit 0 --quiet
-

@@ -41,11 +41,12 @@ itself (the fight, the vote), not what moved the market.
 
 from datetime import date
 
-from dataset_creation.datasets.worldreasoner.source import polymarket
+from dataset_creation.datasets.worldreasoner import polymarket
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets, values
-from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
+from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open
 from dataset_creation.stages.reference.markets import timeline
+from utils.normalize import shift
 
 # The numeric answers in a unit their question does not name (else: ``values.declared_unit``).
 UNITS = {"worldreasoner/benchmark/q_finance_20260131_065_75efd641": 1e12}   # student loan debt: "1.8" (trillion dollars)

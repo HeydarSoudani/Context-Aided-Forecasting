@@ -17,12 +17,13 @@ src/
 │   ├── registry.py          the source datasets (DATASETS) and the stages in run order (STAGES): the one list of each
 │   ├── schema.py            Case, Doc, Reference, Cause, Development: the record every stage reads and writes
 │   ├── pipeline/            the framework, which knows no stage and no dataset: runner, stage context, funnel,
-│   │                        sample, the stage folders (paths.py), --status, LLM calls and their prompts
+│   │                        samples, the stage folders (paths.py), --status, LLM calls and their prompts
 │   ├── stages/<stage>/      one package per stage: __init__ (its spec; runs its steps), one module per step,
-│   │                        contract.py (what a dataset provides for it), report.py (what it prints)
-│   ├── datasets/<name>/     one package per source dataset, one part per stage: source/ (download, load,
-│   │                        complete and their helpers), reference.py (its rules and judge)
-│   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID
+│   │                        contract.py (what a dataset provides for it), report.py (what it prints and writes)
+│   ├── datasets/<name>/     one package per source dataset, one part per stage: source.py (download, load),
+│   │                        complete.py and its helpers, reference.py (its rules and judge), causes.py
+│   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID;
+│   │                        merged.py: how the merged corpus is read
 │   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
@@ -39,7 +40,7 @@ research/                    reports/, research_notes/, papers/, thesis/: not co
 
 `data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and a stage reads another stage's output only through that stage's `outputs.py`.
+The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `corpus` read the merged corpus only through `corpora/merged.py`.
 
 ## Installation
 

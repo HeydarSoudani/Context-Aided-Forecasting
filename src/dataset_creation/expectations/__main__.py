@@ -19,9 +19,9 @@ def main() -> None:
     ap.add_argument("--dataset", choices=registry.DATASETS)
     args = ap.parse_args()
     if args.what == "fetch":
-        from dataset_creation.stages.source import expectations as step   # the pipeline's own step
+        from dataset_creation.stages.source import external   # the pipeline's own step
 
-        print(step.run({d: cases_of(d) for d in registry.DATASETS}, print)[1])
+        print(external.run_expectations({d: cases_of(d) for d in registry.DATASETS}, print)[1])
         return
     if not args.dataset:
         ap.error(f"{args.what} needs --dataset")

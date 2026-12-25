@@ -1,6 +1,6 @@
 """Stage source, step 4, complete: what a release withholds, fetched again and verified.
 
-For a dataset with a ``source/complete.py`` (contract.py) (worldreasoner: article text, Polymarket wording and prices;
+For a dataset with a ``complete.py`` (contract.py) (worldreasoner: article text, Polymarket wording and prices;
 reform: the documents named by URL only; drcik: a date for every document, nothing fetched):
 
   fetch    everything that needs our forecast-news download or the network, within the time

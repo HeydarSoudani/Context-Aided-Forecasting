@@ -1,10 +1,10 @@
 """Small normalisers shared by the loaders, the outside records and the stages: a date, a value some
-sources give JSON-encoded, a name."""
+sources give JSON-encoded, a name; and a day so many days later."""
 
 import json
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 
 
 def day(value) -> str | None:
@@ -21,6 +21,11 @@ def day(value) -> str | None:
     except ValueError:
         return None
     return s if 1900 <= parsed.year <= 2100 else None
+
+
+def shift(day: str, days: int) -> str:
+    """The day so many days later (earlier when negative)."""
+    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
 
 
 def decode_json(value):

@@ -1,12 +1,28 @@
 """Stage reference: what it writes about a case (its row of reference.jsonl, and the case from it
-again; its file to read, cases/<case>.json), the blocks of funnel.json, and which cases to read first."""
+again; its file to read, cases/<case>.json), the blocks of funnel.json, which cases to read first, and
+step write (``write``): the files, in data_build/2_reference/<dataset>/. Each thing is written once.
 
-from collections import Counter
+    reference.jsonl    one row per case the stage worked on, with what it decided and nothing the case
+                       already holds (0_source/<dataset>/cases.jsonl): the exclusion, y, y_hat, T0, the
+                       deviation (``row``). The stages after read the cases with these rows laid
+                       over them (``apply``)
+    cases/<case>.json  one file per case of reference.jsonl, to read by hand: the question, the decision,
+                       what the rules said, the judge's question, the timeline, and every passage the judge
+                       reads with its answer (``case_view``; the name: ``paths.case_name``).
+                       Which to read first: ``to_read`` of funnel.json
+    funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner
+                       from what this step returns: ``sections``)
+    llm_cache.jsonl    the cache of the LLM calls, not a result (pipeline/llm_calls.py)
+A --limit run writes them whole too: the cases done before, worked on again, and the new ones.
+"""
+
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import date
 
-from dataset_creation.pipeline import case_files
-from dataset_creation.pipeline.funnel import prune, quartiles
+import generator
+from dataset_creation.pipeline import samples
+from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.schema import Case, Reference
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
@@ -131,7 +147,7 @@ def sections(state: State) -> dict:
         result   the cases with a y_hat: how many, by the part that found it, by kind and by source of
                  the expectation; days from T0 to T1, and every number recorded about them (quartiles)
         llm      the calls and tokens (when the judge ran)
-        to_read  the files of cases/ to read first (``pipeline/case_files.py``)
+        to_read  the files of cases/ to read first (``pipeline/samples.py``)
     """
     kept = state.kept
     part = {w.case.case_id: w.part for w in state.todo}
@@ -149,5 +165,28 @@ def sections(state: State) -> dict:
             "chosen": numbers([c.meta["reference"] for c in kept]),
         },
         "llm": state.calls.report() if state.calls else None,
-        "to_read": case_files.to_read(state.ctx.cfg, state.eligible, "with_y_hat"),
+        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_y_hat"),
     })
+
+
+def case_file_views(state: State) -> int:
+    """cases/: one file per case on its way to Task 2 when the stage started."""
+    work = {w.case.case_id: w for w in state.todo}
+    passages = defaultdict(list)
+    for p in state.passages:
+        passages[p.case_id].append(p)
+    return samples.write_case_files(state.ctx, state.eligible, lambda case: case_view(
+        case, work.get(case.case_id), passages[case.case_id], state.calls is not None))
+
+
+def write(state: State) -> StageResult:
+    ctx = state.ctx
+    rows = ctx.write_rows(state.cases, (row(c) for c in state.eligible))
+    files = case_file_views(state)
+    result = ctx.result(state.cases, state.cases)
+    result.sections = sections(state)
+    state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), "reference.jsonl": f"{rows:,} rows",
+                            "cases/": f"{files:,} files"}   # for the log only
+    result.sample = False   # the files of cases/ are what is read
+    result.config = {**state.cfg, "llm": generator.describe(ctx.cfg["llm"]) if state.calls else None}
+    return result

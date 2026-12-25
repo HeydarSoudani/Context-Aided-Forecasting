@@ -1,17 +1,24 @@
-"""Stage source, step load: the ReFoRM release as it is, in our format.
+"""Stage source for ReFoRM: ``download`` (no public download we know of: it is placed by hand), and the
+release as it is, in our format (``load``).
 
 The documents named by URL only (the resolution documents and the memory split's evidence) have
-no text here: step complete adds it.
+no text here: step complete adds it (complete.py).
 """
 
 import json
 import sqlite3
 
-from dataset_creation.datasets.common import strip_html, yes_no
+from dataset_creation.datasets.common import require, strip_html, yes_no
 from dataset_creation.datasets.reform import RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 from utils.normalize import day
+
+def download(cfg: dict) -> str:
+    require(RAW / "questions", "the ReFoRM release has no automatic download: place its data/ folder "
+                               "(questions/, dags/, evidence/, memory_bank/) and LICENSE in data_raw/reform/")
+    return "release present (placed by hand)"
+
 
 EVIDENCE_SETS = ("e0", "e1")
 

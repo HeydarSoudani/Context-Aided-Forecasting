@@ -3,7 +3,8 @@
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.stages.corpus import build, outputs, select
+from dataset_creation.corpora import merged
+from dataset_creation.stages.corpus import build, select
 from utils import console
 from utils.yaml_config import load_config
 
@@ -15,7 +16,7 @@ def options(config: Path) -> dict:
 
 def built(manifest: dict, how: str) -> str:
     parts = ", ".join(f"{name} {p['documents']:,}" for name, p in manifest["parts"].items())
-    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {outputs.CORPUS_FILE}"
+    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {merged.CORPUS_FILE}"
 
 
 def coverage(summary: dict) -> str:
@@ -58,7 +59,7 @@ def status(config: Path) -> None:
     print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
           + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
     current = build.is_current(external, cfg.get("require_full_selection", True))
-    m = outputs.manifest()
+    m = merged.manifest()
     documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"
     used = build.users()
     frozen = ("; frozen: used by " + ", ".join(f"{s} ({', '.join(sorted(d))})" for s, d in used.items())) if used else ""

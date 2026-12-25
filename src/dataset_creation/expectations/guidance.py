@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 from dataset_creation.pipeline.paths import MERGED_CORPUS
-from dataset_creation.stages.corpus.outputs import CORPUS_FILE, MANIFEST_FILE
+from dataset_creation.corpora.merged import CORPUS_FILE, MANIFEST_FILE
 from utils.io import iter_jsonl, write_jsonl
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),

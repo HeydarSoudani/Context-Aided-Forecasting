@@ -10,7 +10,7 @@ Three steps:
                 month of the selection) or ``corpus.rebuild`` is set                   (build.py)
   3. coverage   per case, the documents the corpus holds in its window, the forecast-news days
                 it lacks, its best selected titles, and how many of its own documents that
-                forecast-news also holds the selection chose for it        (coverage.py, recall.py)
+                forecast-news also holds the selection chose for it        (coverage.py)
 
 Everything it writes is shared and sits in data_build/1_corpus/: corpus.jsonl, selected.jsonl and
 manifest.json (step build), coverage.jsonl (one row per case of every dataset: {case_id, dataset,
@@ -29,18 +29,19 @@ Options (``defaults.corpus`` in the config): the external corpora, the window, t
 ``require_full_selection`` (false: build from the months done so far, for a pilot), ``rebuild``,
 ``own_lookup_days`` (the selection recall's forecast-news lookup).
 
-What the later stages may read of all this: outputs.py. The lines and the table the stage prints, and
+What the later stages may read of all this: corpora/merged.py. The lines and the table the stage prints, and
 its part of ``--status``: report.py.
 
 Excludes: none (a case without coverage is counted, not excluded).
 Metrics: the corpus's manifest (version, documents and dates per part, duplicates, overlap of the
 selections, selection months); this dataset's documents without text; cases with coverage;
 quartiles of own, selected, total, after_t1 and missing days; selection recall of the own documents
-per role (``recall.py``).
+per role (coverage.py).
 """
 
-from dataset_creation.pipeline.sample import cut
-from dataset_creation.stages.corpus import build, coverage, outputs, report, select
+from dataset_creation.corpora import merged
+from dataset_creation.pipeline.samples import cut
+from dataset_creation.stages.corpus import build, coverage, report, select
 from dataset_creation.stages.corpus.report import status  # noqa: F401  (``--status``)
 from utils import console
 from utils.io import write_jsonl
@@ -78,10 +79,10 @@ def run_all(run) -> None:
             if not cfg.get("rebuild"):
                 build.check_not_frozen()
             return report.built(build.build(external, run.config, require_full_selection=full), "built")
-        return report.built(outputs.manifest(), "up to date")
+        return report.built(merged.manifest(), "up to date")
     if not shared("build", build_it):
         return
-    manifest = outputs.manifest()
+    manifest = merged.manifest()
 
     steps.start("coverage")
     rows: dict[str, list[dict]] = {}
@@ -91,9 +92,9 @@ def run_all(run) -> None:
         return report.coverage(run.collect(ctx, result, cases, lambda c: cut(coverage.sample_view(c))))
     run.each("coverage", coverage_one)
     # one file each for all datasets; a dataset that failed keeps no rows, entry or sample
-    write_jsonl(outputs.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
-    run.write_shared(outputs.SAMPLE_FILE)
-    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {outputs.COVERAGE_FILE.parent}")
+    write_jsonl(merged.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
+    run.write_shared(merged.SAMPLE_FILE)
+    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {merged.COVERAGE_FILE.parent}")
 
     console.say("corpus: done" if not run.failed else "corpus: done, with failures")
     report.table(run)

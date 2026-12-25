@@ -21,7 +21,7 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
                                                                                           (develop.py)
   6. check_developments  one call per development: does it lead to the cause, could it be seen before T0,
                    is it specific, does it keep the outcome to itself?          (check_developments.py)
-  7. write         causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json   (write.py)
+  7. write         causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json   (report.py)
 
 What a dataset can set: contract.py (``datasets/<name>/causes.py``) and prompts/explain/<name>.txt. Between
 the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps: it does not run with
@@ -40,33 +40,17 @@ In funnel.json (``report.sections``): ``steps`` (the counts of each step, with t
 ``result`` (causes and developments per case, by origin; sources per cause), ``llm`` and ``to_read``.
 """
 
-from collections import Counter
-
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.stages.causes import check_causes, check_developments, develop, explain, merge, prepare, write
+from dataset_creation.pipeline.runner import run_steps
+from dataset_creation.stages.causes import check_causes, check_developments, develop, explain, merge, prepare, report
 from dataset_creation.stages.causes.contract import Hooks
 from dataset_creation.stages.causes.report import apply  # noqa: F401  (the pipeline's: the case from its row)
-from utils import console
-
-STEPS = ("prepare", "explain", "merge", "check_causes", "develop", "check_developments", "write")
 
 
 def run(ctx) -> StageResult:
     if not ctx.cfg["llm"].get("backend"):
         raise RuntimeError("stage causes reads its passages with an LLM: run it with --llm-backend api or vllm")
-    steps = console.Steps("causes", STEPS)
-    state = None
-    for name, step in zip(STEPS, (prepare, explain, merge, check_causes, develop, check_developments, write)):
-        steps.start(name, ctx.dataset)
-        excluded = Counter(state.reasons) if state else Counter()
-        if step is prepare:
-            state = prepare.run(ctx, Hooks.of(ctx.dataset))
-        elif step is write:
-            result = write.run(state)
-        else:
-            step.run(state)
-        counts = state.steps[name]
-        if state.reasons - excluded:
-            counts["excluded"] = dict((state.reasons - excluded).most_common())
-        console.block(counts)
-    return result
+    return run_steps(ctx, {
+        "prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "explain": explain.run, "merge": merge.run,
+        "check_causes": check_causes.run, "develop": develop.run, "check_developments": check_developments.run,
+        "write": report.write})

@@ -33,12 +33,11 @@ from collections import Counter, defaultdict
 
 from dataset_creation.corpora import lookup
 from dataset_creation.datasets.worldreasoner import OUT, RAW
-from dataset_creation.datasets.worldreasoner.source import polymarket
-from dataset_creation.datasets.worldreasoner.source.spans import coverage_pct, prior_spans, try_page, verify
+from dataset_creation.datasets.worldreasoner import polymarket
+from dataset_creation.datasets.worldreasoner.spans import coverage_pct, prior_spans, try_page, verify
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.source.recovery import wayback
-from dataset_creation.stages.source.recovery.passes import Budget, run_pass
-from dataset_creation.stages.source.recovery.state import Store
+from dataset_creation.stages.source.recovery.passes import Budget, Store, run_pass
 from utils import console
 from utils import web
 from utils.io import iter_jsonl

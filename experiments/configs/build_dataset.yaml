@@ -60,7 +60,7 @@ defaults:
     score_words: 400            # words of an article (after its title) that BM25 scores
     seed: 0                     # background sample
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
-                                #   on the days [its date - n, its date + n] (stages/corpus/recall.py)
+                                #   on the days [its date - n, its date + n] (stages/corpus/coverage.py)
 
   # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
@@ -129,7 +129,7 @@ datasets:
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
     # stage source, step complete: the text of the documents the release names by URL only
-    # (datasets/reform/source/complete.py; every option and its default: DEFAULTS there). FRED series
+    # (datasets/reform/complete.py; every option and its default: DEFAULTS there). FRED series
     # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
     source:
       complete:
@@ -144,7 +144,7 @@ datasets:
         min_title_match: 0.6   # ... and this share of the title's words
 
   worldreasoner:
-    # stage source, step complete: what the release withholds (datasets/worldreasoner/source/complete.py;
+    # stage source, step complete: what the release withholds (datasets/worldreasoner/complete.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
     # stopped (funnel: complete.finished = false when the time budget ended it). Needs internet.
     source:

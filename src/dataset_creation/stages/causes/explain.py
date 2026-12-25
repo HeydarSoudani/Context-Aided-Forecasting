@@ -27,7 +27,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
-from dataset_creation.pipeline.quotes import quoted
+from dataset_creation.pipeline.prompts import quoted
 from dataset_creation.schema import Evidence
 from dataset_creation.stages.causes.work import State, Statement, Work
 

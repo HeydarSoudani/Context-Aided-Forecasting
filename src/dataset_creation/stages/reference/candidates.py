@@ -10,7 +10,7 @@ A document is a candidate when
     for a selected article, not before T1 - window_days (an own document has no lower bound: the dataset
     gave it to the case, and Dr-CiK's T1 can be years after its forecast date); undated ones only if
     available by design;
-  - its title or text has an expectation word (``CUES``: expected, forecast, consensus, odds, favourite,
+  - its title or text has an expectation word (``merged.CUES``: expected, forecast, consensus, odds, favourite,
     poll, guidance, ...) at least ``min_cues`` times;
   - the dataset reads it for the case (``judge_reads``, on its whole text; default: all).
 Only then the caps: the own documents first (supporting before the others, newest first, at most
@@ -23,156 +23,20 @@ read, ranked by the best score of them: its date is the day the expectation was 
 Each has an excerpt to read (``excerpt``): the whole text up to ``max_doc_chars``, else the
 paragraphs with the most expectation words and question words, in document order.
 
-The corpus is read through an index made once per corpus version
-(data_build/1_corpus/reference_index/<version>.jsonl: per document its place in corpus.jsonl, its
-expectation words and its title), so a run reads only the articles it needs.
+How a document of the corpus is read, its expectation words and its excerpt: corpora/merged.py.
 
 Also here (``case_dates``): the dates of every document of a case (own ones with text, and the
 selected articles), from which the documents before and after T0 are counted.
 """
 
-import json
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
-from pathlib import Path
 
-from dataset_creation.pipeline.paths import MERGED_CORPUS
+from dataset_creation.corpora.merged import Candidate, Entry, Texts, corpus_index, cue_count, excerpt, question_words, selected_for
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.corpus.outputs import CORPUS_FILE, manifest, selected_for
-from dataset_creation.stages.reference.contract import Hooks, shift
+from dataset_creation.stages.reference.contract import Hooks
 from utils import console
-from utils.io import write_jsonl
-
-INDEX_DIR = MERGED_CORPUS / "reference_index"   # the index of corpus.jsonl, one file per corpus version
-
-CUES = re.compile(
-    r"\b(expect(?:s|ed|ing|ation|ations)?|forecast(?:s|ed|ers?|ing)?|predict(?:s|ed|ion|ions)?|"
-    r"project(?:ed|ion|ions)|consensus|estimate[sd]?|analysts?|favou?rites?|favou?red|odds|bookmakers?|"
-    r"betting|polls?|polling|surveys?|guidance|outlook|anticipat(?:e|es|ed|ion)|target(?:s|ed)?|"
-    r"likely|unlikely|chances?|probability|tipped|front-?runner|seeded|priced in|plans? to|planned|"
-    r"budget(?:s|ed)?|scheduled|on track)\b", re.I)
-WORD = re.compile(r"[a-z0-9]{4,}")
-STOP = set("what will which when that this with from their there have been were would could should about "
-           "between after before than into over under more less does year years month months week weeks "
-           "quarter percent".split())
-
-
-@dataclass
-class Candidate:
-    doc_id: str
-    date: str | None
-    source: str                    # own | corpus
-    role: str = ""                 # the dataset's role (own documents)
-    title: str = ""
-    excerpt: str = ""
-
-
-@dataclass
-class Entry:
-    """A document of corpus.jsonl in the index: where its row is, its expectation words, its title."""
-
-    offset: int
-    length: int
-    cues: int
-    title: str
-
-
-def cue_count(text: str) -> int:
-    return len(CUES.findall(text))
-
-
-def question_words(case: Case) -> set[str]:
-    return {w for w in WORD.findall(case.question.lower()) if w not in STOP}
-
-
-def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
-    """The text a judge reads: all of it when short, else the best paragraphs in document order: those with
-    the most ``words`` and cues (``cues(paragraph)``; default: expectation words)."""
-    text = (text or "").strip()
-    if len(text) <= max_chars:
-        return text
-    paras = [p.strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
-    scored = sorted(range(len(paras)), key=lambda i: -(2 * cues(paras[i])
-                                                        + len(words & set(WORD.findall(paras[i].lower())))
-                                                        + (1 if i == 0 else 0)))
-    keep, used = set(), 0
-    for i in scored:
-        if used + len(paras[i]) > max_chars and keep:
-            continue
-        keep.add(i)
-        used += len(paras[i]) + 9   # with the "[...]" that may come before it
-        if used >= max_chars:
-            break
-    out, last = [], -2
-    for i in sorted(keep):
-        if i != last + 1 and out:
-            out.append("[...]")
-        out.append(paras[i][:max_chars])
-        last = i
-    return "\n\n".join(out)
-
-
-def _build_index(path: Path) -> None:
-    """One pass over corpus.jsonl: [id, offset, length, expectation words, title] per document."""
-    bar = console.step_bar(max(1, CORPUS_FILE.stat().st_size // 2 ** 20), "index of the corpus (once per corpus version)", unit="MB")
-
-    def rows():
-        offset = done_mb = 0
-        with open(CORPUS_FILE, "rb") as f:
-            for raw in f:
-                row = json.loads(raw)
-                title, content = row.get("title") or "", row.get("content") or ""
-                yield [row["id"], offset, len(raw), cue_count(f"{title}\n{content}"), title]
-                offset += len(raw)
-                if offset // 2 ** 20 > done_mb:
-                    bar.update(offset // 2 ** 20 - done_mb)
-                    done_mb = offset // 2 ** 20
-    try:
-        write_jsonl(path, rows())
-    finally:
-        bar.close()
-
-
-def corpus_index(ids: set[str]) -> dict[str, Entry]:
-    """id -> its ``Entry``, for the documents of ``ids`` the corpus holds."""
-    if not ids:
-        return {}
-    version = (manifest() or {}).get("version")
-    if not version or not CORPUS_FILE.is_file():
-        raise FileNotFoundError(f"{CORPUS_FILE} or its manifest missing: run stage 'corpus' first")
-    path = INDEX_DIR / f"{version}.jsonl"
-    if not path.is_file():
-        _build_index(path)
-    out = {}
-    with open(path, encoding="utf-8") as f:
-        for line in f:   # a row starts with ["<id>", : parsed only when wanted
-            if line[2:line.find('"', 2)] in ids:
-                i, offset, length, cues, title = json.loads(line)
-                out[i] = Entry(offset, length, cues, title)
-    return out
-
-
-class Texts:
-    """(title, content) of a document of the index, read from its place in corpus.jsonl."""
-
-    def __init__(self, index: dict[str, Entry]):
-        self.index, self.file = index, None
-
-    def __call__(self, doc_id: str) -> tuple[str, str]:
-        e = self.index.get(doc_id)
-        if e is None:
-            return "", ""
-        if self.file is None:
-            self.file = open(CORPUS_FILE, "rb")
-        self.file.seek(e.offset)
-        row = json.loads(self.file.read(e.length))
-        return row.get("title") or "", row.get("content") or ""
-
-    def close(self) -> None:
-        if self.file is not None:
-            self.file.close()
-
+from utils.normalize import shift
 
 def pick_corpus(rows: list[tuple[str, str, float]], index: dict[str, Entry], inside, skip: set[str], known: str,
                 cfg: dict, reads=None, counts: Counter | None = None) -> list[Candidate]:

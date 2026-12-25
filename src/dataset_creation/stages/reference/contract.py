@@ -47,17 +47,13 @@ What it can say about its cases (the default is below):
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
 from types import ModuleType
 
 from dataset_creation import registry
 from dataset_creation.schema import Case
+from utils.normalize import shift
 
 FOUND, IMPOSSIBLE, OPEN = "found", "impossible", "open"
-
-
-def shift(day: str, days: int) -> str:
-    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
 
 
 @dataclass

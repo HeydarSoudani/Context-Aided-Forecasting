@@ -71,11 +71,12 @@ from pydantic import BaseModel, field_validator
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.quotes import quoted
+from dataset_creation.pipeline.prompts import quoted
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report, select, values
-from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, shift, still_open
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, still_open
 from dataset_creation.stages.reference.work import State, Work
+from utils.normalize import shift
 
 HERE = Path(__file__).parent / "prompts" / "judge"
 Grade = Literal[0, 1, 2, 3]

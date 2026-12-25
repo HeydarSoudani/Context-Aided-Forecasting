@@ -1,13 +1,19 @@
-"""Stage reference, step prepare: the cases, their documents, and y in the form y_hat is compared in.
+"""Stage reference, steps prepare and rules (``rules``).
+
+Prepare: the cases, their documents, and y in the form y_hat is compared in.
 
 The cases are those the stage has done and, with --limit N, the next N it has not (all that are left
 without it; pipeline/context.py): the rules and the judge work on the same ones. A case whose answer has
 not the form of its answer type (``values.normalize``), or whose outcome has no day it became known,
 leaves Task 2 here: ``answer_not_comparable``.
+
+Rules: what the dataset's rules find, without an LLM. ``rules(case, cfg, docs)`` of
+datasets/<name>/reference.py (contract.py) says for each case: found (with dated expectations), impossible
+(with a reason) or open. A dataset without rules leaves every case open.
 """
 
 from dataset_creation.schema import Doc
-from dataset_creation.stages.reference import candidates, values
+from dataset_creation.stages.reference import candidates, report, values
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.work import State, Work
 from utils.io import iter_jsonl
@@ -30,3 +36,9 @@ def run(ctx, hooks: Hooks) -> State:
             state.todo.append(Work(case, framing, y, known, unit=float(hooks.unit(case)) if framing[0] == "numeric" else 1.0))
     state.steps["prepare"] = {"cases": len(cases), "on_the_way_to_task2": len(eligible), "comparable": len(state.todo)}
     return state
+
+
+def rules(state: State) -> None:
+    for w in state.todo:
+        w.rules = w.found = state.hooks.rules(w.case, state.cfg, state.docs)
+    state.steps["rules"] = report.tally(w.found for w in state.todo)

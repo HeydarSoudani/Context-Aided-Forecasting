@@ -39,8 +39,9 @@ from collections import Counter
 from dataclasses import dataclass
 
 from dataset_creation.stages.reference import values
-from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found, shift
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found
 from dataset_creation.stages.reference.work import State
+from utils.normalize import shift
 
 
 @dataclass

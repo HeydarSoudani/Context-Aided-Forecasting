@@ -7,7 +7,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   1. prepare   the cases (those done and, with --limit N, the next N; both parts work on the same ones), and y in the form
                y_hat is compared in                                                 (prepare.py)
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
-               expectations), impossible (with a reason) or open                    (rules.py)
+               expectations), impossible (with a reason) or open                    (prepare.py)
   3. judge     one task for every dataset: an LLM reads one passage at a time and grades (0 to 3)
                how far it gives an answer to the case's question; of a 3, which value, and whether as
                expected or as a fact. The passages are prepared always, read only with an --llm-backend; an open case becomes found or stays open.
@@ -17,7 +17,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   5. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
   6. write     reference.jsonl (one row per case: what the stage decided), cases/<case>.json (one
                file per case, to read: the decision, the timeline, the passages the judge reads and
-               its answers), funnel.json                                            (write.py)
+               its answers), funnel.json                                            (report.py)
 
 The rules are the dataset's, and of the judge its question, its passages and the form of its values
 (datasets/<name>/reference.py; the wording: prompts/judge/<name>.txt); what it provides, and the defaults:
@@ -51,16 +51,12 @@ printed: it is in the case's file. In funnel.json (``report.sections``):
            reason (``report.sample_size``)
 """
 
-from collections import Counter
-
 from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.stages.reference import check, judge, prepare, rules, select, write
+from dataset_creation.pipeline.runner import run_steps
+from dataset_creation.stages.reference import check, judge, prepare, report, select
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.report import apply  # noqa: F401  (the pipeline's: the case from its row)
-from utils import console
-
-STEPS = ("prepare", "rules", "judge", "select", "check", "write")
 
 
 def run(ctx) -> StageResult:
@@ -70,22 +66,9 @@ def run(ctx) -> StageResult:
         raise RuntimeError(f"--llm-backend none: the judge has read cases of {ctx.dataset} ({folder}), and a run without it "
                            "would write them back as open. Run with a backend (their answers are in the cache), or delete "
                            f"{folder} to start over")
-    steps = console.Steps("reference", STEPS)
-    state = None
-    for name, step in zip(STEPS, (prepare, rules, judge, select, check, write)):
-        steps.start(name, ctx.dataset)
-        excluded = Counter(state.reasons) if state else Counter()
-        if step is prepare:
-            state = prepare.run(ctx, Hooks.of(ctx.dataset))
-        elif step is write:
-            result = write.run(state)
-        else:
-            step.run(state)
-        counts = state.steps[name]
-        if state.reasons - excluded:
-            counts["excluded"] = dict((state.reasons - excluded).most_common())
-        console.block({**counts, **printed_only(state, name)})
-    return result
+    return run_steps(ctx, {
+        "prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "rules": prepare.rules, "judge": judge.run,
+        "select": select.run, "check": check.run, "write": report.write}, printed_only)
 
 
 def printed_only(state, step: str) -> dict:
@@ -99,4 +82,3 @@ def printed_only(state, step: str) -> dict:
         return {"llm": {"called": llm["called"], "cached": llm["cached"], "failed": llm["failed"],
                         "input_tokens": tokens.get("input_tokens", 0), "output_tokens": tokens.get("output_tokens", 0)}}
     return {}
-

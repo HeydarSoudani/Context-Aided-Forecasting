@@ -1,14 +1,24 @@
-"""One pass over the documents to do: a thread pool, one bar, and a time budget."""
+"""One pass over the documents to do (``run_pass``: a thread pool, one bar, a time budget), and what earlier
+runs recovered (``Store``): two append-only files in a folder of data_raw/<dataset>/.
+
+    articles.jsonl   the recovered text of a document (the last row of a document wins)
+    log.jsonl        one row per attempt: verdict, source, what was tried
+
+Appending makes a run stoppable at any point: the next one reads both and continues.
+"""
 
 import os
 import subprocess
 import threading
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Callable
+from pathlib import Path
+from typing import Callable, Iterator
 
 from utils import console
 from utils import web
+from utils.io import append_jsonl, iter_jsonl
 
 
 class Budget:
@@ -91,3 +101,37 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
         pool.shutdown(wait=True, cancel_futures=True)
         bars.close()
     return entries, out_of_time
+
+
+class Store:
+    def __init__(self, folder: Path, key: str):
+        self.folder, self.key = folder, key   # key: the id field of the rows ("doc_id", "article_id")
+        self._lock = threading.Lock()
+
+    def _rows(self, name: str) -> Iterator[dict]:
+        path = self.folder / name
+        return iter_jsonl(path) if path.is_file() else iter(())
+
+    def articles(self) -> dict[str, dict]:
+        """id -> its last articles.jsonl row."""
+        return {r[self.key]: r for r in self._rows("articles.jsonl")}
+
+    def last(self) -> dict[str, dict]:
+        """id -> its last attempt."""
+        return {r[self.key]: r for r in self._rows("log.jsonl")}
+
+    def web_attempts(self, extended: bool = False) -> dict[str, int]:
+        """id -> attempts at the web (the forecast-news lookup is not one); with ``extended``,
+        only those of retry passes (the extended search)."""
+        out: dict[str, int] = defaultdict(int)
+        for r in self._rows("log.jsonl"):
+            if r.get("source", "web") != "forecast_news" and (r.get("extended") or not extended):
+                out[r[self.key]] += 1
+        return out
+
+    def record(self, entry: dict, article: dict | None = None) -> None:
+        """Append an attempt, and the text it recovered if any. Thread-safe."""
+        with self._lock:
+            if article is not None:
+                append_jsonl(self.folder / "articles.jsonl", article)
+            append_jsonl(self.folder / "log.jsonl", entry)

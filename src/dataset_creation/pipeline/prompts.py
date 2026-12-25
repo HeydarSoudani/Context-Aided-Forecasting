@@ -1,4 +1,4 @@
-"""The prompts of the LLM steps. A prompt is a folder with ``system.txt`` and ``user.txt``, kept beside
+"""The prompts of the LLM steps, and the check of the quotes they return. A prompt is a folder with ``system.txt`` and ``user.txt``, kept beside
 the code that asks it, so that a step and its wording are read together:
 
     stages/<stage>/prompts/<step>/        (reference: judge; causes: explain, merge, check_cause, propose,
@@ -9,7 +9,7 @@ Every system.txt has the same parts in the same order: the task in one sentence,
 ``== Definitions ==``, ``== Rules ==``, ``== Output ==``, ``== Examples ==``. There are two kinds of step:
 
   a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and must quote it: code
-                      checks the quote (pipeline/quotes.py)
+                      checks the quote (``quoted``)
   a statement step    works on statements earlier steps made (merges, proposes, checks) and names the ids of
                       those it used
 
@@ -31,9 +31,13 @@ placeholder nothing fills. A placeholder whose section is absent is removed with
 
 A ``$name`` without a value is an error. A literal dollar sign is written ``$$`` in user.txt and in the
 parts, and as it is in system.txt and in the sections that fill it.
+
+``quoted``: is a quote in the text it is said to come from? Every step that reads a passage must quote it,
+and code checks the quote here, the same way in every stage.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
@@ -118,3 +122,21 @@ def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = ()
             system = system.replace("{" + placeholder + "}", body)
         out[path.stem] = Variant(path.stem, system, user, own)
     return out
+
+
+# ── quotes ──────────────────────────────────────────────────────────────────────
+_SIGNS = str.maketrans("‘’“”‐‑‒–—−", "''\"\"------")
+
+
+def plain(text: str) -> str:
+    """The text without what does not matter in a comparison: case, spaces, invisible characters, the kind
+    of quotation marks and dashes, and full stops and quotation marks at the ends."""
+    text = unicodedata.normalize("NFKC", text or "").translate(_SIGNS)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")   # zero-width characters of web pages
+    return re.sub(r"\s+", " ", text).strip(" .…\"'").lower()
+
+
+def quoted(quote: str | None, text: str) -> bool:
+    """Is the quote in the text (compared as ``plain``)?"""
+    q = plain(quote or "")
+    return bool(q) and q in plain(text)

@@ -7,7 +7,7 @@ from typing import Any
 
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.quotes import plain
+from dataset_creation.pipeline.prompts import plain
 from dataset_creation.schema import Case, Evidence
 from dataset_creation.stages.causes.contract import Hooks, Miss
 

@@ -1,4 +1,6 @@
-"""Stage source, step 3, forecast-news: the days of the external corpus the cases need.
+"""Stage source, steps 3 and 5: what the cases need from outside the releases, once for all datasets.
+
+Step 3, forecast-news (``run_forecast_news``): the days of the external corpus the cases need.
 
 Once for all datasets: the union of [T1 - window_before_days, T1 + window_after_days] over the
 cases of every dataset with ``corpus.select: true`` (a dataset with synthetic dates asks for none).
@@ -9,10 +11,20 @@ line says how many days are missing, and so does the funnel (``forecast_news.day
 
 It runs here, before step complete, because that step first looks a dataset's documents up in
 these days; and so that every download of the pipeline is in stage source.
+
+Step 5, expectations (``run_expectations``): what people expected, from outside records.
+
+The prices of the markets matched to a case (experiments/configs/market_matches/<dataset>.yaml) and the official
+forecasts and monthly markets a dataset asks for (``expectations_needed`` of its reference module),
+into data_raw/expectations/ (``dataset_creation/expectations``). The rules of stage reference read them
+from there. Resumable: what is there is skipped. An outside service that fails does not stop the
+stage: the cases it concerns stay open in stage reference, and the next run asks again.
 """
 
 from dataset_creation.corpora import forecast_news, language
+from dataset_creation.expectations import fetch
 from dataset_creation.schema import Case
+from dataset_creation.stages.reference.contract import Hooks
 
 
 def days_of(cases: list[Case], cfg: dict) -> list[str]:
@@ -29,7 +41,7 @@ def window(cfg: dict) -> dict:
     return {k: cfg["corpus"].get(k) for k in ("external", "select", "window_before_days", "window_after_days")}
 
 
-def run(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:
+def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:
     """``needed``: dataset -> its days; ``online``: huggingface.co answers. Returns each dataset's
     metrics and the line to print."""
     days = sorted(set().union(*needed.values())) if needed else []
@@ -58,3 +70,25 @@ def run(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], st
     if error:
         text += f"; DOWNLOAD FAILED ({error}): going on with the days present, run stage source again"
     return metrics, text
+
+
+def needed(cases: dict[str, list[Case]]) -> dict[str, set]:
+    """What the datasets ask for: {"kalshi": (series, month) pairs, "steo": months}."""
+    out: dict[str, set] = {"kalshi": set(), "steo": set()}
+    for dataset, own in cases.items():
+        hooks = Hooks.of(dataset)
+        for case in own:
+            for source, keys in hooks.expectations_needed(case).items():
+                out[source].update(keys)
+    return out
+
+
+def run_expectations(cases: dict[str, list[Case]], say) -> tuple[dict, str]:
+    """(the step's metrics, the line to print)."""
+    try:
+        found = fetch.run(cases, needed(cases), say)
+        text = "; ".join(f"{k} {v}" for k, v in found.items() if isinstance(v, dict) and v) or "nothing needed"
+        return found, text + ("" if found["finished"] else "; NOT finished: run again")
+    except Exception as e:   # an outside service must not stop the stage; the cases concerned stay open
+        found = {"error": f"{type(e).__name__}: {e}", "finished": False}
+        return found, f"failed ({found['error']}); run again"

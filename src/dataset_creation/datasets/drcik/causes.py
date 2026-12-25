@@ -12,9 +12,9 @@ made. Report it apart.
 
 import re
 
+from dataset_creation.corpora.merged import Candidate
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Miss, expected
-from dataset_creation.stages.reference.candidates import Candidate
 
 MAX_CHARS = 5000
 WENT = {"increase": "increase: on average the series was above its level just before the window",

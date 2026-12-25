@@ -1,18 +1,44 @@
-"""Looking documents up by URL in our forecast-news download: no network, so it runs first.
+"""When two documents are the same, and looking documents up by URL in our forecast-news download (no
+network, so it runs first).
+
+``url_key``, else ``text_key``: two documents with the same key are one. Used to drop duplicates from the
+merged corpus and to find a dataset's document in forecast-news.
 
 ``scan`` reads the URL column of each day's files and calls back for every article whose URL
-(without tracking parameters, see ``corpora/keys.py``) is wanted. ``Memo`` remembers which
+(without tracking parameters, ``url_key``) is wanted. ``Memo`` remembers which
 documents were looked up against which days, so a rerun scans only when either changed.
 """
 
+import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Callable
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from dataset_creation.corpora import forecast_news
-from dataset_creation.corpora.keys import url_key
 from utils import console
 from utils import web
+
+_TRACKING = re.compile(r"^(utm_.*|fbclid|gclid|ref|cmpid|ncid|ocid|mc_cid|mc_eid)$", re.I)
+
+
+def url_key(url: str) -> str | None:
+    """Scheme, ``www.``, fragment, trailing slash and tracking parameters do not count."""
+    try:
+        parts = urlsplit((url or "").strip())
+    except ValueError:
+        return None
+    host = parts.netloc.lower().removeprefix("www.")
+    if not host:
+        return None
+    query = urlencode(sorted((k, v) for k, v in parse_qsl(parts.query) if not _TRACKING.match(k)))
+    return f"{host}{parts.path.rstrip('/')}" + (f"?{query}" if query else "")
+
+
+def text_key(text: str, min_words: int = 50) -> str | None:
+    words = re.findall(r"\w+", (text or "").lower())
+    return hashlib.sha1(" ".join(words).encode()).hexdigest() if len(words) >= min_words else None
 
 
 def keys_of(url: str) -> set[str]:

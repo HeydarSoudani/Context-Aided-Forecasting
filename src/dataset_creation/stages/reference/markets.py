@@ -4,7 +4,8 @@ rules of any dataset (one expectation a day, ``daily``)."""
 from dataset_creation.expectations import matches
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import values
-from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, shift, still_open
+from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open
+from utils.normalize import shift
 
 
 MAX_SUM = 1.5   # prices of outcomes that exclude each other add up to about 1; far more: nobody trades yet and

@@ -1,5 +1,5 @@
 # Articles whose publication date in the WorldReasoner release is wrong: the right one, checked on the page.
-# Applied by stage source, step load (src/dataset_creation/datasets/worldreasoner/source/dates.py), also to the
+# Applied by stage source, step load (src/dataset_creation/datasets/worldreasoner/source.py), also to the
 # events the release dates by them. Candidates to add: documents.dates_to_check of the stage's funnel.json.
 
 - article: worldreasoner/art_politics_20251201_004_805a843f

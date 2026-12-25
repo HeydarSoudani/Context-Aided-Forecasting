@@ -5,8 +5,8 @@ A stage is a module of ``stages/``. Two kinds:
     download and the merged corpus are shared, so one dataset cannot be built alone;
   - the later stages run per dataset (``run(ctx)``).
 
-A dataset is a package of ``datasets/``: one sub-package or module per stage it takes part in
-(``source/``, ``reference.py``, ...), each written against that stage's contract
+A dataset is a package of ``datasets/``: the modules of each stage it takes part in
+(``source.py``, ``reference.py``, ...), each written against that stage's contract
 (``stages/<stage>/contract.py``).
 """
 
@@ -61,8 +61,8 @@ def dataset(name: str) -> ModuleType:
 
 
 def module(dataset: str, name: str) -> ModuleType | None:
-    """A module of the dataset's package, ``datasets/<dataset>/<name>.py`` (``name`` may be dotted:
-    "source.load", "reference"); None without one. What each must hold is the contract of the stage
+    """A module of the dataset's package, ``datasets/<dataset>/<name>.py`` ("source",
+    "reference", ...); None without one. What each must hold is the contract of the stage
     that asks for it (``stages/<stage>/contract.py``)."""
     _check(dataset)
     full = f"{__package__}.datasets.{dataset}.{name}"

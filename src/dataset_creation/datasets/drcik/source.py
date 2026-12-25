@@ -1,12 +1,33 @@
-"""Stage source, step load: the Dr-CiK release in our format."""
+"""Stage source for Dr-CiK: the release from HF (``download``), and in our format (``load``)."""
 
 import csv
 import json
+import tarfile
+from pathlib import Path
 
-from dataset_creation.datasets.drcik import RAW
+from dataset_creation.datasets.common import require
+from dataset_creation.datasets.drcik import HF_REPO, RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import read_json
 from utils.normalize import day
+
+def download(cfg: dict) -> str:
+    """The two small files, then the archive, unpacked."""
+    if (RAW / "Dr-CiK_public" / "tasks").is_dir() and all((RAW / n).is_file() for n in ("LICENSE", "task_source_map.csv")):
+        return "release present"
+    from huggingface_hub import hf_hub_download
+
+    for name in ("LICENSE", "task_source_map.csv"):
+        if not (RAW / name).is_file():
+            hf_hub_download(HF_REPO, name, repo_type="dataset", local_dir=RAW)
+    if not (RAW / "Dr-CiK_public" / "tasks").is_dir():
+        archive = hf_hub_download(HF_REPO, "Dr-CiK_public.tar.gz", repo_type="dataset", local_dir=RAW)
+        with tarfile.open(archive) as t:
+            t.extractall(RAW, filter="data")
+        Path(archive).unlink()
+    require(RAW / "Dr-CiK_public" / "tasks", f"{HF_REPO} has changed its layout")
+    return f"downloaded {HF_REPO}"
+
 
 QUESTION = "What will the {variable} of {entity} be from {start} to {end} ({steps} values, one every {frequency})?"
 

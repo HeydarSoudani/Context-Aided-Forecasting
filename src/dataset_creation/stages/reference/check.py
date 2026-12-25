@@ -20,9 +20,9 @@ agrees: step select kept only such cases (``JUDGE_MAJORITY``); its measure is ``
 
 from dataset_creation.schema import Reference
 from dataset_creation.stages.reference import select, values
-from dataset_creation.stages.reference.contract import shift
 from dataset_creation.stages.reference.select import Day
 from dataset_creation.stages.reference.work import State
+from utils.normalize import shift
 
 
 def check(day: Day, days: list[Day], t0: str, y: str, answer_type: str, known: str, cfg: dict,

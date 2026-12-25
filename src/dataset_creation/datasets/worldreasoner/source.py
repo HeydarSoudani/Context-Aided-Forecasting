@@ -1,4 +1,5 @@
-"""Stage source, step load: the WorldReasoner release as it is, in our format.
+"""Stage source for WorldReasoner: the release from its gated HF repo (``download``), and as it is, in our
+format (``load``).
 
 Files used, in data_raw/worldreasoner/:
   benchmark/questions.json          the questions (text withheld for the 88 Polymarket ones)
@@ -10,21 +11,61 @@ Files used, in data_raw/worldreasoner/:
   rehydration/*manifest.jsonl.gz    every article of a question's pool (URL, date, text hashes)
   rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
-Wrong publication dates found by hand are corrected (dates.py). The documents have no text and the Polymarket questions no wording here: step complete adds both.
+Wrong publication dates found by hand are corrected (``correct_dates``, from
+experiments/configs/article_dates_worldreasoner.yaml): an article dated too early would count as known
+before T0 while it tells what came after. The documents have no text and the Polymarket questions no wording
+here: step complete adds both (complete.py).
 """
 
 import gzip
 import json
 from collections import defaultdict
 
-from dataset_creation.datasets.common import yes_no
-from dataset_creation.datasets.worldreasoner import RAW
-from dataset_creation.datasets.worldreasoner.source import dates
+import yaml
+
+from dataset_creation.datasets.common import require, yes_no
+from dataset_creation.datasets.worldreasoner import INFO, RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 from utils.normalize import day, decode_json
+from utils.paths import CONFIG_DIR
+
+def download(cfg: dict) -> str:
+    """Accept the terms on huggingface.co and log in first (``hf auth login``)."""
+    if (RAW / "benchmark" / "questions.json").is_file():
+        return "release present"
+    from huggingface_hub import snapshot_download
+
+    try:
+        snapshot_download(INFO["hf_repo"], repo_type="dataset", local_dir=RAW)
+    except Exception as e:
+        raise RuntimeError(f"could not download {INFO['hf_repo']} ({type(e).__name__}: {e}). It is gated: accept "
+                           "its terms on huggingface.co and log in with `hf auth login`, or place the release "
+                           "in data_raw/worldreasoner/") from e
+    require(RAW / "benchmark" / "questions.json", f"{INFO['hf_repo']} has changed its layout")
+    return f"downloaded {INFO['hf_repo']}"
+
 
 ANSWER_TYPE = {"binary": "binary", "mcq": "mcq", "quantity": "numeric", "timeframe": "timeframe"}
+DATES_FILE = CONFIG_DIR / "article_dates_worldreasoner.yaml"
+
+
+def correct_dates(cases: list[Case], docs: list[Doc]) -> None:
+    """Put the right dates in, once: a document that no longer has the release's date is left as it is.
+    An event moves with its article when the release gave it that article's wrong date and no other
+    article supports it."""
+    rows = {r["article"]: r for r in yaml.safe_load(DATES_FILE.read_text(encoding="utf-8")) or []}
+    for doc in docs:
+        r = rows.get(doc.doc_id)
+        if r and doc.published == r["released"]:
+            doc.published = r["published"]
+            doc.meta["published_in_release"] = r["released"]
+    for case in cases:
+        for e in (case.intermediate or {}).get("events") or []:
+            r = rows.get(e["doc_ids"][0]) if len(e.get("doc_ids") or []) == 1 else None
+            if r and e["occurred"] == r["released"]:
+                e["occurred"] = r["published"]
+                e["occurred_in_release"] = r["released"]
 
 
 def _documents() -> tuple[dict[str, Doc], dict[str, list[str]]]:
@@ -111,5 +152,5 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         ))
     used = {r.doc_id for c in cases for r in c.docs}
     kept = [d for d in docs.values() if d.doc_id in used]
-    dates.correct(cases, kept)
+    correct_dates(cases, kept)
     return cases, kept

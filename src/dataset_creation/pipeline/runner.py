@@ -1,4 +1,4 @@
-"""Runs stages of ``registry.STAGES`` in order.
+"""Runs stages of ``registry.STAGES`` in order, and says how far they are (``show_status``).
 
 ``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
@@ -8,18 +8,21 @@ a sample to read by hand in sample.jsonl (not of a stage that leaves its own fil
 funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
 data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage after corpus takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
+
+What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
 """
 
 import traceback
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable
 
 from dataset_creation import registry
-from dataset_creation.pipeline import sample
-from dataset_creation.pipeline import funnel
+from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
-from dataset_creation.pipeline.paths import DatasetPaths
+from dataset_creation.pipeline.paths import DatasetPaths, stage_root
 from utils import console
 from utils.io import write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
@@ -58,7 +61,7 @@ def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
     summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
     if result.sample:
-        summary["sample"] = sample.write(ctx, view)
+        summary["sample"] = samples.write_sample(ctx, view)
     return summary
 
 
@@ -96,7 +99,7 @@ class Run:
         entry and its sample of ``cases`` are kept, and ``write_shared`` writes them once for all
         datasets. Returns the entry."""
         self.summaries[ctx.dataset] = funnel.make_entry(ctx.stage, result, ctx.cfg.get(ctx.stage, {}), ctx.input_file())
-        self.samples[ctx.dataset] = [view(c) for c in sample.draw(ctx.cfg, cases)]
+        self.samples[ctx.dataset] = [view(c) for c in samples.draw(ctx.cfg, cases)]
         return self.summaries[ctx.dataset]
 
     def write_shared(self, sample_file: Path) -> None:
@@ -104,6 +107,28 @@ class Run:
         dataset that failed keeps no entry and no sample."""
         write_json(funnel.shared_file(self.stage), {d: self.summaries[d] for d in self.contexts if d in self.summaries})
         write_jsonl(sample_file, (r for d in self.contexts if d in self.samples for r in self.samples[d]))
+
+
+def run_steps(ctx: StageContext, steps: dict[str, Callable], printed_only: Callable[[Any, str], dict] | None = None) -> StageResult:
+    """The steps of a stage that runs per dataset, in order, each with its counts printed after it. The first
+    gets ``ctx`` and returns the stage's state; the others get the state; the last returns the stage's
+    result. The state has ``steps`` (step -> its counts, also in funnel.json) and ``reasons`` (reason ->
+    cases excluded so far): what a step excluded is added to its counts. ``printed_only(state, step)``:
+    lines for the log alone."""
+    log = console.Steps(ctx.stage, tuple(steps))
+    state = result = None
+    for name, step in steps.items():
+        log.start(name, ctx.dataset)
+        if state is None:
+            before, state = Counter(), step(ctx)
+        else:
+            before = Counter(state.reasons)
+            result = step(state)
+        counts = state.steps[name]
+        if state.reasons - before:
+            counts["excluded"] = dict((state.reasons - before).most_common())
+        console.block({**counts, **(printed_only(state, name) if printed_only else {})})
+    return result
 
 
 def describe(summary: dict) -> str:
@@ -144,3 +169,29 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
             module = registry.stage(name)
             console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
     return {}
+
+
+def show_status(stages: list[str], config: Path) -> None:
+    """``build_dataset.py --status``: how far every stage is, without running anything."""
+    for name in stages:
+        print(f"{name}   ({stage_root(name)})")
+        module = registry.stage(name)
+        if hasattr(module, "status"):   # the shared stages describe their own steps
+            module.status(config)
+        rows = []
+        for dataset in registry.DATASETS:
+            paths = DatasetPaths(dataset)
+            entry = funnel.read(paths, name)
+            if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):
+                rows.append([dataset, "not run", "", "", "", "", ""])
+            else:
+                run, cases, task2 = entry["run"], entry["cases"], entry["task2"]
+                rows.append([dataset, run["finished"][:16].replace("T", " "),
+                             "-" if not run.get("input") else "CHANGED: run again" if funnel.stale(entry) else "current",
+                             cases["out"], (run.get("progress") or {}).get("left") or "-", task2["out"],
+                             ", ".join(f"{n} {r}" for r, n in {**cases["removed"], **task2["excluded"]}.items()) or "-"])
+        if all(r[1] == "not run" for r in rows):
+            print("  not run")
+        else:
+            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "removed / excluded"], rows)
+        print()
