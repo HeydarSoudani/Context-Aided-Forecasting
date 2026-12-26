@@ -46,6 +46,8 @@ CONFIG=${CONFIG-}                          # empty = experiments/configs/build_d
 MODEL=${MODEL-}                            # empty = the backend's default model (build_dataset.py); else --llm-model
 BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-backend none); vllm | api
 WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
+MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty = the default of build_dataset.py)
+MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (the same)
 
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
@@ -59,6 +61,9 @@ case "$STAGE" in
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
 if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
+if [[ -z "$BACKEND" && "$STAGE" =~ ^(.*:)?(causes|relevance)(:.*)?$ ]]; then
+    echo "STAGE=$STAGE needs BACKEND (vllm or api): the stages causes and relevance do not run without an LLM" >&2; exit 1
+fi
 if [[ "$LLM_STAGE" == 1 && "$BACKEND" == vllm ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
 PARTITION=${PARTITION-$D_PARTITION}
 GPUS=${GPUS-$D_GPUS}
@@ -70,7 +75,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -90,4 +95,5 @@ echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${DATA
 
 python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
-    --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"}
+    --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
+    ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"}

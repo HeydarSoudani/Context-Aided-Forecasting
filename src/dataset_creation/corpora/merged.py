@@ -14,7 +14,8 @@ the modules that build them.
 (data_build/1_corpus/reference_index/<version>.jsonl: per document its place in corpus.jsonl, its
 expectation words and its title), so a run reads only the articles it needs. A ``Candidate`` is a document
 chosen for a case, with its ``excerpt``: the whole text when it is short, else the best paragraphs. Which
-documents are chosen is each stage's own (reference: candidates.py; causes: prepare.py).
+documents are chosen is each stage's own (reference: candidates.py; causes: prepare.py;
+relevance: pool.py, through a BM25 search of the corpus, search.py).
 """
 
 import json
@@ -37,6 +38,14 @@ SAMPLE_FILE = MERGED_CORPUS / "sample.jsonl"
 def manifest() -> dict | None:
     """The corpus's manifest; None when it is not built."""
     return read_json(MANIFEST_FILE) if MANIFEST_FILE.is_file() else None
+
+
+def version() -> str:
+    """The version of the corpus; an error when it is not built."""
+    found = (manifest() or {}).get("version")
+    if not found or not CORPUS_FILE.is_file():
+        raise FileNotFoundError(f"{CORPUS_FILE} or its manifest missing: run stage 'corpus' first")
+    return found
 
 
 def selected_for(prefix: str = "") -> dict[str, dict]:
@@ -84,18 +93,28 @@ def cue_count(text: str) -> int:
     return len(CUES.findall(text))
 
 
+def content_words(text: str) -> set[str]:
+    """The words of a text that say what it is about."""
+    return {w for w in WORD.findall(text.lower()) if w not in STOP}
+
+
 def question_words(case: Case) -> set[str]:
-    return {w for w in WORD.findall(case.question.lower()) if w not in STOP}
+    return content_words(case.question)
+
+
+def title_key(title: str, doc_id: str) -> str:
+    """The same for the copies of one article (a wire story in several papers); without a title, the id."""
+    return re.sub(r"\W+", " ", title.lower()).strip() or doc_id
 
 
 def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
     """The text a judge reads: all of it when short, else the best paragraphs in document order: those with
-    the most ``words`` and cues (``cues(paragraph)``; default: expectation words)."""
+    the most ``words`` and cues (``cues(paragraph)``; default: expectation words; None: ``words`` only)."""
     text = (text or "").strip()
     if len(text) <= max_chars:
         return text
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
-    scored = sorted(range(len(paras)), key=lambda i: -(2 * cues(paras[i])
+    scored = sorted(range(len(paras)), key=lambda i: -(2 * (cues(paras[i]) if cues else 0)
                                                         + len(words & set(WORD.findall(paras[i].lower())))
                                                         + (1 if i == 0 else 0)))
     keep, used = set(), 0
@@ -140,10 +159,7 @@ def corpus_index(ids: set[str]) -> dict[str, Entry]:
     """id -> its ``Entry``, for the documents of ``ids`` the corpus holds."""
     if not ids:
         return {}
-    version = (manifest() or {}).get("version")
-    if not version or not CORPUS_FILE.is_file():
-        raise FileNotFoundError(f"{CORPUS_FILE} or its manifest missing: run stage 'corpus' first")
-    path = INDEX_DIR / f"{version}.jsonl"
+    path = INDEX_DIR / f"{version()}.jsonl"
     if not path.is_file():
         _build_index(path)
     out = {}
@@ -170,6 +186,11 @@ class Texts:
         self.file.seek(e.offset)
         row = json.loads(self.file.read(e.length))
         return row.get("title") or "", row.get("content") or ""
+
+    def title(self, doc_id: str) -> str:
+        """The title alone: from the index, without reading the document."""
+        e = self.index.get(doc_id)
+        return e.title if e else ""
 
     def close(self) -> None:
         if self.file is not None:

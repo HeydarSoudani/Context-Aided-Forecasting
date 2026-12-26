@@ -1,0 +1,14 @@
+Question: $question
+Came true: $happened (known on $known)
+Had been expected: $expected
+T0: $t0
+
+Causes:
+$causes
+
+Earlier events:
+$earlier
+
+At most $max_developments developments per cause, each from before $t0.
+
+Group the causes, judge each group and give the developments. Output only the JSON object.

@@ -9,7 +9,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     corpus     meta["coverage"]
     reference  reference, t0, deviation, meta["reference"]
     causes     causes, with their developments
-    relevance  pre_t0_doc_ids, causes[*].developments[*].gold_doc_ids, gold_doc_ids
+    relevance  pre_t0_doc_ids, the gold_doc_ids of every target (a cause, a development) and of the case
     filter     meta["difficulty"]
 
 Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that took
@@ -100,11 +100,6 @@ class Evidence:
     date: str | None = None        # the document's availability date
 
 
-# Where a development comes from: "stated", a document names it (as the cause itself when that held
-# before T0, or as what led to it); "hypothesised", an LLM proposed it for the cause.
-ORIGINS = ("stated", "hypothesised")
-
-
 @dataclass
 class Development:
     """Something that happened or held before T0 and made a cause more likely: what a system should find
@@ -112,8 +107,9 @@ class Development:
 
     development_id: str            # "<cause_id>.D1"
     text: str
-    origin: str                    # one of ORIGINS
-    link: str = ""                 # how it led to the cause, in one sentence (hypothesised)
+    origin: str                    # stated: a document published after the outcome names it as what led to the cause;
+    #                                hypothesised: an LLM proposed it for the cause
+    link: str = ""                 # how it led to the cause, in one sentence
     evidence: list[Evidence] = field(default_factory=list)   # stated: the post-outcome documents that name it
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1
 
@@ -121,14 +117,25 @@ class Development:
 @dataclass
 class Cause:
     """Why y came true rather than y_hat, as a document published after the outcome says. It may have
-    happened after T0; what could be found at T0 are its developments."""
+    happened after T0; what could be found at T0 are the ``targets`` of the case."""
 
-    cause_id: str                  # "K1", in the order of ``sources``
+    cause_id: str                  # "K1", the most important first
     text: str                      # one sentence, not a restatement of the outcome
     evidence: list[Evidence] = field(default_factory=list)
     sources: int = 0               # documents that state it, the same sentence in several counted once
     held_before_t0: str = ""       # yes | no | unclear
+    reason: str = ""               # why it speaks for y and against y_hat (the LLM's; only to read)
     developments: list[Development] = field(default_factory=list)
+    gold_doc_ids: list[str] = field(default_factory=list)    # of a cause that held before T0: pre-T0 docs that report it
+
+
+@dataclass(frozen=True)
+class Target:
+    """What stage relevance looks for before T0: a cause that held by then, or a development."""
+
+    target_id: str                 # the id of the cause or the development
+    text: str
+    origin: str                    # stated | hypothesised (a cause is always stated)
 
 
 def _cause(d: dict) -> Cause:
@@ -164,6 +171,12 @@ class Case:
 
     def doc_ids(self) -> list[str]:
         return [r.doc_id for r in self.docs]
+
+    def targets(self) -> list[Target]:
+        """Of each cause: itself when it held before T0, then its developments."""
+        return [t for c in self.causes for t in (
+            *([Target(c.cause_id, c.text, "stated")] if c.held_before_t0 == "yes" else []),
+            *(Target(d.development_id, d.text, d.origin) for d in c.developments))]
 
     def to_dict(self) -> dict:
         return asdict(self)

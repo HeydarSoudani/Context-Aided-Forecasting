@@ -1,8 +1,8 @@
 """Stage causes for Dr-CiK: it has no document from after the outcome (the outcome is the future series).
 
 Why the series went the way it did is what the dataset annotates: the evidence statements of the case
-(``gt_evidence``), and the supporting documents written from them. They are the passages step explain reads, in
-place of articles; they say what the series is going to do, not what it did (prompts/explain/drcik.txt). The
+(``gt_evidence``), and the supporting documents written from them. They are the passages step extract reads, in
+place of articles; they say what the series is going to do, not what it did (prompts/extract/drcik.txt). The
 statements are read as one passage (``<case_id>/gt_evidence``: no document of the corpus); a case without
 them (split test) has its supporting documents only.
 

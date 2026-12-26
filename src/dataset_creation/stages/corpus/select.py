@@ -28,7 +28,6 @@ run at once.
 
 import hashlib
 import json
-import logging
 import math
 import os
 import random
@@ -161,13 +160,10 @@ def _quota(w: CaseWindow, month: str, per_month: int) -> int:
 
 def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int = 1) -> dict:
     """Select the articles of one month; writes its rows and stats; returns the stats."""
-    import bm25s
     import numpy as np
-    import Stemmer
 
-    from dataset_creation.corpora import language
+    from dataset_creation.corpora import language, search
 
-    logging.getLogger("bm25s").setLevel(logging.WARNING)
     t_start = time.time()
     tag = f"{month}:"
     say, StepBar = console.detail, lambda total, desc, unit, report_every: console.step_bar(total, desc, unit)
@@ -207,13 +203,9 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
     # 3. topic: in-memory BM25, best articles of each case inside its window
     selected: dict[int, list] = {}
     if articles and cases:
-        stemmer = Stemmer.Stemmer("english")
-        tokenizer = bm25s.tokenization.Tokenizer(stemmer=stemmer, stopwords="en")
-        texts = [f"{d.title}\n{' '.join(d.text.split()[:opts['score_words']])}" for _, d in articles]
+        texts = [search.scored_text(d.title, d.text, opts["score_words"]) for _, d in articles]
         say(f"{tag} BM25 index of {len(texts):,} English articles ... [{took()}]")
-        retriever = bm25s.BM25()
-        retriever.index(tokenizer.tokenize(texts, update_vocab=True, return_as="ids", show_progress=False),
-                        show_progress=False)
+        tokenizer, retriever = search.build(texts)
         del texts
         say(f"{tag} BM25 index done [{took()}]")
         dates = np.array([d.available or day for day, d in articles])

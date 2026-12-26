@@ -29,14 +29,14 @@ Also here (``case_dates``): the dates of every document of a case (own ones with
 selected articles), from which the documents before and after T0 are counted.
 """
 
-import re
 from collections import Counter, defaultdict
 
-from dataset_creation.corpora.merged import Candidate, Entry, Texts, corpus_index, cue_count, excerpt, question_words, selected_for
+from dataset_creation.corpora.merged import Candidate, Entry, Texts, corpus_index, cue_count, excerpt, question_words, selected_for, title_key
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.reference.contract import Hooks
 from utils import console
 from utils.normalize import shift
+
 
 def pick_corpus(rows: list[tuple[str, str, float]], index: dict[str, Entry], inside, skip: set[str], known: str,
                 cfg: dict, reads=None, counts: Counter | None = None) -> list[Candidate]:
@@ -57,7 +57,7 @@ def pick_corpus(rows: list[tuple[str, str, float]], index: dict[str, Entry], ins
         if e.cues < cfg["min_cues"]:
             counts["corpus_without_cues"] += 1
             continue
-        key = re.sub(r"\W+", " ", e.title.lower()).strip() or i
+        key = title_key(e.title, i)
         have = copies.get(key)
         if have is None:
             copies[key] = [s, d, i]

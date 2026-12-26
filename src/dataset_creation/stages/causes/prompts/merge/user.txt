@@ -1,6 +1,0 @@
-Question: $question
-
-Statements:
-$statements
-
-Group the statements. Output only the JSON object.

@@ -20,9 +20,9 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import date
 
-import generator
 from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
+from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import Case, Reference
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
@@ -169,24 +169,11 @@ def sections(state: State) -> dict:
     })
 
 
-def case_file_views(state: State) -> int:
-    """cases/: one file per case on its way to Task 2 when the stage started."""
+def write(state: State) -> StageResult:
     work = {w.case.case_id: w for w in state.todo}
     passages = defaultdict(list)
     for p in state.passages:
         passages[p.case_id].append(p)
-    return samples.write_case_files(state.ctx, state.eligible, lambda case: case_view(
-        case, work.get(case.case_id), passages[case.case_id], state.calls is not None))
-
-
-def write(state: State) -> StageResult:
-    ctx = state.ctx
-    rows = ctx.write_rows(state.cases, (row(c) for c in state.eligible))
-    files = case_file_views(state)
-    result = ctx.result(state.cases, state.cases)
-    result.sections = sections(state)
-    state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), "reference.jsonl": f"{rows:,} rows",
-                            "cases/": f"{files:,} files"}   # for the log only
-    result.sample = False   # the files of cases/ are what is read
-    result.config = {**state.cfg, "llm": generator.describe(ctx.cfg["llm"]) if state.calls else None}
-    return result
+    ran = state.calls is not None
+    return write_stage(state, (row(c) for c in state.eligible), lambda case: case_view(
+        case, work.get(case.case_id), passages[case.case_id], ran), sections(state), llm=ran)

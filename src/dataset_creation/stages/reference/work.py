@@ -1,10 +1,9 @@
 """Stage reference: what the steps hand to each other. A ``Work`` is one case on its way through them,
 a ``State`` the run of one dataset."""
 
-from collections import Counter
 from dataclasses import dataclass, field
 
-from dataset_creation.pipeline.context import StageContext
+from dataset_creation.pipeline.state import StageState
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.reference.contract import Found, Hooks
 
@@ -32,24 +31,14 @@ class Work:
 
 
 @dataclass
-class State:
-    ctx: StageContext
-    cfg: dict                        # the ``reference`` options of the config
+class State(StageState):
     hooks: Hooks
-    cases: list[Case]                # every case read; all are written
-    eligible: list[Case]             # those still on the way to Task 2
     docs: dict[str, Doc]             # the dataset's documents
     selected: dict[str, dict]        # case_id -> the articles stage corpus selected for it
     dates: dict[str, list[str]]      # case_id -> the sorted dates of its documents
     todo: list[Work] = field(default_factory=list)      # step prepare
-    steps: dict[str, dict] = field(default_factory=dict)   # step -> its counts: printed after it, and ``steps`` of funnel.json
     judged: list[Work] = field(default_factory=list)    # step judge: the cases it read
     passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
     calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls); None when it did not run
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
     kept: list[Case] = field(default_factory=list)      # step check: those that pass
-    reasons: Counter = field(default_factory=Counter)   # reason -> cases excluded so far
-
-    def exclude(self, case: Case, reason: str) -> None:
-        self.ctx.exclude(case, reason)
-        self.reasons[reason] += 1

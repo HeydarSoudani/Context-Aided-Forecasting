@@ -25,7 +25,7 @@ def run(ctx, hooks: Hooks) -> State:
     eligible = ctx.eligible(cases)
     docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
     selected = candidates.load_selected(eligible, hooks)
-    state = State(ctx, cfg, hooks, cases, eligible, docs, selected, candidates.case_dates(eligible, docs, selected))
+    state = State(ctx, cfg, cases, eligible, hooks, docs, selected, candidates.case_dates(eligible, docs, selected))
     for case in eligible:
         framing = hooks.framing(case)
         y = values.normalize(hooks.outcome(case, cfg) or "", *framing)

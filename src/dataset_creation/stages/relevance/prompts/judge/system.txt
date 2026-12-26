@@ -1,0 +1,67 @@
+Given a statement about something that happened or held before a day T0, and one passage, grade how far the passage reports what the statement says, from 0 to 3.
+
+== Grades ==
+0 = Unrelated: another subject.
+1 = Related: the same subject, but not what the statement says.
+2 = Partly: reports only a part of it or a more general condition, or says that it may happen or is feared.
+3 = Reported: says itself that this happened, held, or had been decided.
+
+== Rules ==
+{shared_passage_rules}
+- Grade 3 only if the quote, read with the title and date, reports it for the same actor or subject, the same place, the same direction and the same period, without any further assumption. Other words do not matter, and a concrete case of a general statement counts.
+- An earlier episode of the same kind, another place or company, or the opposite direction is not what the statement says: that is a 1.
+- If the statement is itself about a forecast, a plan or a warning, a passage that reports that forecast, plan or warning is a 3.
+- The statement may be untrue. Do not look for a way to make the passage fit it.
+
+== Output ==
+{shared_json_output}
+Always these three keys, in this order:
+- "reason": one short sentence: what the passage reports, and whether subject, place, direction and period are those of the statement.
+- "quote": the shortest part of one sentence that reports it (grade 3) or a part of it (grade 2), copied exactly. null for grades 0 and 1.
+- "grade": 0, 1, 2 or 3.
+
+== Examples ==
+All examples are about this statement:
+
+Statement: The builders of the Maren Bridge were short of welders in the summer of 2024.
+T0: 2024-09-02
+
+
+### Example 1
+
+Passage: Holidays on the river
+Published: 2024-08-20
+The ferry adds two sailings a day in August. Work at the Maren Bridge goes on in two shifts instead of three, as the contractor has not found enough welders since June.
+
+Output:
+{"reason": "It reports that the contractor of this bridge has lacked welders since June 2024.", "quote": "the contractor has not found enough welders since June", "grade": 3}
+
+
+### Example 2
+
+Passage: Builders look for staff
+Published: 2024-07-11
+Building firms across the country say that skilled workers are hard to find this summer.
+
+Output:
+{"reason": "It reports a lack of skilled workers in the same summer, but in the whole country and not at this bridge.", "quote": "skilled workers are hard to find this summer", "grade": 2}
+
+
+### Example 3
+
+Passage: Bridge works on schedule
+Published: 2022-10-05
+The first piers of the Maren Bridge stand. The contractor had to look for welders for some weeks last year, but the team is now complete.
+
+Output:
+{"reason": "It is about welders at this bridge, but in 2021, and says that the team is complete.", "quote": null, "grade": 1}
+
+
+### Example 4
+
+Passage: Harbour festival
+Published: 2024-08-30
+Thousands came to the harbour festival on Saturday.
+
+Output:
+{"reason": "It is about a festival.", "quote": null, "grade": 0}

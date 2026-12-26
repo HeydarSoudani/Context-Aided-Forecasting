@@ -1,10 +1,10 @@
 """Stage causes, step prepare: the cases with a y_hat, how their miss is worded (``Hooks.miss``), and the
-passages step explain reads.
+passages step extract reads.
 
 The passages of a case are documents it already has, no search: its own (the dataset's, any role) and the
 forecast-news articles stage corpus selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``post_days`` later. The date alone does not make a passage one about
-the outcome (a preview can appear on the same day): step explain asks for the sentence that reports it.
+the outcome (a preview can appear on the same day): step extract asks for the sentence that reports it.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
   articles  at most ``max_corpus_docs``, copies (same title) read once: ``early_share`` of them from the first
@@ -19,11 +19,11 @@ question, names, and sentences that give a reason about one of them (``REASONS``
 
 import re
 
-from dataset_creation.corpora.merged import Candidate, Texts, corpus_index, excerpt, question_words, selected_for
+from dataset_creation.corpora.merged import Candidate, Texts, corpus_index, excerpt, question_words, selected_for, title_key
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Hooks
-from dataset_creation.stages.causes.explain import Passage
+from dataset_creation.stages.causes.extract import Passage
 from dataset_creation.stages.causes.work import State, Work
 from utils import console
 from utils.io import iter_jsonl
@@ -79,22 +79,22 @@ def articles(case: Case, rows: list, texts: Texts, known: str, words: set[str], 
         title, text = texts(i)
         have = f"{title}\n{text}".lower()
         value = score / top + share(asked, have) + share(answers, have)
-        key = re.sub(r"\W+", " ", title.lower()).strip() or i
+        key = title_key(title, i)
         old = best.get(key)
         best[key] = (-value, day, i) if old is None else (min(old[0], -value), *min((old[1], old[2]), (day, i)))
     ranked = sorted(best.values())
     total, until = int(cfg["max_corpus_docs"]), shift(known, int(cfg["early_days"]))
     early = [r for r in ranked if r[1] <= until][:int(total * float(cfg["early_share"]) + 0.5)]
     chosen = early + [r for r in ranked if r not in early][:total - len(early)]
-    return [Candidate(i, day, "corpus", title=texts(i)[0], excerpt=excerpt(texts(i)[1], words, int(cfg["max_doc_chars"]), reason_counter(words)))
-            for _, day, i in chosen]
+    read, cues = ((i, day, *texts(i)) for _, day, i in chosen), reason_counter(words)
+    return [Candidate(i, day, "corpus", title=title, excerpt=excerpt(text, words, int(cfg["max_doc_chars"]), cues)) for i, day, title, text in read]
 
 
 def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["causes"]
     cases = ctx.read_input()
     llm = ctx.cfg["llm"]
-    state = State(ctx, cfg, hooks, cases, ctx.eligible(cases), LLMCalls(ctx, llm), LLMCalls(ctx, llm | (cfg.get("statement_llm") or {})))
+    state = State(ctx, cfg, cases, ctx.eligible(cases), hooks, LLMCalls(ctx, llm), LLMCalls(ctx, llm | (cfg.get("finalise_llm") or {})))
     docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
     own_choice = {c.case_id: hooks.passages(c, docs) for c in state.eligible}
     selected = selected_for(f"{ctx.dataset}/") if any(v is None for v in own_choice.values()) else {}

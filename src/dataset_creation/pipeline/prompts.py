@@ -1,20 +1,19 @@
 """The prompts of the LLM steps, and the check of the quotes they return. A prompt is a folder with ``system.txt`` and ``user.txt``, kept beside
 the code that asks it, so that a step and its wording are read together:
 
-    stages/<stage>/prompts/<step>/        (reference: judge; causes: explain, merge, check_cause, propose,
-                                          check_development; relevance: the judge of r(d, k); filter: the
-                                          leak judge)
+    stages/<stage>/prompts/<step>/        (reference: judge; causes: extract, finalise; relevance: judge;
+                                          filter: the leak judge)
 
 Every system.txt has the same parts in the same order: the task in one sentence, ``== Grades ==`` or
 ``== Definitions ==``, ``== Rules ==``, ``== Output ==``, ``== Examples ==``. There are two kinds of step:
 
   a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and must quote it: code
                       checks the quote (``quoted``)
-  a statement step    works on statements earlier steps made (merges, proposes, checks) and names the ids of
+  a statement step    works on the statements a passage judge gave (causes: finalise) and names the ids of
                       those it used
 
-and one order of the reply's keys: the reason first, then the quote or the ids, then the grade or the
-decisions, then the value. What several prompts say in the same words is written once, in
+and one order of the reply's keys: what is judged (the ids of a statement step), the reason, the quote,
+then the grade or the decisions, then the value. What several prompts say in the same words is written once, in
 shared_prompt_parts.txt, and named in a system.txt as ``{shared_<section>}`` (the judge of stage reference
 is older than it and has its own wording: a changed prompt would be asked, and paid, again).
 

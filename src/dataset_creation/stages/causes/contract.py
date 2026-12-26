@@ -7,7 +7,7 @@
                            (None: the case's own documents and selected articles from the day the outcome
                            was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's documents
 
-The wording of step explain can be the dataset's too: prompts/explain/<name>.txt (its rules and examples;
+The wording of step extract can be the dataset's too: prompts/extract/<name>.txt (its rules and examples;
 else default.txt).
 """
 

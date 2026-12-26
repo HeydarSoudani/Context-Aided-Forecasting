@@ -1,0 +1,8 @@
+Statement: $statement
+T0: $t0
+
+Passage: $title
+Published: $published
+$passage
+
+Grade the passage. Output only the JSON object.

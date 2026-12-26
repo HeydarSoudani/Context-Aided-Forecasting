@@ -57,7 +57,7 @@ defaults:
     background: true            # plus as many random English articles of the same days
     english_min_prob: 0.8       # fastText lid.176 P(English)
     min_words: 50               # shorter articles never enter
-    score_words: 400            # words of an article (after its title) that BM25 scores
+    score_words: 400            # words of an article (after its title) that BM25 scores (also in stage relevance)
     seed: 0                     # background sample
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
                                 #   on the days [its date - n, its date + n] (stages/corpus/coverage.py)
@@ -94,27 +94,26 @@ defaults:
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   # The causes of y rather than y_hat, and their developments before T0 (src/dataset_creation/stages/causes/)
   causes:
-    # the passages step explain reads: the case's own documents and its selected articles (no search), dated
+    # the passages step extract reads: the case's own documents and its selected articles (no search), dated
     # from the day the outcome was known
     post_days: 30          # articles: up to so many days later
     max_own_docs: 10       # per case: own documents (outcome documents first) ...
     max_corpus_docs: 20    # ... and selected articles:
     early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
     early_days: 7
-    max_doc_chars: 5000    # the excerpt the judge reads
-    statement_llm:         # over `llm`, for the calls that weigh a statement (check_cause, propose, check_development):
-      thinking: true       #   the model thinks first
-      max_tokens: 8000     #   thinking and answer together
-    max_hypothesised: 3    # developments an LLM may propose per cause, beside those a document states (0: none)
+    max_doc_chars: 5000    # the excerpt the model reads
+    finalise_llm:          # over `llm`, for step finalise (one call per case):
+      max_tokens: 3000     #   up to max_causes causes with their developments
+    # max_causes (per case) and max_developments (per cause): --max-causes, --max-developments of build_dataset.py
 
-  # ── relevance (stage 4): pre-T0 pool and r(d, k) ────────────────────────────
+  # ── relevance (stage 4) ─────────────────────────────────────────────────────
+  # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
-    window_days: 365       # pool from T0 - window_days ...
-    buffer_days: 2         # ... up to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
-    retrievers: [bm25]     # pooled from every retriever, by question-only and by cause queries
-    pool_depth: 50         # documents per query and retriever
-    judges: []             # LLM judges (model names); all must say relevant
-    blind: true            # judges never see y or y_hat
+    window_days: 365       # the documents searched: available from T0 - window_days ...
+    buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
+    per_target: 10         # documents judged per target: the best of a BM25 search with its text ...
+    per_question: 10       # ... and the best of one with the question alone
+    max_doc_chars: 5000    # the excerpt the judge reads
 
   # ── filter (stage 5): designed once stages 1-4 have produced data ───────────
   filter: {}

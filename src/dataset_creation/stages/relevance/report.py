@@ -1,0 +1,97 @@
+"""Stage relevance: what it writes about a case (its row of relevance.jsonl, and the case from it again; its
+file to read, cases/<case>.json), the blocks of funnel.json, and step write, in data_build/4_relevance/<dataset>/.
+The files are those of stage causes (stages/causes/report.py).
+"""
+
+from collections import Counter
+
+from dataset_creation.pipeline import samples
+from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
+from dataset_creation.pipeline.state import write_stage
+from dataset_creation.schema import Case
+from dataset_creation.stages.relevance.work import Pair, State, Work
+
+
+def row(w: Work) -> dict:
+    """relevance.jsonl: {"case_id", "task2_excluded", "pool" (the documents judged), "gold" (target id -> its
+    gold documents, also the empty ones), "info"}."""
+    return {
+        "case_id": w.case.case_id, "task2_excluded": w.case.task2_excluded,
+        "pool": list(dict.fromkeys(p.doc_id for p in w.pairs)),
+        "gold": {t.target_id: w.gold(t.target_id) for t in w.case.targets()},
+        "info": {"pre_t0": w.pre_t0, "coverage": w.coverage,
+                 "causes": {c.cause_id: w.evidence(c) for c in w.case.causes},
+                 "stated": any(t.origin == "stated" and w.gold(t.target_id) for t in w.case.targets()),
+                 "pairs": len(w.pairs), **({"failed": w.failed} if w.failed else {})}}
+
+
+def apply(case: Case, row: dict) -> None:
+    """The case as this stage left it, from its row: the gold documents of every target, and without the
+    hypothesised developments that have none."""
+    gold = row["gold"]
+    for c in case.causes:
+        c.gold_doc_ids = gold.get(c.cause_id, [])
+        for d in c.developments:
+            d.gold_doc_ids = gold.get(d.development_id, [])
+        c.developments = [d for d in c.developments if d.origin == "stated" or d.gold_doc_ids]
+    case.task2_excluded = row["task2_excluded"]
+    case.pre_t0_doc_ids = row["pool"]
+    case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
+    case.meta["relevance"] = row["info"]
+
+
+def _shown(p: Pair) -> dict:
+    return {"doc_id": p.doc_id, "date": p.date, "routes": p.routes, "title": p.title, "used": p.used or None,
+            "answer": p.answer.model_dump() if p.answer else None, "text": p.text}
+
+
+def case_view(w: Work) -> dict:
+    """cases/<case>.json: the question and T0, the exclusion, and per target its documents, best grade first."""
+    r = row(w)
+    return {
+        "case": {"case_id": w.case.case_id, "question": w.case.question, "t0": w.case.t0},
+        "decision": {"task2_excluded": w.case.task2_excluded, **r["info"]},
+        "targets": [{"target_id": t.target_id, "origin": t.origin, "text": t.text, "gold": r["gold"][t.target_id],
+                     "documents": [_shown(p) for p in sorted((p for p in w.pairs if p.target == t),
+                                                             key=lambda p: -(p.answer.grade if p.answer else -1))]}
+                    for t in w.case.targets()]}
+
+
+def cause_counts(kept: list[Work]) -> dict:
+    """The causes with and without evidence before T0, by when they held; what the evidence reports; the best
+    grade of those whose documents all fell short (many 2s: a strict judge rather than no evidence)."""
+    found = [(c, w.evidence(c)) for w in kept for c in w.case.causes]
+    return {
+        "all": len(found),
+        "by_evidence": dict(Counter(e["pre_t0"] for _, e in found).most_common()),
+        "held_before_t0": {h: dict(Counter(e["pre_t0"] for c, e in found if c.held_before_t0 == h).most_common())
+                           for h in ("yes", "no", "unclear")},
+        "gold_reports": dict(Counter(e["by"] for _, e in found if "by" in e).most_common()),
+        "best_grade_without_gold": dict(sorted(Counter(str(e["best_grade"]) for _, e in found if "best_grade" in e).items(), reverse=True))}
+
+
+def sections(state: State) -> dict:
+    kept = [w for w in state.works if w.case.task2_excluded is None]
+    with_gold = [w for w in kept if w.pre_t0 == "gold"]
+    targets = [(w, t) for w in state.works for t in w.case.targets()]
+    return prune({
+        "steps": state.steps,
+        "result": {
+            "cases": dict(Counter(w.pre_t0 for w in kept).most_common()),
+            "causes_with_evidence": dict(Counter(w.coverage for w in kept).most_common()),
+            "causes": cause_counts(kept),
+            "with_stated_gold": sum(row(w)["info"]["stated"] for w in with_gold),
+            "targets": {o: {"all": sum(t.origin == o for _, t in targets),
+                            "with_gold": sum(t.origin == o and bool(w.gold(t.target_id)) for w, t in targets)}
+                        for o in ("stated", "hypothesised")},
+            "gold_by_route": dict(Counter("+".join(p.routes) for w in state.works for p in w.pairs if p.used == "gold").most_common()),
+            "gold_per_case": quartiles([len({p.doc_id for p in w.pairs if p.used == "gold"}) for w in with_gold]),
+        },
+        "llm": state.calls.report(),
+        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "on_the_way_to_task2"),
+    })
+
+
+def write(state: State) -> StageResult:
+    works = {w.case.case_id: w for w in state.works}
+    return write_stage(state, (row(w) for w in state.works), lambda case: case_view(works[case.case_id]), sections(state))

@@ -22,6 +22,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
 | `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
+| `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case (3) and developments per cause (2) |
 | `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
@@ -56,7 +57,7 @@ A run uses a server already running with `llm.api_base` in the config, or with `
 
 **Calls at once** (`--llm-workers`): threads that each wait for one call. `0` is auto: for a server the run started, `max_num_seqs` per copy (fewer, at least 8, when the copy's KV cache, read from the server's log, is under 10,000 tokens for each) times the copies; 16 for an API or a server the run did not start. The number and how it was chosen are in the funnel (`llm.workers`, `llm.workers_chosen`).
 
-Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, settings (temperature, max_tokens, thinking), step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/` for a step every dataset shares, `datasets/<name>/prompts/<stage>_<step>/` for a dataset's own task. A shared prompt can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
+Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, settings (temperature, max_tokens, thinking), step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/`. It can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`, step extract of `causes`.
 
 ## Stages
 
@@ -66,7 +67,7 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
 | `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with an `--llm-backend` | steps done; rules and judges dataset by dataset |
 | `causes` (3) | one dataset | why y came true rather than ŷ: the causes, each quoted from a document published once the outcome was known, and of each the developments before T0 that pointed to it (stated or hypothesised) | yes, required | done |
-| `relevance` (4) | one dataset | pools pre-T0 documents by several routes and judges them blind against each development; sets G_c | yes | stub |
+| `relevance` (4) | one dataset | searches the documents from before T0 for each target (a development, or a cause that held by then) and judges them blind; sets G_c | yes, required | done |
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
@@ -81,7 +82,7 @@ Every stage package is built the same way:
 | `contract.py` | what a dataset provides for the stage, with the defaults (`source`, `reference`, `causes`) |
 | `report.py` | what the stage prints and writes (step write), its metrics and sample view, and its part of `--status` |
 
-The later stages read the merged corpus through `corpora/merged.py` only.
+The later stages read the merged corpus through `corpora/merged.py` and search it through `corpora/search.py`. What they have in common (the state the steps hand on, the last step) is in `pipeline/state.py`.
 
 ### The steps of `source`
 
@@ -92,7 +93,7 @@ Each step runs over every dataset before the next begins, and skips what is alre
 | 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `download` of `stages/source/load.py` and of `datasets/<name>/source.py` |
 | 2 | load | each release as it is, in our format | `stages/source/load.py`; `load` of `datasets/<name>/source.py` |
 | 3 | forecast-news | the days of the external corpus the cases need, once for all datasets | `stages/source/external.py`, `corpora/forecast_news.py` |
-| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/complete.py`, `datasets/<name>/complete.py`, `stages/source/recovery/` |
+| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/source/complete.py`, `datasets/<name>/complete.py`, `stages/source/recovery/` |
 | 5 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/source/external.py`, `expectations/` |
 | 6 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate; a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
 | 7 | write | cases, documents, removed cases, sample, funnel | `stages/source/report.py` |
@@ -184,10 +185,10 @@ Between the steps a case travels as a `Work` record (`stages/reference/work.py`)
 
 | Dataset | Rules | Judge |
 |---|---|---|
-| worldreasoner | the 88 Polymarket questions, from their daily prices; the news questions a Polymarket event also asked, by the match file | none yet |
-| reform | the families with a published expectation: Kalshi's traders, the EIA, the Cleveland Fed, the company's own guidance | none yet |
-| openforesight | the questions a Polymarket event also asked, by the match file | none yet |
-| drcik | a forecast sentence about the series in its distractor documents | none yet |
+| worldreasoner | the 88 Polymarket questions, from their daily prices; the news questions a Polymarket event also asked, by the match file | the case's question |
+| reform | the families with a published expectation: Kalshi's traders, the EIA, the Cleveland Fed, the company's own guidance | the question worded with the company and quarter, or the series and month |
+| openforesight | the questions a Polymarket event also asked, by the match file | the case's question |
+| drcik | a forecast sentence about the series in its distractor documents | the direction of the series, read in the distractor documents that name the entity |
 
 **Market matches.** `experiments/configs/market_matches/<dataset>.yaml` says which Polymarket event is about which question and how its outcomes give the question's options. A match is used once someone set `confirmed: true` (`false`: a wrong match, never proposed again; `null`: not looked at). `reference.unconfirmed_matches: true` uses the unconfirmed ones too, for a trial. The y of the case only rejects events that ended otherwise; whether the market was wrong plays no part in the matching. A day has a favourite only when it is certain: prices of excluding outcomes that add up to more than 1.5 are placeholders of a market nobody trades yet, and outcomes without a price yet must not be able to hide a higher one (`stages/reference/markets.py`).
 
@@ -207,25 +208,34 @@ PYTHONPATH=src python -m dataset_creation.expectations fetch                    
 The stage works on the cases with a ŷ and writes two levels:
 
 - A **cause** happened or held in the world, and a document published once the outcome was known gives it as a reason for y rather than ŷ. It may date from after T0. Every cause has a quote that code finds in the document; an LLM never makes one up.
-- A **development** happened or held before T0 and pointed to the cause. It is what stage `relevance` looks for. `stated`: a document names it. `hypothesised`: an LLM proposed it, so it may be untrue, and it counts only once a document from before T0 reports it.
+- A **development** happened or held before T0 and made the cause more likely. `stated`: a document names it. `hypothesised`: an LLM proposed it, so it may be untrue, and it counts only once a document from before T0 reports it.
+
+What stage `relevance` looks for before T0 are the **targets** of a case: its developments, and each cause that itself held before T0.
 
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
 | 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `post_days` later | `prepare.py` |
-| 2 | explain | an LLM reads one passage at a time and grades, from 0 to 3, how far it says why the outcome came true. Only a 3 with valid quotes gives causes | `explain.py` |
-| 3 | merge | the statements that are one cause are put together. The model names the group and its best statement; it writes no text | `merge.py` |
-| 4 | check_causes | does the cause speak for y and against ŷ? Out: the outcome in other words, a part of the figure asked about, an error of measurement, something after the outcome | `check_causes.py` |
-| 5 | develop | the stated developments (the cause itself, if it held before T0, and what a passage says led to it), then up to `max_hypothesised` proposed ones | `develop.py` |
-| 6 | check_developments | could it be found before T0, does it lead to the cause, is it specific, does it keep the outcome to itself? | `check_developments.py` |
-| 7 | write | the files below | `report.py` |
+| 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came true, from 0 to 3? Only a 3 gives causes, each with its quote, and what the passage says led to them. Code checks every quote | `extract.py` |
+| 3 | finalise | prompt 2, one call per case: groups the statements that say the same, gives each group a verdict (it explains y rather than ŷ; or it restates the outcome, is an error of measurement, came after the outcome, or does not speak against ŷ), and gives the developments of those that explain. It words no cause: code copies the statement it names | `finalise.py` |
+| 4 | write | the files below | `report.py` |
 
-A case leaves Task 2 as `no_outcome_passage`, `no_stated_cause`, `no_valid_cause` or `no_development`; as `judge_failed` when calls on it failed (run again). A case with only hypothesised developments stays; `info.stated` of its row is false, which gives the strict subset.
+`--max-causes` (per case, default 3) and `--max-developments` (per cause, default 2) set the limits; changing them asks prompt 1 nothing again.
 
-The steps that check and propose use the model with thinking (`causes.statement_llm`); a call that fails is asked again without. The stage does not run with `--llm-backend none`.
+A case leaves Task 2 as `no_outcome_passage`, `no_stated_cause` or `no_valid_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (no cause held by then and none has a development) stays: `info.targets` of its row is 0. A case with only hypothesised targets stays; `info.stated` of its row is false, which gives the strict subset. The stage does not run with `--llm-backend none`.
 
-Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `task2_excluded`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case, also the rejected causes and developments, with why), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
+Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `task2_excluded`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case: the causes, every statement found and what became of it, the passages), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
 
-**The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* compares statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. Wording that stages share is in `pipeline/shared_prompt_parts.txt`.
+### The steps of `relevance`
+
+| # | Step | What it does | Code (`stages/relevance/`) |
+|---|---|---|---|
+| 1 | pool | per target, the documents to judge: the `per_target` best of a BM25 search with its text and the `per_question` best of one with the question alone, dated from T0 - `window_days` to T0 - `buffer_days`. The index holds every dated document of the dataset and of forecast-news, so a case's documents do not depend on the other cases of the run; it is made once per corpus version (`1_corpus/search_index/`). Dr-CiK: the case's own documents only | `pool.py`, `corpora/search.py` |
+| 2 | judge | prompt 3, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
+| 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
+
+A hypothesised development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or a `stated` or `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). The stage makes up to `per_target + per_question` calls per target, so try it with `--limit` first.
+
+**The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. Wording that stages share is in `pipeline/shared_prompt_parts.txt`.
 
 ### A case never leaves Task 1
 
@@ -258,7 +268,7 @@ A case holds the dataset's own fields under our keys, and refers to its document
 |---|---|
 | `case_id`, `dataset`, `split` | `<dataset>/<split>/<source id>` |
 | `question`, `background`, `resolution_criteria` | empty when the dataset has none |
-| `answer`, `answer_type`, `options` | y; the type is one of `binary`, `mcq`, `entity`, `numeric`, `range`, `timeframe`, `time_series`, `text` |
+| `answer`, `answer_type`, `options` | y; the type is one of `binary`, `mcq`, `multi`, `entity`, `numeric`, `range`, `timeframe`, `time_series`, `text` |
 | `question_start`, `t1` | the dataset's own question date and resolution date |
 | `docs` | `{doc_id, role, note}`: the role the dataset gives the document (`outcome`, `supporting`, `distractor`, `unlabelled`) and its own finer label |
 | `intermediate` | the dataset's reasoning: causal graphs, events, evidence statements, candidate causes |
@@ -305,6 +315,8 @@ data_raw/corpora/forecast-news/             the downloaded days of the external 
 data_build/0_source/<dataset>/              cases.jsonl, documents.jsonl, removed.jsonl, sample.jsonl, funnel.json
 data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
+data_build/1_corpus/reference_index/        where each document is in corpus.jsonl, per corpus version
+data_build/1_corpus/search_index/           the BM25 index of each dataset, per corpus version
 data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
 data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
 data_build/2_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
@@ -324,7 +336,7 @@ A dataset is one package with one part per stage, each written against that stag
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
 5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
-6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`), and `stages/causes/prompts/explain/<name>.txt`.
+6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`), and `stages/causes/prompts/extract/<name>.txt`.
 
 ## Dataset notes
 

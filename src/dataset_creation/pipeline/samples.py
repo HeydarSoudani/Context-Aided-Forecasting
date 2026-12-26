@@ -6,7 +6,7 @@ sample. A stage module may define ``sample_view(case) -> dict`` to show only wha
 without one, the whole case is written with long texts cut.
 
 ``write_case_files``: cases/<case>.json, one per case, for the stages that leave these in place of a sample
-(``StageResult.sample = False``: reference, causes); ``to_read`` says which to read first (funnel.json).
+(``StageResult.sample = False``: reference, causes, relevance); ``to_read`` says which to read first (funnel.json).
 """
 
 import random

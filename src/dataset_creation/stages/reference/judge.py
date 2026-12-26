@@ -72,6 +72,7 @@ from pydantic import BaseModel, field_validator
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.prompts import quoted
+from dataset_creation.pipeline.state import by_grade as count_grades
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report, select, values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, found, still_open
@@ -173,9 +174,8 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
 
 
 def by_grade(answers) -> dict[str, int]:
-    """How many answers have each grade, from 3 down (None, a failed call: not counted)."""
-    n = Counter(a.grade for a in answers if a)
-    return {str(g): n[g] for g in sorted(n, reverse=True)}
+    """The grades that were given, counted (``state.by_grade`` without the zeros)."""
+    return {g: n for g, n in count_grades(answers).items() if n}
 
 
 def too_old(day: str | None, earliest: str | None, known: str, most: int | None) -> str | None:
