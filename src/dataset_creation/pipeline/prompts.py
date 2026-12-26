@@ -124,6 +124,8 @@ def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = ()
 
 
 # ── quotes ──────────────────────────────────────────────────────────────────────
+MAX_LEFT_OUT = 400   # more, and it is put together from two places of the text
+_LEFT_OUT = re.compile(r"\[?(?:\.{3,}|…)\]?")
 _SIGNS = str.maketrans("‘’“”‐‑‒–—−", "''\"\"------")
 
 
@@ -136,6 +138,13 @@ def plain(text: str) -> str:
 
 
 def quoted(quote: str | None, text: str) -> bool:
-    """Is the quote in the text (compared as ``plain``)?"""
-    q = plain(quote or "")
-    return bool(q) and q in plain(text)
+    """Is the quote in the text (compared as ``plain``)? One that leaves words out ("the ramp ... was closed") is when
+    its parts are there in that order, each at most ``MAX_LEFT_OUT`` characters after the one before it."""
+    q, text = plain(quote or ""), plain(text)
+    if not q or q in text:
+        return bool(q)
+    parts = [p for p in map(plain, _LEFT_OUT.split(quote)) if p]
+    if len(parts) < 2:
+        return False
+    between = ".{0,%d}?" % MAX_LEFT_OUT
+    return re.search(between.join(map(re.escape, parts)), text, re.S) is not None

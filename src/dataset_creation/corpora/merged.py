@@ -22,6 +22,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, Iterable
 
 from dataset_creation.pipeline.paths import CORPUS_MANIFEST, MERGED_CORPUS
 from dataset_creation.schema import Case
@@ -67,13 +68,14 @@ WORD = re.compile(r"[a-z0-9]{4,}")
 STOP = set("what will which when that this with from their there have been were would could should about "
            "between after before than into over under more less does year years month months week weeks "
            "quarter percent".split())
+COPY_SHARE = 0.8   # on the dev corpus, texts of one title share either more (wire copies) or less (weekly columns)
 
 
 @dataclass
 class Candidate:
     doc_id: str
     date: str | None
-    source: str                    # own | corpus
+    source: str                    # own | corpus | annotation (Dr-CiK's evidence statements, stage causes)
     role: str = ""                 # the dataset's role (own documents)
     title: str = ""
     excerpt: str = ""
@@ -103,8 +105,32 @@ def question_words(case: Case) -> set[str]:
 
 
 def title_key(title: str, doc_id: str) -> str:
-    """The same for the copies of one article (a wire story in several papers); without a title, the id."""
+    """The same for the copies of one article (a wire story in several papers); without a title, the id. Stage
+    reference goes by it alone; the stages after it compare the texts too (``copy_groups``)."""
     return re.sub(r"\W+", " ", title.lower()).strip() or doc_id
+
+
+def same_text(a: str, b: str) -> bool:
+    """Are the texts of two documents with one title copies? At least ``COPY_SHARE`` of the words of the shorter are
+    in the other. A column has one title every week ("Match report & highlights") and another text each time."""
+    x, y = (set(WORD.findall((t or "").lower())) for t in (a, b))
+    return len(x & y) >= COPY_SHARE * min(len(x), len(y))
+
+
+def copy_groups(ids: Iterable[str], texts: Callable[[str], tuple[str, str]]) -> list[list[str]]:
+    """The documents, those that are copies of one article together (one title, ``same_text``), in the order given."""
+    out: list[list[str]] = []
+    of_title: dict[str, list[list[str]]] = {}
+    for i in ids:
+        title, text = texts(i)
+        groups = of_title.setdefault(title_key(title, i), [])
+        group = next((g for g in groups if same_text(text, texts(g[0])[1])), None)
+        if group is None:
+            groups.append([i])
+            out.append(groups[-1])
+        else:
+            group.append(i)
+    return out
 
 
 def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
@@ -155,15 +181,29 @@ def _build_index(path: Path) -> None:
         bar.close()
 
 
+def _index_file() -> Path:
+    path = INDEX_DIR / f"{version()}.jsonl"
+    if not path.is_file():
+        _build_index(path)
+    return path
+
+
+def same_title(titles: set[str]) -> dict[str, Entry]:
+    """id -> its ``Entry``, for the documents of the corpus with one of these titles (``title_key``)."""
+    out = {}
+    if titles:
+        for i, offset, length, cues, title in iter_jsonl(_index_file()):
+            if title_key(title, i) in titles:
+                out[i] = Entry(offset, length, cues, title)
+    return out
+
+
 def corpus_index(ids: set[str]) -> dict[str, Entry]:
     """id -> its ``Entry``, for the documents of ``ids`` the corpus holds."""
     if not ids:
         return {}
-    path = INDEX_DIR / f"{version()}.jsonl"
-    if not path.is_file():
-        _build_index(path)
     out = {}
-    with open(path, encoding="utf-8") as f:
+    with open(_index_file(), encoding="utf-8") as f:
         for line in f:   # a row starts with ["<id>", : parsed only when wanted
             if line[2:line.find('"', 2)] in ids:
                 i, offset, length, cues, title = json.loads(line)

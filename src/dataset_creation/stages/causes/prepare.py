@@ -7,7 +7,7 @@ stage reference), the articles up to ``post_days`` later. The date alone does no
 the outcome (a preview can appear on the same day): step extract asks for the sentence that reports it.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
-  articles  at most ``max_corpus_docs``, copies (same title) read once: ``early_share`` of them from the first
+  articles  at most ``max_corpus_docs``, copies (same title and text) read once: ``early_share`` of them from the first
             ``early_days``, when the outcome is explained, the rest from the whole span; best first: the BM25
             score of stage corpus (against the question), plus the share it has of the names in the question
             (of two articles on quarterly revenue, the one about this company), plus the share of the names in
@@ -18,8 +18,9 @@ question, names, and sentences that give a reason about one of them (``REASONS``
 """
 
 import re
+from functools import lru_cache
 
-from dataset_creation.corpora.merged import Candidate, Texts, corpus_index, excerpt, question_words, selected_for, title_key
+from dataset_creation.corpora.merged import Candidate, Texts, copy_groups, corpus_index, excerpt, question_words, selected_for
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Hooks
@@ -72,31 +73,28 @@ def own_passages(case: Case, docs: dict[str, Doc], known: str, words: set[str], 
 def articles(case: Case, rows: list, texts: Texts, known: str, words: set[str], skip: set[str], cfg: dict) -> list[Candidate]:
     """``rows``: (doc id, date, BM25 score), those of the span only."""
     asked, answers, top = names(case.question), answer_names(case), max((s for _, _, s in rows), default=0) or 1
-    best: dict[str, tuple] = {}   # title -> the (-score, date, id) of its earliest copy, at the best score of them
+    read = lru_cache(maxsize=None)(texts)
+    found: dict[str, tuple] = {}   # id -> (-score, date, id)
     for i, day, score in rows:
-        if i in skip or i not in texts.index:
-            continue
-        title, text = texts(i)
-        have = f"{title}\n{text}".lower()
-        value = score / top + share(asked, have) + share(answers, have)
-        key = title_key(title, i)
-        old = best.get(key)
-        best[key] = (-value, day, i) if old is None else (min(old[0], -value), *min((old[1], old[2]), (day, i)))
-    ranked = sorted(best.values())
+        if i not in skip and i in texts.index:
+            have = "\n".join(read(i)).lower()
+            found[i] = (-(score / top + share(asked, have) + share(answers, have)), day, i)
+    # of the copies of an article the earliest, at the best score of them
+    ranked = sorted((min(found[i][0] for i in g), *min(found[i][1:] for i in g)) for g in copy_groups(found, read))
     total, until = int(cfg["max_corpus_docs"]), shift(known, int(cfg["early_days"]))
     early = [r for r in ranked if r[1] <= until][:int(total * float(cfg["early_share"]) + 0.5)]
     chosen = early + [r for r in ranked if r not in early][:total - len(early)]
-    read, cues = ((i, day, *texts(i)) for _, day, i in chosen), reason_counter(words)
-    return [Candidate(i, day, "corpus", title=title, excerpt=excerpt(text, words, int(cfg["max_doc_chars"]), cues)) for i, day, title, text in read]
+    cues = reason_counter(words)
+    return [Candidate(i, day, "corpus", title=title, excerpt=excerpt(text, words, int(cfg["max_doc_chars"]), cues)) for _, day, i in chosen for title, text in (read(i),)]
 
 
 def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["causes"]
     cases = ctx.read_input()
     llm = ctx.cfg["llm"]
-    state = State(ctx, cfg, cases, ctx.eligible(cases), hooks, LLMCalls(ctx, llm), LLMCalls(ctx, llm | (cfg.get("finalise_llm") or {})))
+    state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm), LLMCalls(ctx, llm | (cfg.get("finalise_llm") or {})))
     docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
-    own_choice = {c.case_id: hooks.passages(c, docs) for c in state.eligible}
+    own_choice = {c.case_id: hooks.passages(c, docs, int(cfg["max_doc_chars"])) for c in state.eligible}
     selected = selected_for(f"{ctx.dataset}/") if any(v is None for v in own_choice.values()) else {}
     rows = {}
     for c in state.eligible:

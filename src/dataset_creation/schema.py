@@ -9,7 +9,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     corpus     meta["coverage"]
     reference  reference, t0, deviation, meta["reference"]
     causes     causes, with their developments
-    relevance  pre_t0_doc_ids, the gold_doc_ids of every target (a cause, a development) and of the case
+    relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
     filter     meta["difficulty"]
 
 Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that took
@@ -102,7 +102,7 @@ class Evidence:
 
 @dataclass
 class Development:
-    """Something that happened or held before T0 and made a cause more likely: what a system should find
+    """Something that happened or held by T0 (that day included) and made a cause more likely: what a system should find
     at T0, and what the pre-T0 documents are judged against."""
 
     development_id: str            # "<cause_id>.D1"
@@ -111,6 +111,7 @@ class Development:
     #                                hypothesised: an LLM proposed it for the cause
     link: str = ""                 # how it led to the cause, in one sentence
     evidence: list[Evidence] = field(default_factory=list)   # stated: the post-outcome documents that name it
+    after_t0: str = ""             # a day after T0 its text names (stages/causes/dates.py): then it is no target
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1
 
 
@@ -123,10 +124,16 @@ class Cause:
     text: str                      # one sentence, not a restatement of the outcome
     evidence: list[Evidence] = field(default_factory=list)
     sources: int = 0               # documents that state it, the same sentence in several counted once
-    held_before_t0: str = ""       # yes | no | unclear
+    held_before_t0: str = ""       # yes (by T0, that day included) | no | unclear
+    after_t0: str = ""             # a day after T0 its text names: then it is no target, whatever held_before_t0 says
     reason: str = ""               # why it speaks for y and against y_hat (the LLM's; only to read)
     developments: list[Development] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # of a cause that held before T0: pre-T0 docs that report it
+
+    def targets(self) -> list["Target"]:
+        """Itself when it held by T0, then its developments; none that names a later day."""
+        return [*([Target(self.cause_id, self.text, "stated")] if self.held_before_t0 == "yes" and not self.after_t0 else []),
+                *(Target(d.development_id, d.text, d.origin) for d in self.developments if not d.after_t0)]
 
 
 @dataclass(frozen=True)
@@ -166,6 +173,7 @@ class Case:
     pre_t0_doc_ids: list[str] = field(default_factory=list)  # the judged pre-T0 pool of the case
     causes: list[Cause] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # G_c (Task 2)
+    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies in the corpus (relevant too)
     task2_excluded: str | None = None                        # "<stage>/<reason>"; None = eligible
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields
 
@@ -173,10 +181,7 @@ class Case:
         return [r.doc_id for r in self.docs]
 
     def targets(self) -> list[Target]:
-        """Of each cause: itself when it held before T0, then its developments."""
-        return [t for c in self.causes for t in (
-            *([Target(c.cause_id, c.text, "stated")] if c.held_before_t0 == "yes" else []),
-            *(Target(d.development_id, d.text, d.origin) for d in c.developments))]
+        return [t for c in self.causes for t in c.targets()]
 
     def to_dict(self) -> dict:
         return asdict(self)

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.state import StageState
 from dataset_creation.schema import Case, Evidence
-from dataset_creation.stages.causes.contract import Hooks, Miss
+from dataset_creation.stages.causes.contract import Miss
 
 
 @dataclass
@@ -32,7 +32,6 @@ class Work:
 
 @dataclass
 class State(StageState):
-    hooks: Hooks
     extract_calls: LLMCalls
     finalise_calls: LLMCalls           # the same model, with the settings ``causes.finalise_llm``
     works: list[Work] = field(default_factory=list)

@@ -2,8 +2,9 @@
 
 A target (``Case.targets``) is a cause that held before T0, or a development of a cause.
 
-  1. pool    per target, the documents to judge: the best of a BM25 search with the target's text, and the
-             best of one with the question alone, dated from T0 - window_days to T0 - buffer_days  (pool.py)
+  1. pool    per target, the documents to judge: the best of a BM25 search with the target's text (half of them
+             from the weeks before T0), and the best of one with the question alone, dated from T0 -
+             window_days to T0 - buffer_days                                                      (pool.py)
   2. judge   prompt 3, one call per target and document: how far does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
   3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)
@@ -11,7 +12,8 @@ A target (``Case.targets``) is a cause that held before T0, or a development of 
 The search with the question alone is there so that the labels do not only hold what the wording of a target
 finds; each document keeps the searches that found it (``routes``). A hypothesised development without a gold
 document is dropped: nothing says that it is true. A stated one stays, as something no document of the corpus
-reports. G_c is the union of the gold documents of the case's targets. The dataset's own labels
+reports. G_c is the union of the gold documents of the case's targets; their
+copies in the corpus are recorded with them (``copies``) and count as relevant in the release. The dataset's own labels
 of its documents are not used.
 
 A case without a gold document stays on the way to Task 2, with a label: ``info.pre_t0`` of its row is "gold",

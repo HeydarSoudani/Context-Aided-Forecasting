@@ -9,6 +9,6 @@ $causes
 Earlier events:
 $earlier
 
-At most $max_developments developments per cause, each from before $t0.
+At most $max_developments developments per cause, each from $t0 or earlier.
 
 Group the causes, judge each group and give the developments. Output only the JSON object.

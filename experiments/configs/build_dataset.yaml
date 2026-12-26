@@ -111,8 +111,10 @@ defaults:
   relevance:
     window_days: 365       # the documents searched: available from T0 - window_days ...
     buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
-    per_target: 10         # documents judged per target: the best of a BM25 search with its text ...
-    per_question: 10       # ... and the best of one with the question alone
+    per_target: 10         # documents judged per target: the best of a BM25 search with its text,
+    recent_share: 0.5      #   this share of them from the last recent_days before T0, as far as there are any ...
+    recent_days: 60
+    per_question: 5        # ... and the best of a search with the question alone
     max_doc_chars: 5000    # the excerpt the judge reads
 
   # ── filter (stage 5): designed once stages 1-4 have produced data ───────────

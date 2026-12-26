@@ -16,8 +16,8 @@ dependencies = { file = ["requirements.txt"] }
 # One source root: src/.
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["utils*", "llm*", "dataset_creation*"]
+include = ["utils*", "generator*", "dataset_creation*"]
 
 # The prompts (system.txt, user.txt) sit beside the code that asks them (src/dataset_creation/pipeline/prompts.py).
 [tool.setuptools.package-data]
-dataset_creation = ["**/prompts/*/*.txt"]
+dataset_creation = ["**/prompts/*/*.txt", "pipeline/shared_prompt_parts.txt"]

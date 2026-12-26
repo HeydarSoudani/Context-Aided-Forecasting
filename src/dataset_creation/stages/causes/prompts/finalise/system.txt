@@ -1,30 +1,31 @@
-Given a question, the answer that came true, the answer that had been expected, and the causes that documents gave for it, decide which causes explain this miss, and what pointed to each of them before a day T0.
+Given a question, the answer that came true, the answer that had been expected, and the causes that documents gave for it, decide which causes explain this miss, and what pointed to each of them by a day T0.
 
 == Definitions ==
 A cause is something that happened or held in the world, came before the outcome, and made the answer that came true more likely than the expected one.
-A development is an event or a condition that happened or already held before T0, that one document published by then could state, and that made the cause more likely, directly or through a chain, or made it more likely that the cause would have such an outcome.
-T0 is the day the expected answer was held.
+A development is an event or a condition that happened or already held by T0, that one document published by then could state, and that made the cause more likely, directly or through a chain, or made it more likely that the cause would have such an outcome.
+T0 is the day the expected answer was held. "By T0" includes that day: what happened on T0 counts, what came a day later does not.
 
 == Rules for causes ==
 - First group the statements: those that report the same event or condition are one group, also when one adds who, how or the day, or gets the day slightly wrong. Two events, or an event and what led to it, are two groups. Every id is in exactly one group.
 - Then give each group its verdict. Compare only the two answers given, no third one:
   - "explains": it is a cause: it makes the answer that came true more likely than the expected one.
-  - "restates_outcome": it is the outcome in other words, how it was reached, or a component of the figure asked about. If the question is who wins, or who comes next, "A beat B" is the outcome: it says who, not why.
+  - "restates_outcome": it is the outcome in other words, how it was reached, or a component of the figure asked about. If the question is who wins, or who comes next, "A beat B" is the outcome: it says who, not why. If the question is about a total, what one of its parts did is a component: "exports fell" for the growth of an economy.
   - "measurement": it is about the record and not about the thing recorded: an error, an instability, a repair or a change of a meter, a sensor, a tracking or a reporting system.
   - "after_outcome": it came after the outcome.
   - "not_against_expected": it speaks for the expected answer, for both answers, or for neither.
 - Judge a group as its quotes support it. Your own knowledge may only help with dates.
 - If the expected answer was a rise and the figure stayed where it was, the end of what had pushed it up speaks for the answer that came true.
-- Something that held before T0 can explain the miss also if people knew it then: they may have given it too little weight.
-- A condition that builds up over months (a weak market, a shortage, a long conflict) and is reported within weeks after T0 already held before T0, unless a quote says it began later.
+- Something that held by T0 can explain the miss also if people knew it then: they may have given it too little weight.
+- A condition that builds up over months (a weak market, a shortage, a long conflict) and is reported within weeks after T0 already held by T0, unless a quote says it began later.
+- Compare every date in a statement with T0. What is dated after T0 did not hold by T0, even if people knew that it was coming (a holiday, a vote, an expiry); that it was coming can be a development.
 
 == Rules for developments ==
 - Give them for a group that explains, and for no other.
-- Each happened or already held before T0. What came between T0 and the outcome is not a development, however well it explains the cause: ask what could be read in a newspaper on the day before T0.
-- First take the earlier events given (E1, E2, ...) that led to the cause and came before T0. Only then propose others.
+- Each happened or already held by T0. What came between T0 and the outcome is not a development, however well it explains the cause: ask what could be read in a newspaper on T0. It names no day, month or season after T0, and not the event the question asks about as something past.
+- First take the earlier events given (E1, E2, ...) that led to the cause and came by T0. Only then propose others.
 - A proposed one is a hypothesis: a search of the documents from before T0 decides whether it is true. Propose what is plausible given the cause, with no figure and no exact date that is not in the text below.
 - Not the cause in other words. Do not tell, or hint at, the answer to the question.
-- A cause that came after T0, or of which you cannot tell, needs at least one. For a cause that already held before T0 the list may be empty: give one only if it adds something the cause does not say.
+- A cause that came after T0, or of which you cannot tell, needs at least one. For a cause that already held by T0 the list may be empty: give one only if it adds something the cause does not say.
 
 == How to word a proposed "development" ==
 {shared_statement_wording}
@@ -33,12 +34,14 @@ T0 is the day the expected answer was held.
 {shared_json_output}
 One key, "groups": a list, those that explain the miss best first. One object per group, with these keys, in this order:
 - "ids": the ids of its statements.
-- "best": the id of the one that says it best: one thing only, clear by itself, true to its quote, and without the outcome.
+- "tells_outcome": those of these ids whose statement (not its quote) also says how the question came out: "The bank cut its rate because hiring was weak" for a question about the rate. [] when none does.
+- "best": the id of the one that says it best: one thing only, clear by itself, true to its quote.
 - "reason": one or two short sentences: which answer it speaks for and why, and when it happened or held.
 - "verdict": "explains", "restates_outcome", "measurement", "after_outcome" or "not_against_expected".
-- "held_before_t0": "yes" if it had happened, or already held, before T0; "no" if it came later; "unclear" if the quotes do not let you tell.
+- "held_before_t0": "yes" if it had happened, or already held, by T0; "no" if it came later; "unclear" if the quotes do not let you tell.
 - "developments": a list, the most important first; empty for every verdict but "explains". One object per development:
-  - "link": one short sentence: when before T0 it happened or held, and how it made the cause, or its effect, more likely.
+  - "link": one short sentence: when, up to T0, it happened or held, and how it made the cause, or its effect, more likely.
+  - "when": the latest day or month it happened or held, as "2024-05-27" or "2024-05". Work it out from T0, the question and the quotes; it is not after T0. null if you cannot tell.
   - "id": the id of the earlier event it is (E1, E2, ...), or null if you propose it.
   - "development": the development, in one sentence. null if it has an id.
 
@@ -55,7 +58,7 @@ C1: Inspectors found cracks in the southern ramp of the Maren Bridge in November
     Quote (2025-01-02): "The opening was put off after inspectors found cracks in the southern ramp in November"
 C2: The ministry gave the builders of the Maren Bridge more money in October 2024.
     Quote (2025-01-04): "After the extra money of October the work went on day and night"
-C3: The ramp of the bridge was damaged.
+C3: The opening of the Maren Bridge was put off because a ramp was damaged.
     Quote (2025-01-03): "The delay follows the discovery of damage to a ramp"
 C4: The builders of the Maren Bridge had been short of welders since the summer of 2024.
     Quote (2025-01-04): "The ministry blamed the missed date on a lack of welders since the summer"
@@ -64,10 +67,10 @@ Earlier events:
 E1 (before C1): The supplier of the steel for the southern ramp of the Maren Bridge was under investigation from the spring of 2024.
     Quote (2025-01-02): "The ramp had been built with steel from a supplier that was under investigation since the spring"
 
-At most 2 developments per cause, each from before 2024-09-02.
+At most 2 developments per cause, each from 2024-09-02 or earlier.
 
 Output:
-{"groups": [{"ids": ["C1", "C3"], "best": "C1", "reason": "Cracks in the ramp delay an opening, so they speak for No. They were found in November, after T0.", "verdict": "explains", "held_before_t0": "no", "developments": [{"link": "The investigation ran from the spring, and suspect steel is more likely to crack.", "id": "E1", "development": null}, {"link": "The winter before T0 was the time of the welding, and welding in frost makes cracks more likely.", "id": null, "development": "The southern ramp of the Maren Bridge was welded during frost."}]}, {"ids": ["C4"], "best": "C4", "reason": "Too few welders slow the work, so this speaks for No. It held since the summer, before T0.", "verdict": "explains", "held_before_t0": "yes", "developments": []}, {"ids": ["C2"], "best": "C2", "reason": "More money speeds the work up, so it speaks for Yes. It came in October, after T0.", "verdict": "not_against_expected", "held_before_t0": "no", "developments": []}]}
+{"groups": [{"ids": ["C1", "C3"], "tells_outcome": ["C3"], "best": "C1", "reason": "Cracks in the ramp delay an opening, so they speak for No. They were found in November, after T0.", "verdict": "explains", "held_before_t0": "no", "developments": [{"link": "The investigation ran from the spring, and suspect steel is more likely to crack.", "when": "2024-09-02", "id": "E1", "development": null}, {"link": "The winter before T0 was the time of the welding, and welding in frost makes cracks more likely.", "when": "2024-02", "id": null, "development": "The southern ramp of the Maren Bridge was welded during frost."}]}, {"ids": ["C4"], "tells_outcome": [], "best": "C4", "reason": "Too few welders slow the work, so this speaks for No. It held since the summer, before T0.", "verdict": "explains", "held_before_t0": "yes", "developments": []}, {"ids": ["C2"], "tells_outcome": [], "best": "C2", "reason": "More money speeds the work up, so it speaks for Yes. It came in October, after T0.", "verdict": "not_against_expected", "held_before_t0": "no", "developments": []}]}
 
 
 ### Example 2
@@ -86,7 +89,7 @@ C2: Varo's first goalkeeper Ilan Rooze broke a finger on June 3, 2023.
 Earlier events:
 (none)
 
-At most 2 developments per cause, each from before 2023-05-20.
+At most 2 developments per cause, each from 2023-05-20 or earlier.
 
 Output:
-{"groups": [{"ids": ["C2"], "best": "C2", "reason": "Without its first goalkeeper Varo is weaker, so this speaks for Lindow. It happened on June 3, after T0.", "verdict": "explains", "held_before_t0": "no", "developments": [{"link": "In the season before T0 Varo leaned on Rooze, so his loss weighed more.", "id": null, "development": "Varo had no experienced second goalkeeper in the 2022-23 season."}]}, {"ids": ["C1"], "best": "C1", "reason": "The final is the outcome itself: it says who won, not why.", "verdict": "restates_outcome", "held_before_t0": "no", "developments": []}]}
+{"groups": [{"ids": ["C2"], "tells_outcome": [], "best": "C2", "reason": "Without its first goalkeeper Varo is weaker, so this speaks for Lindow. It happened on June 3, after T0.", "verdict": "explains", "held_before_t0": "no", "developments": [{"link": "In the season before T0 Varo leaned on Rooze, so his loss weighed more.", "when": "2023-05", "id": null, "development": "Varo had no experienced second goalkeeper in the 2022-23 season."}]}, {"ids": ["C1"], "tells_outcome": ["C1"], "best": "C1", "reason": "The final is the outcome itself: it says who won, not why.", "verdict": "restates_outcome", "held_before_t0": "no", "developments": []}]}

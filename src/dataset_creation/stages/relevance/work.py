@@ -20,6 +20,7 @@ class Pair:
     text: str = ""                 # the excerpt the judge reads
     answer: object = None          # judge.Answer; None: the call failed
     used: str = ""                 # gold | quote_missing | failed | "" (a grade below 3)
+    copies: list[str] = field(default_factory=list)   # other documents of the corpus with this text, in the window
 
 
 @dataclass
@@ -35,6 +36,11 @@ class Work:
         return [p.doc_id for p in self.pairs if p.used == "gold" and p.target.target_id == target_id]
 
     @property
+    def gold_copies(self) -> dict[str, list[str]]:
+        """gold document -> its copies, which report the same and were not judged."""
+        return {p.doc_id: p.copies for p in self.pairs if p.used == "gold" and p.copies}
+
+    @property
     def pre_t0(self) -> str:
         """What was found before T0: gold | no_gold_passage | no_target (nothing to look for)."""
         if not self.case.targets():
@@ -48,8 +54,7 @@ class Work:
           "by"          of gold, the strongest: cause (a document reports the cause itself) | stated | hypothesised
                         (it reports only a development of that origin)
           "best_grade"  of no_gold_passage: the best grade a document got (3: its quote was not in the text)}."""
-        origins = {**({cause.cause_id: "cause"} if cause.held_before_t0 == "yes" else {}),
-                   **{d.development_id: d.origin for d in cause.developments}}
+        origins = {t.target_id: "cause" if t.target_id == cause.cause_id else t.origin for t in cause.targets()}
         if not origins:
             return {"pre_t0": "no_target"}
         found = {origins[i] for i in origins if self.gold(i)}

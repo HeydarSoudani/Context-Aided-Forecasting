@@ -3,9 +3,10 @@
 
     miss(case) -> Miss     how the miss is worded for the LLM steps: the question, the answer that came
                            true and the one that was expected (default: as they are)
-    passages(case, docs) -> list[Candidate] | None   the passages to read in place of the default ones
+    passages(case, docs, max_chars) -> list[Candidate] | None   the passages to read in place of the default ones
                            (None: the case's own documents and selected articles from the day the outcome
-                           was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's documents
+                           was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's
+                           documents; ``max_chars``: the longest passage (``max_doc_chars`` of the config)
 
 The wording of step extract can be the dataset's too: prompts/extract/<name>.txt (its rules and examples;
 else default.txt).
@@ -57,5 +58,5 @@ class Hooks:
         return default_miss(case)
 
     @staticmethod
-    def passages(case: Case, docs: dict[str, Doc]) -> list[Candidate] | None:
+    def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Candidate] | None:
         return None

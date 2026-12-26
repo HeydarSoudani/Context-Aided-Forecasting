@@ -14,11 +14,12 @@ from dataset_creation.stages.relevance.work import Pair, State, Work
 
 def row(w: Work) -> dict:
     """relevance.jsonl: {"case_id", "task2_excluded", "pool" (the documents judged), "gold" (target id -> its
-    gold documents, also the empty ones), "info"}."""
+    gold documents, also the empty ones), "copies" (gold document -> its copies in the corpus), "info"}."""
     return {
         "case_id": w.case.case_id, "task2_excluded": w.case.task2_excluded,
         "pool": list(dict.fromkeys(p.doc_id for p in w.pairs)),
         "gold": {t.target_id: w.gold(t.target_id) for t in w.case.targets()},
+        "copies": w.gold_copies,
         "info": {"pre_t0": w.pre_t0, "coverage": w.coverage,
                  "causes": {c.cause_id: w.evidence(c) for c in w.case.causes},
                  "stated": any(t.origin == "stated" and w.gold(t.target_id) for t in w.case.targets()),
@@ -37,11 +38,12 @@ def apply(case: Case, row: dict) -> None:
     case.task2_excluded = row["task2_excluded"]
     case.pre_t0_doc_ids = row["pool"]
     case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
+    case.gold_copies = row["copies"]
     case.meta["relevance"] = row["info"]
 
 
 def _shown(p: Pair) -> dict:
-    return {"doc_id": p.doc_id, "date": p.date, "routes": p.routes, "title": p.title, "used": p.used or None,
+    return {"doc_id": p.doc_id, "date": p.date, "routes": p.routes, "title": p.title, "copies": p.copies, "used": p.used or None,
             "answer": p.answer.model_dump() if p.answer else None, "text": p.text}
 
 
@@ -85,6 +87,7 @@ def sections(state: State) -> dict:
                             "with_gold": sum(t.origin == o and bool(w.gold(t.target_id)) for w, t in targets)}
                         for o in ("stated", "hypothesised")},
             "gold_by_route": dict(Counter("+".join(p.routes) for w in state.works for p in w.pairs if p.used == "gold").most_common()),
+            "gold_copies": sum(len({i for ids in w.gold_copies.values() for i in ids}) for w in state.works),
             "gold_per_case": quartiles([len({p.doc_id for p in w.pairs if p.used == "gold"}) for w in with_gold]),
         },
         "llm": state.calls.report(),

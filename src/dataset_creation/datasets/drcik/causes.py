@@ -16,7 +16,6 @@ from dataset_creation.corpora.merged import Candidate
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Miss, expected
 
-MAX_CHARS = 5000
 WENT = {"increase": "increase: on average the series was above its level just before the window",
         "stable": "stable: on average the series was about at its level just before the window",
         "decrease": "decrease: on average the series was below its level just before the window"}
@@ -30,7 +29,7 @@ def miss(case: Case) -> Miss:
     return Miss(question, WENT.get(y, y), expected(case))
 
 
-def passages(case: Case, docs: dict[str, Doc]) -> list[Candidate]:
+def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Candidate]:
     out = []
     stated = " ".join(e["evidence"].strip() for e in case.intermediate.get("gt_evidence") or [])
     if stated:
@@ -38,5 +37,5 @@ def passages(case: Case, docs: dict[str, Doc]) -> list[Candidate]:
     for ref in case.docs:
         doc = docs.get(ref.doc_id)
         if doc and ref.role == "supporting" and doc.text.strip():
-            out.append(Candidate(ref.doc_id, case.t0, "own", ref.role, doc.title, doc.text.strip()[:MAX_CHARS]))
+            out.append(Candidate(ref.doc_id, case.t0, "own", ref.role, doc.title, doc.text.strip()[:max_chars]))
     return out

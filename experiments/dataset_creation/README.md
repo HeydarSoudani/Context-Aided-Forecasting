@@ -31,7 +31,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--limit N` | for the stages after `corpus`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `corpus` always take every case and refuse `--limit` |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND` and `WORKERS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES` and `MAX_DEVELOPMENTS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
 ### The LLMs (`src/generator/`)
 
@@ -208,9 +208,9 @@ PYTHONPATH=src python -m dataset_creation.expectations fetch                    
 The stage works on the cases with a ŷ and writes two levels:
 
 - A **cause** happened or held in the world, and a document published once the outcome was known gives it as a reason for y rather than ŷ. It may date from after T0. Every cause has a quote that code finds in the document; an LLM never makes one up.
-- A **development** happened or held before T0 and made the cause more likely. `stated`: a document names it. `hypothesised`: an LLM proposed it, so it may be untrue, and it counts only once a document from before T0 reports it.
+- A **development** happened or held by T0 (that day included) and made the cause more likely. `stated`: a document names it. `hypothesised`: an LLM proposed it, so it may be untrue, and it counts only once a document from before T0 reports it.
 
-What stage `relevance` looks for before T0 are the **targets** of a case: its developments, and each cause that itself held before T0.
+What stage `relevance` looks for before T0 are the **targets** of a case: its developments, and each cause that itself held by T0. A cause or development whose own text names a day after T0 is marked (`after_t0`) and is not a target; one about a plan or a forecast may name a later day (`dates.py`).
 
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
@@ -229,7 +229,7 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `t
 
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
-| 1 | pool | per target, the documents to judge: the `per_target` best of a BM25 search with its text and the `per_question` best of one with the question alone, dated from T0 - `window_days` to T0 - `buffer_days`. The index holds every dated document of the dataset and of forecast-news, so a case's documents do not depend on the other cases of the run; it is made once per corpus version (`1_corpus/search_index/`). Dr-CiK: the case's own documents only | `pool.py`, `corpora/search.py` |
+| 1 | pool | per target, the documents to judge: the `per_target` best of a BM25 search with its text and the `per_question` best of one with the question alone, dated from T0 - `window_days` to T0 - `buffer_days`. Of a target's, `recent_share` come from the last `recent_days` before T0, as far as there are any. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and count as relevant. The index holds every dated document of the dataset and of forecast-news, so a case's documents do not depend on the other cases of the run; it is made once per corpus version (`1_corpus/search_index/`). Dr-CiK: the case's own documents only | `pool.py`, `corpora/search.py` |
 | 2 | judge | prompt 3, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
@@ -324,7 +324,7 @@ data_build/2_reference/<dataset>/           reference.jsonl (one row per case), 
 data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_export): <stage>.jsonl,
                                             sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
-data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid development docid rel), qrels.txt
+data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid target docid rel), qrels.txt
 ```
 
 ## Adding a source dataset

@@ -3,9 +3,10 @@ it before T0 (their developments V_k).
 
   cause         something that happened or held, and that a document published once the outcome was known
                 gives as a reason for y rather than y_hat. It may have happened after T0
-  development   something that happened or held before T0 and made the cause more likely. ``stated``: a
+  development   something that happened or held by T0 (that day included) and made the cause more likely. ``stated``: a
                 document names it; ``hypothesised``: an LLM proposed it
-  target        what stage relevance looks for before T0: a development, or a cause that held before T0
+  target        what stage relevance looks for before T0: a development, or a cause that held by T0; never one
+                whose text names a later day (dates.py)
 
 No cause is ever generated: each has a quote, checked by code. A development may be, and says so. The
 two levels follow the test collection of T. Pazera's thesis (section 3.3.2), without what is of its domain.

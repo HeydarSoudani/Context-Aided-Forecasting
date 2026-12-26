@@ -61,7 +61,17 @@ case "$STAGE" in
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
 if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
-if [[ -z "$BACKEND" && "$STAGE" =~ ^(.*:)?(causes|relevance)(:.*)?$ ]]; then
+# does the range STAGE (one stage, all, from:to) include causes or relevance? They do not run without an LLM
+ORDER=(source corpus reference causes relevance filter export)
+FROM=${STAGE%%:*} TO=${STAGE##*:}
+if [[ "$STAGE" == all ]]; then FROM="" TO=""; fi
+INSIDE=0 NEEDS_LLM=0
+for s in "${ORDER[@]}"; do
+    if [[ "$s" == "${FROM:-source}" ]]; then INSIDE=1; fi
+    if [[ "$INSIDE" == 1 && ( "$s" == causes || "$s" == relevance ) ]]; then NEEDS_LLM=1; fi
+    if [[ "$s" == "${TO:-export}" ]]; then INSIDE=0; fi
+done
+if [[ -z "$BACKEND" && "$NEEDS_LLM" == 1 ]]; then
     echo "STAGE=$STAGE needs BACKEND (vllm or api): the stages causes and relevance do not run without an LLM" >&2; exit 1
 fi
 if [[ "$LLM_STAGE" == 1 && "$BACKEND" == vllm ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
