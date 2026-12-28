@@ -1,10 +1,10 @@
-"""Stage corpus, step 1, select: which forecast-news articles enter the merged corpus, by topic,
+"""Stage pool, step 1, select: which forecast-news articles enter the merged pool, by topic,
 time and language only.
 
-One month at a time; the months not done yet run in a pool of ``corpus.workers`` processes:
+One month at a time; the months not done yet run in a pool of ``pool.workers`` processes:
 
-  1. Cases: every case of a dataset with ``corpus.select: true`` (data_build/0_source/<dataset>/cases.jsonl)
-     whose window [T1 - window_before_days, T1 + window_after_days] overlaps the month.
+  1. Cases: every case of a dataset with ``pool.select: true`` (data_build/0_source/<dataset>/cases.jsonl)
+     whose window (``Days.pool`` of windows.py: T1 - 2 x days_before to T1 + days_after) overlaps the month.
   2. Articles: the month's downloaded articles with at least ``min_words`` words whose language
      fastText (lid.176) identifies as English with P >= ``english_min_prob``.
   3. Topic: a BM25 model of these articles (title + first ``score_words`` words) is built in
@@ -13,16 +13,16 @@ One month at a time; the months not done yet run in a pool of ``corpus.workers``
      window (a share of it when the window covers part of the month). Only articles with a
      positive score count.
   4. Background (``background: true``): as many random English articles of the same days as
-     topic-selected ones, so the corpus is not only on-topic.
+     topic-selected ones, so the pool is not only on-topic.
 
-Writes data_build/1_corpus/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
-row format of the corpus (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
+Writes data_build/1_pool/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
+row format of the pool (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
 ``background: true``; and <YYYY-MM>.stats.json with the counts and the signature of the cases
 it used. A month is ``done`` while its cases, their queries and windows, the options, the date rule
 (``schema.DATE_RULE``) and its downloaded days are the ones it was selected with; else it is ``stale`` and selected again.
 
 Memory: a month holds its English articles and their BM25 index in memory; the pilot month (88k
-articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``corpus.workers`` months
+articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``pool.workers`` months
 run at once.
 """
 
@@ -41,24 +41,25 @@ from pathlib import Path
 import yaml
 
 from dataset_creation.corpora import forecast_news
-from dataset_creation.pipeline.paths import MERGED_CORPUS, DatasetPaths
+from dataset_creation.pipeline.paths import POOL_ROOT, DatasetPaths
 from dataset_creation.schema import DATE_RULE
+from dataset_creation.windows import Days
 from utils import console
 from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 
-SELECTION_DIR = MERGED_CORPUS / "selection" / "forecast_news"
+SELECTION_DIR = POOL_ROOT / "selection" / "forecast_news"
 
-# Used when the config's defaults.corpus does not set them.
+# Used when the config's defaults.pool does not set them.
 DEFAULT_OPTIONS = {
     "per_case_per_month": 100,   # best articles a case keeps per month of its window
-    "background": True,          # add as many random same-day English articles
+    "background": False,         # add as many random same-day English articles
     "english_min_prob": 0.8,     # fastText P(English)
     "min_words": 50,             # shorter articles (stubs, captions, paywalls) never enter
     "score_words": 400,          # words of the content scored with BM25 (after the title)
     "seed": 0,
 }
-WORKERS = 4   # months selected at once (corpus.workers)
+WORKERS = 4   # months selected at once (pool.workers)
 
 
 @dataclass(frozen=True)
@@ -70,26 +71,24 @@ class CaseWindow:
 
 
 def options(config: Path) -> dict:
-    """The selection options: ``defaults.corpus`` of the config over DEFAULT_OPTIONS."""
+    """The selection options: ``defaults.pool`` of the config over DEFAULT_OPTIONS."""
     with open(config, encoding="utf-8") as f:
-        corpus = ((yaml.safe_load(f) or {}).get("defaults") or {}).get("corpus") or {}
-    return {k: corpus.get(k, v) for k, v in DEFAULT_OPTIONS.items()}
+        pool = ((yaml.safe_load(f) or {}).get("defaults") or {}).get("pool") or {}
+    return {k: pool.get(k, v) for k, v in DEFAULT_OPTIONS.items()}
 
 
 def query_of(case: dict) -> str:
     return "\n".join(case.get(k) or "" for k in ("question", "background", "resolution_criteria")).strip()
 
 
-def case_windows(config: Path) -> list[CaseWindow]:
-    """The window of every case that selects articles (datasets with ``corpus.select: true``)."""
-    from datetime import timedelta
-
+def case_windows(config: Path, days: Days) -> list[CaseWindow]:
+    """The window of every case that selects articles (datasets with ``pool.select: true``)."""
     from dataset_creation import registry
     from utils.yaml_config import load_config
 
     out = []
     for dataset in registry.DATASETS:
-        cfg = load_config(config, dataset)["corpus"]
+        cfg = load_config(config, dataset)["pool"]
         if not cfg.get("select", True):
             continue
         path = DatasetPaths(dataset).stage_file("source")
@@ -98,10 +97,7 @@ def case_windows(config: Path) -> list[CaseWindow]:
         for case in iter_jsonl(path):
             if not case.get("t1"):
                 continue
-            t1 = date.fromisoformat(case["t1"])
-            out.append(CaseWindow(case["case_id"], query_of(case),
-                                  (t1 - timedelta(cfg["window_before_days"])).isoformat(),
-                                  (t1 + timedelta(cfg["window_after_days"])).isoformat()))
+            out.append(CaseWindow(case["case_id"], query_of(case), *days.pool(case["t1"])))
     return out
 
 
@@ -295,11 +291,11 @@ def _quiet() -> None:
     progress.QUIET = True   # several months at once: their own lines would interleave
 
 
-def run(config: Path, workers: int = WORKERS) -> tuple[dict, str]:
+def run(config: Path, days: Days, workers: int = WORKERS) -> tuple[dict, str]:
     """Select every month that is not done; returns (metrics, the line to print)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
 
-    opts, windows = options(config), case_windows(config)
+    opts, windows = options(config), case_windows(config, days)
     months, local = months_needed(windows), forecast_news.local_days()
     todo = [m for m in months if month_state(windows, m, opts, local) != "done"]
     cpus = int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)

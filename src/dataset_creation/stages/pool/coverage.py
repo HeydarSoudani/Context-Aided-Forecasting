@@ -1,13 +1,13 @@
-"""Stage corpus, step 3, coverage: what the merged corpus holds for each case.
+"""Stage pool, step 3, coverage: what the merged pool holds for each case.
 
-Per case, a row of data_build/1_corpus/coverage.jsonl, {case_id, dataset, coverage}, where coverage is:
-  window           [T1 - window_before_days, T1]: the span of the selected forecast-news articles
-  own              its own documents in the corpus dated by T1 (however long before: the dataset
+Per case, a row of data_build/1_pool/coverage.jsonl, {case_id, dataset, coverage}, where coverage is:
+  window           from the pool's first day for the case (windows.py) to T1: the span of the selected forecast-news articles
+  own              its own documents in the pool dated by T1 (however long before: the dataset
                    gave them to the case; Dr-CiK's T1 can be years after its forecast date), or
                    undated and available by design
   selected         the forecast-news documents selected for it dated in the window
   total            the distinct documents of both
-  after_t1         both, dated in (T1, T1 + window_after_days]
+  after_t1         both, dated in (T1, T1 + days_after]
   missing_days     days of the window forecast-news should have and our download lacks (they are
                    not in the repository); null for a dataset that selects nothing
   own_recall       per role of its own documents: pre_t1, in_forecast_news, found (``recall``, below)
@@ -15,7 +15,7 @@ Per case, a row of data_build/1_corpus/coverage.jsonl, {case_id, dataset, covera
 T0 is not known yet, so the counts are an upper bound of a pre-T0 pool.
 
 The cases themselves are not written again: they are those of stage source, unchanged, and the
-stages after corpus read them there. ``run`` returns the rows of one dataset, its funnel entry and
+stages after pool read them there. ``run`` returns the rows of one dataset, its funnel entry and
 its sample; the stage writes them for all datasets at once (``Run.collect`` and ``write_shared``, pipeline/runner.py).
 A case without coverage is counted, not excluded; an undated case has coverage null.
 
@@ -26,11 +26,11 @@ authors (WorldReasoner's key events and article pool, ReFoRM's evidence and sear
 forecast-news holds a copy of one, the topic selection could have chosen it for the case; the share
 it did choose says whether selecting by the question's words reaches the material a case needs.
 It is counted only over the copies the selection could reach: English (P >= ``english_min_prob``),
-at least ``min_words`` words, and dated in the case's window [T1 - window_before_days, T1].
+at least ``min_words`` words, and dated in the case's window.
 
 ``own_copies``: the forecast-news copies of a dataset's documents, found by URL (``corpora/lookup.py``)
 on the downloaded days [date - own_lookup_days, date + own_lookup_days] around each document's date.
-Cached in data_build/1_corpus/own_in_forecast_news/<dataset>.json until the documents, the downloaded
+Cached in data_build/1_pool/own_in_forecast_news/<dataset>.json until the documents, the downloaded
 days, the options or the date rule (``schema.DATE_RULE``) change.
 
 ``recall``: per role of the case's documents, ``pre_t1`` (dated in its window), ``in_forecast_news``
@@ -45,23 +45,23 @@ from datetime import date, timedelta
 from dataset_creation.corpora import forecast_news, lookup, merged
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, quartiles
-from dataset_creation.pipeline.paths import MERGED_CORPUS, in_build
+from dataset_creation.pipeline.paths import POOL_ROOT, in_build
 from dataset_creation.schema import DATE_RULE, Case, Doc
+from dataset_creation.windows import Days
 from utils import console
 from utils.io import iter_jsonl, read_json, write_json
 
-CACHE_DIR = MERGED_CORPUS / "own_in_forecast_news"
+CACHE_DIR = POOL_ROOT / "own_in_forecast_news"
 SKIP_ROLES = ("outcome",)   # reports the answer: not material to select before it
 
 
-def coverage(case: Case, own: dict[str, Doc], selected: list, before: int, after: int,
+def coverage(case: Case, own: dict[str, Doc], selected: list, days: Days,
              local_days: set[str] | None = None) -> dict:
-    t1 = date.fromisoformat(case.t1)
-    start, end = (t1 - timedelta(before)).isoformat(), (t1 + timedelta(after)).isoformat()
+    start, end = days.pool(case.t1)
     own_pre, post = set(), set()
     for doc_id in case.doc_ids():
         doc = own.get(doc_id)
-        if doc is None or not doc.text.strip():   # no text: not in the corpus
+        if doc is None or not doc.text.strip():   # no text: not in the pool
             continue
         d = doc.available
         if (d and d <= case.t1) or (not d and doc.available_by_design):   # own: no lower bound
@@ -157,7 +157,7 @@ def recall_totals(per_case: list[dict]) -> dict:
 
 def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, list[Case]]:
     """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample)."""
-    cfg = ctx.cfg["corpus"]
+    cfg = ctx.cfg["pool"]
     cases = ctx.read_input()
     docs = ctx.read_documents()
     selected = merged.selected_for(f"{ctx.dataset}/")
@@ -173,7 +173,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
             case.meta["coverage"] = None
             continue
         row = selected.get(case.case_id) or {}
-        cov = coverage(case, docs, row.get("docs", []), cfg["window_before_days"], cfg["window_after_days"], local)
+        cov = coverage(case, docs, row.get("docs", []), Days.of(cfg), local)
         if selects:
             chosen = {i for e in row.get("docs", []) for i in (e[0], *e[3:])}
             cov["own_recall"] = recall(case, docs, copies, chosen, cov["window"][0], cfg)
@@ -184,10 +184,10 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
 
     cov = [c.meta["coverage"] for c in cases if c.meta["coverage"]]
     metrics = {
-        "corpus": {k: manifest.get(k) for k in ("version", "documents", "parts", "duplicates", "cases_with_selection",
+        "pool": {k: manifest.get(k) for k in ("version", "days", "documents", "parts", "duplicates", "cases_with_selection",
                                                  "selection_overlap")}
         | {"selection_months": len(manifest["selection_months"]),
-           "selection_complete": manifest["selection_complete"], "file": in_build(merged.CORPUS_FILE)},
+           "selection_complete": manifest["selection_complete"], "file": in_build(merged.POOL_FILE)},
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),

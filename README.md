@@ -23,7 +23,7 @@ src/
 │   ├── datasets/<name>/     one package per source dataset, one part per stage: source.py (download, load),
 │   │                        complete.py and its helpers, reference.py (its rules and judge), causes.py
 │   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID;
-│   │                        merged.py: how the merged corpus is read; pool.py: the documents of a case between two days
+│   │                        merged.py: how the merged pool is read; pool.py: the documents of a case between two days
 │   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
@@ -32,15 +32,15 @@ experiments/
 └── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
-data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_corpus/ (the merged
-                             corpus, and <dataset>/), 2_reference/<dataset>/, ...; a --limit run adds its cases there
+data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_pool/ (the articles
+                             the stages read), 2_reference/<dataset>/, ..., 5_corpus/<dataset>/ (per case its corpus); a --limit run adds its cases there
 data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
 `data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `corpus` read the merged corpus only through `corpora/merged.py` and `corpora/pool.py`.
+The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `pool` read the merged pool only through `corpora/merged.py` and `corpora/pool.py`.
 
 ## Installation
 
@@ -63,7 +63,7 @@ A value in the environment wins over `.env`, and `.env` wins over the default.
 
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage source                      # all datasets; needs internet
-python experiments/dataset_creation/build_dataset.py --stage corpus                      # all datasets
+python experiments/dataset_creation/build_dataset.py --stage pool                        # all datasets
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform
 python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
 STAGE=source bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job

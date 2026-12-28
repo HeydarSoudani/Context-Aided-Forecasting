@@ -1,69 +1,54 @@
-"""Stage corpus: the lines and the table it prints, and its part of ``--status``."""
+"""Stage corpus: what it writes about a case (its row of corpus.jsonl, and the case from it again; its file to read,
+cases/<case>.json), the blocks of funnel.json, and step write, in data_build/5_corpus/<dataset>/.
+"""
 
-from pathlib import Path
+from collections import Counter
 
-from dataset_creation import registry
-from dataset_creation.corpora import merged
-from dataset_creation.stages.corpus import build, select
-from utils import console
-from utils.yaml_config import load_config
-
-
-def options(config: Path) -> dict:
-    """``corpus`` of the config's defaults (the corpus is shared: a dataset only sets ``select``)."""
-    return load_config(config, registry.DATASETS[0])["corpus"]
-
-
-def built(manifest: dict, how: str) -> str:
-    parts = ", ".join(f"{name} {p['documents']:,}" for name, p in manifest["parts"].items())
-    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {merged.CORPUS_FILE}"
+from dataset_creation.corpora.merged import Texts, pool_index
+from dataset_creation.pipeline import samples
+from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
+from dataset_creation.pipeline.state import write_stage
+from dataset_creation.schema import Case
+from dataset_creation.stages.corpus.work import State
+from utils.io import write_jsonl
 
 
-def coverage(summary: dict) -> str:
-    """One dataset's coverage, from its funnel entry."""
-    m = summary["metrics"]
-    total = m["coverage_total"]
-    recall_text = "; ".join(f"{role} {r['found']:,}/{r['in_forecast_news']:,}" + (f" ({r['recall']:.0%})" if r["recall"] is not None else "")
-                            for role, r in (m["selection_recall"] or {}).items())
-    missing = m["missing_days"]
-    return (f"{m['cases_with_coverage']:,}/{summary['cases']['out']:,} cases with documents in their window"
-            + (f" (median {total['median']:g}, own {m['coverage_own']['median']:g}, "
-               f"selected {m['coverage_selected']['median']:g})" if total else "")
-            + f"; {m['documents_without_text']:,} documents without text left out"
-            + (f"; {missing['cases_with_missing']:,} cases miss forecast-news days" if missing else "")
-            + (f"; own documents in forecast-news selected for their case: {recall_text}" if recall_text else ""))
+def row(state: State, case: Case) -> dict:
+    ids = state.docs.get(case.case_id, [])
+    dates = [d for i in ids if (d := state.about[i]["date"])]
+    articles = sum(state.about[i]["part"] == "forecast_news" for i in ids)
+    return {"case_id": case.case_id, "task2_excluded": case.task2_excluded, "docs": ids,
+            "info": {"documents": len(ids), "own": len(ids) - articles, "articles": articles, "gold": len(set(case.gold_doc_ids) & set(ids)),
+                     "first": min(dates, default=None), "last": max(dates, default=None)}}
 
 
-def table(run) -> None:
-    rows = []
-    for dataset in run.contexts:
-        if dataset in run.failed:
-            rows.append([dataset, "FAILED", "", "", ""])
-            continue
-        m = run.summaries[dataset]["metrics"]
-        rows.append([dataset, run.summaries[dataset]["cases"]["out"], m["corpus"]["parts"].get(dataset, {}).get("documents", 0),
-                     m["cases_with_coverage"], m["cases_with_selection"]])
-    console.table(["dataset", "cases", "documents in corpus", "cases covered", "cases with selection"], rows)
+def apply(case: Case, row: dict) -> None:
+    """The case as this stage left it, from its row."""
+    case.task2_excluded = row["task2_excluded"]
+    case.pre_t0_doc_ids = row["docs"]
+    case.meta["corpus"] = row["info"]
 
 
-def status(config: Path) -> None:
-    cfg = options(config)
-    external = list(cfg.get("external") or [])
-    try:
-        opts, windows = select.options(config), select.case_windows(config)
-    except FileNotFoundError as e:
-        print(f"  {e}")
-        return
-    months = select.months_needed(windows)
-    states = [select.month_state(windows, m, opts) for m in months]
-    print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
-          + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
-    current = build.is_current(external, cfg.get("require_full_selection", True))
-    m = merged.manifest()
-    documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"
-    used = build.users()
-    frozen = ("; frozen: used by " + ", ".join(f"{s} ({', '.join(sorted(d))})" for s, d in used.items())) if used else ""
-    state = "up to date" if current else ("an input changed, NOT rebuilt (frozen; corpus.rebuild: true to rebuild)"
-                                          if used else "to rebuild (an input changed)")
-    print(f"  2 build     {documents}; {state}{frozen}")
-    print("  3 coverage  per dataset:")
+def case_view(state: State, case: Case) -> dict:
+    """cases/<case>.json: the question, T0 and the documents of the corpus by date, the gold ones marked."""
+    gold, r = set(case.gold_doc_ids), row(state, case)
+    return {"case": {"case_id": case.case_id, "question": case.question, "t0": case.t0},
+            "decision": {"task2_excluded": case.task2_excluded, **r["info"]},
+            "documents": [f"{state.about[i]['date'] or 'undated'}  {'GOLD  ' if i in gold else ''}{state.about[i]['title']}  [{i}]"
+                          for i in r["docs"]]}
+
+
+def write(state: State) -> StageResult:
+    ctx = state.ctx
+    texts = Texts(pool_index(set(state.about)))
+    write_jsonl(ctx.paths.docs_file(ctx.stage), (texts.row(i) for i in sorted(state.about)))
+    texts.close()
+    infos = [row(state, c)["info"] for c in state.eligible if state.docs.get(c.case_id)]
+    used_by = Counter(i for ids in state.docs.values() for i in ids)
+    return write_stage(state, (row(state, c) for c in state.eligible), lambda c: case_view(state, c), prune({
+        "steps": state.steps,
+        "result": {"cases_with_corpus": len(infos), "documents": len(state.about),
+                   "documents_of_several_cases": sum(n > 1 for n in used_by.values()),
+                   "documents_per_case": quartiles([i["documents"] for i in infos]),
+                   "gold_per_case": quartiles([i["gold"] for i in infos])},
+        "to_read": samples.to_read(ctx.cfg, state.eligible, "on_the_way_to_task2")}), llm=False)

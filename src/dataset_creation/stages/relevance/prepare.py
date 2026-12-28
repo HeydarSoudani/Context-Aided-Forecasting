@@ -1,7 +1,7 @@
 """Stage relevance, step prepare: the documents to judge against each target of a case.
 
-They are all the documents of the case (corpora/pool.py: its own and the articles stage corpus selected for it)
-from T0 - ``window_days`` to T0 - ``buffer_days``, each with every target. Those the dataset marks as reporting the
+They are all the documents of the case (corpora/pool.py: its own and the articles stage pool selected for it)
+from T0 - ``days_before`` to T0 - ``buffer_days``, each with every target. Those the dataset marks as reporting the
 outcome are never among them. Copies are judged once, the earliest; the others are kept with it (``Pair.copies``),
 since a copy of a gold document is as good an answer. A dataset whose documents are available by design (Dr-CiK)
 has these only, whatever their dates.
@@ -28,9 +28,9 @@ def pairs(case: Case, documents: list[Document], cfg: dict) -> list[Pair]:
 
 def run(ctx) -> State:
     cfg = ctx.cfg["relevance"]
-    first, last = int(cfg["window_days"]), int(cfg["buffer_days"])
+    first, last = int(cfg["days_before"]), int(cfg["buffer_days"])
     if first < last:
-        raise ValueError(f"--relevance-window-days {first}: must be at least relevance.buffer_days ({last})")
+        raise ValueError(f"--days-before {first}: must be at least relevance.buffer_days ({last})")
     cases = ctx.read_input()
     eligible = ctx.eligible(cases)
     state = State(ctx, cfg, cases, eligible, [Work(c) for c in eligible])
@@ -48,7 +48,7 @@ def run(ctx) -> State:
             bar.update(1)
     state.steps["prepare"] = {
         "cases": len(cases), "on_the_way_to_task2": len(state.works), "without_target": len(state.works) - len(todo),
-        "window_days": first,
+        "days_before": first,
         "documents": {"own": judged["own"], "corpus": judged["corpus"]}, "copies_left_out": n_copies,
         "cases_without_document": without_document,
         "targets": sum(len(w.case.targets()) for w in state.works),

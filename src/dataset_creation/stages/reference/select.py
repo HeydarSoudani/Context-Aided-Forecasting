@@ -23,6 +23,8 @@ a T0 the dataset fixes, that is the day, over all the statements up to it.
 Reasons when there is none:
   value_not_comparable          no expected value has the form of y
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
+  t0_too_early                  it was wrong only on days more than ``days_before`` before T1, from where the pool
+                                does not reach ``days_before`` further back (windows.py; not with a T0 the dataset fixes)
   no_prevailing_view            the sources are split on every day
   no_majority_view              the dataset asks for a majority (``JUDGE_MAJORITY``: Dr-CiK) and no answer, or
                                 another one than the rules', has more than half of the judge's statements
@@ -59,10 +61,10 @@ def counts(dates: list[str], t0: str, t1: str, cfg: dict, fixed: bool = False) -
     its documents to the forecaster: those of that day are before it, however old."""
     if fixed:
         pre = bisect.bisect_right(dates, t0)
-        return pre, bisect.bisect_right(dates, shift(t1, int(cfg["post_days"]))) - pre
+        return pre, bisect.bisect_right(dates, shift(t1, int(cfg["days_after"]))) - pre
     pre = bisect.bisect_right(dates, shift(t0, -int(cfg["buffer_days"]))) - \
-        bisect.bisect_left(dates, shift(t0, -int(cfg["pre_window_days"])))
-    post = bisect.bisect_right(dates, shift(t1, int(cfg["post_days"]))) - bisect.bisect_left(dates, t0)
+        bisect.bisect_left(dates, shift(t0, -int(cfg["days_before"])))
+    post = bisect.bisect_right(dates, shift(t1, int(cfg["days_after"]))) - bisect.bisect_left(dates, t0)
     return pre, post
 
 
@@ -125,9 +127,10 @@ def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None 
 
 
 def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str], known: str, cfg: dict,
-         fixed: str | None = None, unit: float = 1.0) -> tuple[Day | None, list[Day], str | None]:
+         fixed: str | None = None, unit: float = 1.0, earliest: str = "") -> tuple[Day | None, list[Day], str | None]:
     """(the day of T0, the timeline, the reason when there is none). ``known``: the day the outcome
-    became known; ``answer``: y as the dataset writes it; ``unit``: the unit its number is in."""
+    became known; ``answer``: y as the dataset writes it; ``unit``: the unit its number is in;
+    ``earliest``: the first day that can be T0 (it does not hold for a ``fixed`` one)."""
     def wrong(value: str) -> bool:
         return values.compare(y, value, answer_type, cfg)[0] is not None
 
@@ -149,6 +152,10 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
         against = clear
     if not against:
         return None, days, "expectation_right_throughout"
+    if fixed is None:
+        against = [d for d in against if d.date >= earliest]
+        if not against:
+            return None, days, "t0_too_early"
     return max(against, key=lambda d: (d.against, d.date)), days, None
 
 
@@ -208,7 +215,8 @@ def run(state: State) -> None:
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "judge_failed" if r.info.get("failed") else "open")
             continue
         fixed = hooks.fixed_t0(case)
-        w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit)
+        w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
+                                      earliest=shift(case.t1, -int(cfg["days_before"])) if case.t1 else "")
         info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
                     timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
         if w.part == "rules" and w.judge is not None:   # also when the rules give no T0: the judge is measured on all

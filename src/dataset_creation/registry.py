@@ -1,8 +1,8 @@
 """The source datasets, the stages, and the modules that run them.
 
 A stage is a module of ``stages/``. Two kinds:
-  - ``source`` and ``corpus`` run once over all datasets (``run_all(run)``): the forecast-news
-    download and the merged corpus are shared, so one dataset cannot be built alone;
+  - ``source`` and ``pool`` run once over all datasets (``run_all(run)``): the forecast-news
+    download and the merged pool are shared, so one dataset cannot be built alone;
   - the later stages run per dataset (``run(ctx)``).
 
 A dataset is a package of ``datasets/``: the modules of each stage it takes part in
@@ -22,19 +22,20 @@ DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "source": "every dataset in our format, completed, invalid records removed",
-    "corpus": "stage 1: the merged corpus and each case's coverage (writes no cases)",
+    "pool": "stage 1: the articles the later stages read, selected with the question only (writes no cases)",
     "reference": "stage 2: y_hat, T0, y != y_hat",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
-    "filter": "stage 5: validity and difficulty rules (designed once we have data)",
+    "corpus": "stage 5: the corpus of each case: the documents stage relevance judged",
+    "filter": "stage 6: validity and difficulty rules (designed once we have data)",
     "export": "the Task-1 and Task-2 releases",
 }
 STAGES = tuple(STAGE_INFO)
-SHARED = ("source", "corpus")   # run over all datasets at once
+SHARED = ("source", "pool")   # run over all datasets at once
 # Stages that write nothing per case: their output is shared and sits at their folder's root only, and
-# the next stage reads what the stage before them wrote. Stage corpus changes no case: it builds the
-# merged corpus and records each case's coverage in 1_corpus/coverage.jsonl.
-NO_CASES = ("corpus",)
+# the next stage reads what the stage before them wrote. Stage pool changes no case: it builds the
+# merged pool and records each case's coverage in 1_pool/coverage.jsonl.
+NO_CASES = ("pool",)
 
 
 def writers_before(name: str) -> list[str]:

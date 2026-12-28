@@ -1,10 +1,10 @@
-"""Companies' own revenue guidance for the current quarter, quoted from the merged corpus.
+"""Companies' own revenue guidance for the current quarter, quoted from the merged pool.
 
 Nvidia, Meta and Amazon give a figure or a range for the next quarter with every report; reports, call
-transcripts, filings and news that repeat it are in the corpus. One pass over corpus.jsonl finds the
+transcripts, filings and news that repeat it are in the pool. One pass over pool.jsonl finds the
 sentences in documents that name the company in their title, in a form only guidance has: a range of
 total revenue (Meta, Amazon), "$X billion, plus or minus 2%" (Nvidia). Revenue of a part of the company
-or of a full year is left out. The result is kept per corpus version (1_corpus/guidance/<version>.jsonl).
+or of a full year is left out. The result is kept per pool version (1_pool/guidance/<version>.jsonl).
 A single article can be wrong or late: ``of_quarter`` takes the range most documents give.
 """
 
@@ -14,8 +14,8 @@ from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
-from dataset_creation.pipeline.paths import MERGED_CORPUS
-from dataset_creation.corpora.merged import CORPUS_FILE, MANIFEST_FILE
+from dataset_creation.pipeline.paths import POOL_ROOT
+from dataset_creation.corpora.merged import POOL_FILE, MANIFEST_FILE
 from utils.io import iter_jsonl, write_jsonl
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),
@@ -53,7 +53,7 @@ def _find(text: str, company: str) -> dict | None:
 
 def _scan() -> list[dict]:
     out = []
-    with open(CORPUS_FILE, "rb") as f:
+    with open(POOL_FILE, "rb") as f:
         for raw in f:
             if b"illion" not in raw or not any(n in raw for n in (b"vidia", b"VIDIA", b"NVDA", b"Meta", b"META", b"mazon", b"AMZN")):
                 continue
@@ -68,10 +68,10 @@ def _scan() -> list[dict]:
 
 @lru_cache(maxsize=1)
 def statements() -> list[dict]:
-    """Every guidance statement of the corpus: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
+    """Every guidance statement of the pool: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
     if not MANIFEST_FILE.is_file():
         return []
-    path = MERGED_CORPUS / "guidance" / f"{json.loads(MANIFEST_FILE.read_text())['version']}.jsonl"
+    path = POOL_ROOT / "guidance" / f"{json.loads(MANIFEST_FILE.read_text())['version']}.jsonl"
     if not path.is_file():
         write_jsonl(path, _scan())
     return list(iter_jsonl(path))

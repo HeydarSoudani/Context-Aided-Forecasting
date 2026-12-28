@@ -2,10 +2,10 @@
 
 Step 3, forecast-news (``run_forecast_news``): the days of the external corpus the cases need.
 
-Once for all datasets: the union of [T1 - window_before_days, T1 + window_after_days] over the
-cases of every dataset with ``corpus.select: true`` (a dataset with synthetic dates asks for none).
+Once for all datasets: the union of the days stage pool selects from (windows.py) over the
+cases of every dataset with ``pool.select: true`` (a dataset with synthetic dates asks for none).
 Days already downloaded are skipped; days the repository does not have are remembered. Also
-fetches the language-identification model stage corpus needs. Without huggingface.co nothing is
+fetches the language-identification model stage pool needs. Without huggingface.co nothing is
 fetched, and when the download fails the stage goes on with the days present: either way the
 line says how many days are missing, and so does the funnel (``forecast_news.days_missing``).
 
@@ -25,20 +25,20 @@ from dataset_creation.corpora import forecast_news, language
 from dataset_creation.expectations import fetch
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Hooks
+from dataset_creation.windows import Days
 
 
 def days_of(cases: list[Case], cfg: dict) -> list[str]:
     """The days one dataset needs (none unless it selects from forecast-news)."""
-    corpus = cfg["corpus"]
-    if "forecast_news" not in (corpus.get("external") or []) or not corpus.get("select", True):
+    pool = cfg["pool"]
+    if "forecast_news" not in (pool.get("external") or []) or not pool.get("select", True):
         return []
-    return forecast_news.days_needed([c.t1 for c in cases if c.t1], corpus["window_before_days"],
-                                     corpus["window_after_days"])
+    return forecast_news.days_needed(map(Days.of(pool).pool, {c.t1 for c in cases if c.t1}))
 
 
 def window(cfg: dict) -> dict:
     """What decides a dataset's days (recorded with the stage's config)."""
-    return {k: cfg["corpus"].get(k) for k in ("external", "select", "window_before_days", "window_after_days")}
+    return {k: cfg["pool"].get(k) for k in ("external", "select", "days_before", "days_after")}
 
 
 def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:

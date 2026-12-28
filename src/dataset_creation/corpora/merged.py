@@ -1,17 +1,17 @@
-"""The merged corpus as every stage after corpus reads it: the files stage corpus leaves in
-data_build/1_corpus/, and the text of the documents a judge reads.
+"""The merged pool as every stage after pool reads it: the files stage pool leaves in
+data_build/1_pool/, and the text of the documents a judge reads.
 
-    corpus.jsonl      the merged corpus, one row per document                     (stages/corpus/build.py)
-    selected.jsonl    per case, the forecast-news documents selected for it       (stages/corpus/build.py)
-    manifest.json     counts, inputs and the corpus's ``version``                 (stages/corpus/build.py)
+    pool.jsonl        the merged pool, one row per document                       (stages/pool/build.py)
+    selected.jsonl    per case, the forecast-news documents selected for it       (stages/pool/build.py)
+    manifest.json     counts, inputs, days and the pool's ``version``             (stages/pool/build.py)
     coverage.jsonl    one row per case of every dataset: {case_id, dataset, coverage}
     sample.jsonl      cases to read by hand, of every dataset
 
-A stage after corpus, a dataset and an outside record read these through this module only, never through
+A stage after pool, a dataset and an outside record read these through this module only, never through
 the modules that build them.
 
-``corpus_index`` and ``Texts`` read single documents: through an index made once per corpus version
-(data_build/1_corpus/reference_index/<version>.jsonl: per document its place in corpus.jsonl, its
+``pool_index`` and ``Texts`` read single documents: through an index made once per pool version
+(data_build/1_pool/reference_index/<version>.jsonl: per document its place in pool.jsonl, its
 expectation words and its title), so a run reads only the articles it needs. ``excerpt``: what a judge reads
 of a document, the whole text when it is short, else the best paragraphs. The documents of a case between two days: pool.py; which of them are read is each stage's own (reference:
 candidates.py; causes and relevance: prepare.py).
@@ -22,28 +22,28 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.pipeline.paths import CORPUS_MANIFEST, MERGED_CORPUS
+from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT
 from dataset_creation.schema import Case
 from utils import console
 from utils.io import iter_jsonl, read_json, write_jsonl
 
-CORPUS_FILE = MERGED_CORPUS / "corpus.jsonl"
-SELECTED_FILE = MERGED_CORPUS / "selected.jsonl"
-MANIFEST_FILE = CORPUS_MANIFEST
-COVERAGE_FILE = MERGED_CORPUS / "coverage.jsonl"
-SAMPLE_FILE = MERGED_CORPUS / "sample.jsonl"
+POOL_FILE = POOL_ROOT / "pool.jsonl"
+SELECTED_FILE = POOL_ROOT / "selected.jsonl"
+MANIFEST_FILE = POOL_MANIFEST
+COVERAGE_FILE = POOL_ROOT / "coverage.jsonl"
+SAMPLE_FILE = POOL_ROOT / "sample.jsonl"
 
 
 def manifest() -> dict | None:
-    """The corpus's manifest; None when it is not built."""
+    """The pool's manifest; None when it is not built."""
     return read_json(MANIFEST_FILE) if MANIFEST_FILE.is_file() else None
 
 
 def version() -> str:
-    """The version of the corpus; an error when it is not built."""
+    """The version of the pool; an error when it is not built."""
     found = (manifest() or {}).get("version")
-    if not found or not CORPUS_FILE.is_file():
-        raise FileNotFoundError(f"{CORPUS_FILE} or its manifest missing: run stage 'corpus' first")
+    if not found or not POOL_FILE.is_file():
+        raise FileNotFoundError(f"{POOL_FILE} or its manifest missing: run stage 'pool' first")
     return found
 
 
@@ -54,7 +54,7 @@ def selected_for(prefix: str = "") -> dict[str, dict]:
     return {r["case_id"]: r for r in iter_jsonl(SELECTED_FILE) if r["case_id"].startswith(prefix)}
 
 
-INDEX_DIR = MERGED_CORPUS / "reference_index"   # the index of corpus.jsonl, one file per corpus version
+INDEX_DIR = POOL_ROOT / "reference_index"   # the index of pool.jsonl, one file per pool version
 
 CUES = re.compile(
     r"\b(expect(?:s|ed|ing|ation|ations)?|forecast(?:s|ed|ers?|ing)?|predict(?:s|ed|ion|ions)?|"
@@ -66,12 +66,12 @@ WORD = re.compile(r"[a-z0-9]{4,}")
 STOP = set("what will which when that this with from their there have been were would could should about "
            "between after before than into over under more less does year years month months week weeks "
            "quarter percent".split())
-COPY_SHARE = 0.8   # on the dev corpus, texts of one title share either more (wire copies) or less (weekly columns)
+COPY_SHARE = 0.8   # on the dev pool, texts of one title share either more (wire copies) or less (weekly columns)
 
 
 @dataclass
 class Entry:
-    """A document of corpus.jsonl in the index: where its row is, its expectation words, its title."""
+    """A document of pool.jsonl in the index: where its row is, its expectation words, its title."""
 
     offset: int
     length: int
@@ -133,12 +133,12 @@ def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
 
 
 def _build_index(path: Path) -> None:
-    """One pass over corpus.jsonl: [id, offset, length, expectation words, title] per document."""
-    bar = console.step_bar(max(1, CORPUS_FILE.stat().st_size // 2 ** 20), "index of the corpus (once per corpus version)", unit="MB")
+    """One pass over pool.jsonl: [id, offset, length, expectation words, title] per document."""
+    bar = console.step_bar(max(1, POOL_FILE.stat().st_size // 2 ** 20), "index of the pool (once per pool version)", unit="MB")
 
     def rows():
         offset = done_mb = 0
-        with open(CORPUS_FILE, "rb") as f:
+        with open(POOL_FILE, "rb") as f:
             for raw in f:
                 row = json.loads(raw)
                 title, content = row.get("title") or "", row.get("content") or ""
@@ -160,8 +160,8 @@ def _index_file() -> Path:
     return path
 
 
-def corpus_index(ids: set[str]) -> dict[str, Entry]:
-    """id -> its ``Entry``, for the documents of ``ids`` the corpus holds."""
+def pool_index(ids: set[str]) -> dict[str, Entry]:
+    """id -> its ``Entry``, for the documents of ``ids`` the pool holds."""
     if not ids:
         return {}
     out = {}
@@ -174,19 +174,21 @@ def corpus_index(ids: set[str]) -> dict[str, Entry]:
 
 
 class Texts:
-    """The text of a document of the index, read from its place in corpus.jsonl."""
+    """The text of a document of the index, read from its place in pool.jsonl."""
 
     def __init__(self, index: dict[str, Entry]):
         self.index, self.file = index, None
 
     def __call__(self, doc_id: str) -> str:
-        e = self.index.get(doc_id)
-        if e is None:
-            return ""
+        return self.row(doc_id).get("content") or "" if doc_id in self.index else ""
+
+    def row(self, doc_id: str) -> dict:
+        """The whole row of a document of the index."""
+        e = self.index[doc_id]
         if self.file is None:
-            self.file = open(CORPUS_FILE, "rb")
+            self.file = open(POOL_FILE, "rb")
         self.file.seek(e.offset)
-        return json.loads(self.file.read(e.length)).get("content") or ""
+        return json.loads(self.file.read(e.length))
 
     def close(self) -> None:
         if self.file is not None:

@@ -1,7 +1,7 @@
 # ============================================================================
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
-# --stage and --dataset are CLI flags and are not listed here. Stages source and corpus run on all datasets.
+# --stage and --dataset are CLI flags and are not listed here. Stages source and pool run on all datasets.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
@@ -43,34 +43,33 @@ defaults:
     max_hours: 24          # at most; null = no limit. Inside a Slurm job never more than the job's
     reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
 
-  # ── corpus (stage 1): the merged corpus (data_build/1_corpus/corpus.jsonl), and coverage ─
-  corpus:
+  # ── pool (stage 1): the articles the later stages read (data_build/1_pool/pool.jsonl), and coverage ─
+  # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
+  pool:
     external: [forecast_news]   # external corpora added after the datasets' own documents
     select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
-    window_before_days: 365     # a case's window: [T1 - before, T1 + after]; forecast-news days to
-    window_after_days: 30       #   download, articles to select, and the span of coverage
     require_full_selection: true   # false: build from the months selected so far (pilot)
-    rebuild: false              # true: rebuild corpus.jsonl even if no input changed
+    rebuild: false              # true: rebuild pool.jsonl even if no input changed
     workers: 4                  # months of forecast-news selected at once (memory: up to ~15 GB each)
-    # forecast-news selection (stages/corpus/select.py); read from `defaults` only, shared by all datasets
+    # forecast-news selection (stages/pool/select.py); read from `defaults` only, shared by all datasets
     per_case_per_month: 100     # best BM25 articles a case keeps per month of its window
-    background: true            # plus as many random English articles of the same days
+    background: false           # true: plus as many random English articles of the same days (no case reads them)
     english_min_prob: 0.8       # fastText lid.176 P(English)
     min_words: 50               # shorter articles never enter
     score_words: 400            # words of an article (after its title) that BM25 scores
     seed: 0                     # background sample
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
-                                #   on the days [its date - n, its date + n] (stages/corpus/coverage.py)
+                                #   on the days [its date - n, its date + n] (stages/pool/coverage.py)
 
   # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
-    # the passages the judge reads: the case's own, the articles stage corpus selected for it (no search)
+    # the passages the judge reads: the case's own, the articles stage pool selected for it (no search)
     own_roles: [supporting, unlabelled, distractor]   # never outcome
-    # dated from T1 - window_days (--reference-window-days of build_dataset.py; own documents: no lower bound) ...
+    # dated from T1 - days_before (--days-before of build_dataset.py; own documents: no lower bound) ...
     buffer_days: 2         # ... to buffer_days before the outcome was known (<= T1)
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
     max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage corpus first):
+    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage pool first):
     recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews),
     recent_days: 60
     max_per_month: 4       #   the rest from the whole window, at most this many per month
@@ -84,8 +83,6 @@ defaults:
     # step select
     view_days: 30          # the prevailing expectation on a day, when single sources state it: over the statements of the last view_days
     min_gap_days: 2        # days from T0 to the day the outcome was known, at least (no leaked outcome)
-    pre_window_days: 365   # counted and recorded, no minimum: documents in [T0 - pre_window_days, T0 - buffer_days]
-    post_days: 30          #   and in [T0, T1 + post_days]
     # y against y_hat (steps select and check)
     min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
     timeframe_tolerance_days: 3   # timeframe: dates closer than this are no deviation
@@ -95,7 +92,7 @@ defaults:
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
     # the passages step extract reads: the case's own documents and its selected articles (no search), dated
-    # from the day the outcome was known; articles: up to post_days later (--causes-window-days of build_dataset.py)
+    # from the day the outcome was known; articles: up to days_after later (--days-after of build_dataset.py)
     max_own_docs: 10       # per case: own documents (outcome documents first) ...
     max_corpus_docs: 20    # ... and selected articles:
     early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
@@ -110,11 +107,14 @@ defaults:
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
     # the documents judged: the case's own and its selected articles (no search), all those available
-    # from T0 - window_days (--relevance-window-days of build_dataset.py) ...
+    # from T0 - days_before (--days-before of build_dataset.py) ...
     buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
     max_doc_chars: 5000    # the excerpt the judge reads
 
-  # ── filter (stage 5): designed once stages 1-4 have produced data ───────────
+  # ── corpus (stage 5): the documents stage relevance judged, per case (src/dataset_creation/stages/corpus/); no options
+  corpus: {}
+
+  # ── filter (stage 6): designed once stages 1-5 have produced data ───────────
   filter: {}
 
 datasets:
@@ -163,7 +163,7 @@ datasets:
       outcome_max_days_before: 60   # the news questions: they have no real opening day (the markets do)
 
   drcik:
-    corpus:
+    pool:
       select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
       own_roles: [distractor]   # the in-world forecasts are in its distractor documents

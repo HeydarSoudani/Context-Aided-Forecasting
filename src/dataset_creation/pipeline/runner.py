@@ -1,12 +1,12 @@
 """Runs stages of ``registry.STAGES`` in order, and says how far they are (``show_status``).
 
-``source`` and ``corpus`` run once over all datasets (``run_all(run)``); the later stages run per
+``source`` and ``pool`` run once over all datasets (``run_all(run)``); the later stages run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (source: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
 a sample to read by hand in sample.jsonl (not of a stage that leaves its own files to read:
 ``StageResult.sample``; stage reference writes one file per case), and its counts and config in
-funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage after corpus takes the next N
+funnel.json. Stage pool writes nothing per case: its coverage, funnel and sample sit at the root of
+data_build/1_pool/ (``registry.NO_CASES``). With ``--limit N`` a stage after pool takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
 
 What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
@@ -18,13 +18,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from dataset_creation import registry
+from dataset_creation import registry, windows
 from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
-from dataset_creation.pipeline.paths import DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root
 from utils import console
-from utils.io import write_json, write_jsonl
+from utils.io import read_json, write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
 
 
@@ -157,7 +157,7 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
          overrides: dict | None) -> dict[str, str]:
     for name in stages:
         if name in registry.SHARED:
-            shared = Run(name, config, {d: context(d, name, config) for d in registry.DATASETS})
+            shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in registry.DATASETS})
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
@@ -166,18 +166,27 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
         console.say(f"{name}")
         for dataset in datasets:
             ctx = context(dataset, name, config, limit, overrides)
+            check_days(ctx)
             module = registry.stage(name)
             console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
     return {}
 
 
-def show_status(stages: list[str], config: Path) -> None:
+def check_days(ctx: StageContext) -> None:
+    """A dataset that selects articles: does the pool reach as far as this stage reads (windows.py)?"""
+    if ctx.cfg["pool"].get("select", True) and POOL_MANIFEST.is_file():
+        warning = windows.check(ctx.stage, ctx.cfg.get(ctx.stage) or {}, read_json(POOL_MANIFEST).get("days"))
+        if warning:
+            console.say(f"    WARNING: {ctx.dataset}: {warning}")
+
+
+def show_status(stages: list[str], config: Path, overrides: dict) -> None:
     """``build_dataset.py --status``: how far every stage is, without running anything."""
     for name in stages:
         print(f"{name}   ({stage_root(name)})")
         module = registry.stage(name)
         if hasattr(module, "status"):   # the shared stages describe their own steps
-            module.status(config)
+            module.status(config, overrides)
         rows = []
         for dataset in registry.DATASETS:
             paths = DatasetPaths(dataset)

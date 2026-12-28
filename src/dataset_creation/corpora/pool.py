@@ -2,7 +2,7 @@
 
     with open_pool(ctx, cases) as pool:
         pool.own(case, start, end)          # the dataset's own documents of the case
-        pool.articles(case, start, end)     # the forecast-news articles stage corpus selected for it
+        pool.articles(case, start, end)     # the forecast-news articles stage pool selected for it
         pool.documents(case, start, end)    # both
 
 No search and no ranking: a case has the documents it has, and a stage names the days. What else a stage wants
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Callable
 
-from dataset_creation.corpora.merged import Texts, corpus_index, same_text, selected_for, title_key
+from dataset_creation.corpora.merged import Texts, pool_index, same_text, selected_for, title_key
 from dataset_creation.schema import Case, Doc
 
 
@@ -30,11 +30,11 @@ from dataset_creation.schema import Case, Doc
 class Document:
     doc_id: str
     date: str
-    source: str                    # own | corpus
+    source: str                    # own | corpus (an article of the pool)
     role: str                      # the dataset's role (own documents)
     title: str
-    read: Callable[[], str] = field(repr=False)    # its text: read from the corpus when it is asked for
-    score: float = 0.0             # BM25 of stage corpus, against the question (articles)
+    read: Callable[[], str] = field(repr=False)    # its text: read from the pool when it is asked for
+    score: float = 0.0             # BM25 of stage pool, against the question (articles)
     copies: list["Document"] = field(default_factory=list)   # the later ones
 
     @cached_property
@@ -74,7 +74,7 @@ class Pool:
         self.docs = docs
         self.rows = {c.case_id: [r for r in (selected.get(c.case_id) or {}).get("docs") or [] if r[1]] for c in cases}
         self.outcomes = {c.case_id: {r.doc_id for r in c.docs if r.role == "outcome"} for c in cases}
-        self.index = corpus_index({r[0] for rows in self.rows.values() for r in rows})
+        self.index = pool_index({r[0] for rows in self.rows.values() for r in rows})
         self.texts = Texts(self.index)
 
     def own(self, case: Case, start: str | None = None, end: str | None = None, outcome: bool = False) -> list[Document]:

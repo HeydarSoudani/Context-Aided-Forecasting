@@ -3,11 +3,11 @@
 
 A case's candidates come only from what it already has (corpora/pool.py, as in stages causes and relevance):
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;
-  - the forecast-news articles stage corpus selected for it (data_build/1_corpus/selected.jsonl).
+  - the forecast-news articles stage pool selected for it (data_build/1_pool/selected.jsonl).
 
 A document is a candidate when
   - it is dated by the hook's latest date (default: buffer_days before the outcome became known) and,
-    for a selected article, not before T1 - window_days (an own document has no lower bound: the dataset
+    for a selected article, not before T1 - days_before (an own document has no lower bound: the dataset
     gave it to the case, and Dr-CiK's T1 can be years after its forecast date); undated ones only if
     available by design;
   - its title or text has an expectation word (``merged.CUES``: expected, forecast, consensus, odds, favourite,
@@ -15,7 +15,7 @@ A document is a candidate when
   - the dataset reads it for the case (``judge_reads``, on its whole text; default: all).
 Only then the caps: the own documents first (supporting before the others, newest first, at most
 ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score from stage
-corpus: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
+pool: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
 event: where expectations are, and where T0 lands), the rest from the whole window, at most
 ``max_per_month`` per month (``pick_corpus``). Of the copies of one article (same title and text) the
 earliest with an expectation word is read, ranked by the best score of them: its date is the day the
@@ -24,7 +24,7 @@ expectation was stated.
 Each has an excerpt to read (``excerpt``): the whole text up to ``max_doc_chars``, else the
 paragraphs with the most expectation words and question words, in document order.
 
-How a document of the corpus is read, its expectation words and its excerpt: corpora/merged.py.
+How a document of the pool is read, its expectation words and its excerpt: corpora/merged.py.
 
 Also here (``case_dates``): the dates of every document of a case (own ones with text, and the
 selected articles), from which the documents before and after T0 are counted.
@@ -90,7 +90,7 @@ def with_expectation(d: Document, pool: Pool, min_cues: int) -> Document | None:
 
 
 def load_selected(cases: list[Case], hooks: Hooks) -> dict[str, dict]:
-    """case_id -> its row of stage corpus's selection (none when the dataset uses no corpus)."""
+    """case_id -> its row of stage pool's selection (none when the dataset uses no articles)."""
     return selected_for(f"{cases[0].dataset}/") if cases and hooks.USE_CORPUS else {}
 
 
@@ -108,7 +108,7 @@ def case_dates(cases: list[Case], docs: dict[str, Doc], selected: dict[str, dict
 def gather(cases: list[Case], pool: Pool, cfg: dict, hooks: Hooks, known: dict[str, str]) -> tuple[dict, dict]:
     """(case_id -> [Passage], metrics). ``cases``: as the judge's side gets them (judge.blind); ``pool``: made of the
     whole cases, so that it knows their outcome documents; ``known``: case_id -> the day the outcome became known."""
-    window, max_chars, min_cues = int(cfg["window_days"]), int(cfg["max_doc_chars"]), int(cfg["min_cues"])
+    window, max_chars, min_cues = int(cfg["days_before"]), int(cfg["max_doc_chars"]), int(cfg["min_cues"])
     roles = set(cfg["own_roles"])
     narrowed = hooks.judge_reads is not Hooks.judge_reads   # the dataset reads only some documents of a case
 

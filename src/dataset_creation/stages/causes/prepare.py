@@ -2,14 +2,14 @@
 passages step extract reads.
 
 The passages of a case are documents it already has, no search (corpora/pool.py): its own (the dataset's, any role) and the
-forecast-news articles stage corpus selected for it, dated from the day the outcome became known (that of
-stage reference), the articles up to ``post_days`` later. The date alone does not make a passage one about
+forecast-news articles stage pool selected for it, dated from the day the outcome became known (that of
+stage reference), the articles up to ``days_after`` later. The date alone does not make a passage one about
 the outcome: step extract gives a 0 to one that is not.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
   articles  at most ``max_corpus_docs``, copies (same title and text) read once: ``early_share`` of them from the first
             ``early_days``, when the outcome is explained, the rest from the whole span; best first: the BM25
-            score of stage corpus (against the question), plus the share it has of the names in the question
+            score of stage pool (against the question), plus the share it has of the names in the question
             (of two articles on quarterly revenue, the one about this company), plus the share of the names in
             y and y_hat, which the question may not have ("who will win ...")
 
@@ -64,7 +64,7 @@ def own_passages(case: Case, pool: Pool, known: str, words: set[str], cfg: dict)
 
 
 def articles(case: Case, pool: Pool, known: str, words: set[str], skip: set[str], cfg: dict) -> list[Passage]:
-    found = pool.articles(case, known, shift(known, int(cfg["post_days"])), outcome=True, skip=skip)
+    found = pool.articles(case, known, shift(known, int(cfg["days_after"])), outcome=True, skip=skip)
     asked, answers, top = names(case.question), answer_names(case), max((d.best_score for d in found), default=0) or 1
 
     def score(d: Document) -> float:

@@ -6,10 +6,11 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 (pipeline/context.py).
 
     source     case_id .. intermediate, meta; the documents
-    corpus     meta["coverage"]
+    pool       meta["coverage"]
     reference  reference, t0, deviation, meta["reference"]
     causes     causes, with their developments
     relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
+    corpus     meta["corpus"]: the counts of its corpus, which is pre_t0_doc_ids
     filter     meta["difficulty"]
 
 Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that took
@@ -170,10 +171,10 @@ class Case:
     t0: str | None = None          # set by the reference stage
     reference: Reference | None = None
     deviation: str | None = None   # how y differs from y_hat (categorical: "y != y_hat"; numeric: y - y_hat)
-    pre_t0_doc_ids: list[str] = field(default_factory=list)  # the judged pre-T0 pool of the case
+    pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the pre-T0 documents judged for the case
     causes: list[Cause] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # G_c (Task 2)
-    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies in the corpus (relevant too)
+    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies in the pool (not judged, and not in the corpus)
     task2_excluded: str | None = None                        # "<stage>/<reason>"; None = eligible
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields
 

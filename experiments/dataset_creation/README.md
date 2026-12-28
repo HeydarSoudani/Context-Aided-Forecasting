@@ -6,13 +6,13 @@
 
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage source
-python experiments/dataset_creation/build_dataset.py --stage corpus
+python experiments/dataset_creation/build_dataset.py --stage pool
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend none   # rules only
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm   # + the judge
 python experiments/dataset_creation/build_dataset.py --status
 
 STAGE=source bash scripts/experiments/run_build_dataset.sh                    # on Slurm
-STAGE=corpus bash scripts/experiments/run_build_dataset.sh
+STAGE=pool bash scripts/experiments/run_build_dataset.sh
 STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh               # rules only, no LLM
 STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh
 STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
@@ -21,20 +21,19 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
+| `--dataset` | for the stages after `pool`: a dataset of `registry.DATASETS`, or `all`. `source` and `pool` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
-| `--reference-window-days` | stage `reference`: look for expectations in the selected articles of the last so many days before T1 (365). The case's own documents have no lower bound. Above `corpus.window_before_days` it finds nothing more: stage `corpus` selects no older articles |
-| `--causes-window-days` | stage `causes`: read the selected articles of up to so many days after the outcome was known (30). The case's own documents have no upper bound. Stage `corpus` selects articles up to `T1 + corpus.window_after_days` |
-| `--relevance-window-days` | stage `relevance`: judge the documents of the last so many days before T0 (90). One LLM call per document and target, so it sets the cost; a wider window later asks only for the documents it adds. Stage `corpus` selects articles from `T1 - corpus.window_before_days` on, so there are none before that |
+| `--days-before` | the documents of so many days (120) before T1 for stage `reference`, and before T0 for `relevance`. See [Which days a stage reads](#which-days-a-stage-reads). `relevance` makes one LLM call per document and target, so this sets the cost |
+| `--days-after` | stage `causes`: the selected articles of up to so many days (30) after the outcome was known. The case's own documents have no upper bound |
 | `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | for the stages after `corpus`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `corpus` always take every case and refuse `--limit` |
+| `--limit N` | for the stages after `pool`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `pool` always take every case and refuse `--limit` |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `REFERENCE_WINDOW_DAYS`, `CAUSES_WINDOW_DAYS` and `RELEVANCE_WINDOW_DAYS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE` and `DAYS_AFTER` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
 ### The LLMs (`src/generator/`)
 
@@ -67,14 +66,28 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | Stage | Runs on | What it does | LLM | Status |
 |---|---|---|---|---|
 | `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
-| `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
+| `pool` (1) | all datasets | selects the forecast-news articles, builds the merged pool (one JSONL file of whole documents), records each case's coverage | no | done |
 | `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with an `--llm-backend` | steps done; rules and judges dataset by dataset |
 | `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | judges every document of the case from before T0 against each target (a cause or a development), blind and without a search; sets G_c | yes, required | done |
-| `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
+| `corpus` (5) | one dataset | the corpus D_c of each case: exactly the documents `relevance` judged for it | no | done |
+| `filter` (6) | one dataset | validity and difficulty rules; to be designed once stages 1 to 5 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
 
-`source` and `corpus` run on all datasets at once because they share the forecast-news download and the merged corpus. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
+`source` and `pool` run on all datasets at once because they share the forecast-news download and the merged pool. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
+
+### Which days a stage reads
+
+Two numbers, `--days-before` (B) and `--days-after` (A), hold for every stage. Each is counted from a day of the case (`src/dataset_creation/windows.py`):
+
+| Stage | From | To |
+|---|---|---|
+| `source` (download), `pool` | T1 - 2B | T1 + A |
+| `reference` | T1 - B | `reference.buffer_days` before the outcome was known |
+| `causes` | the day the outcome was known | A days later |
+| `relevance`, and so `corpus` | T0 - B | T0 - `relevance.buffer_days` |
+
+The pool is selected before T0 is known. Because T0 is at most B days before T1 (else the case leaves Task 2 as `t0_too_early`; Dr-CiK, whose T0 is fixed, is exempt), 2B days reach B days back from every T0, as far as forecast-news was downloaded. The pool's `manifest.json` records both numbers: a later stage that is given a larger one stops, and one that is given a smaller one (a cheap test) says so and goes on.
 
 Every stage package is built the same way:
 
@@ -85,7 +98,7 @@ Every stage package is built the same way:
 | `contract.py` | what a dataset provides for the stage, with the defaults (`source`, `reference`, `causes`) |
 | `report.py` | what the stage prints and writes (step write), its metrics and sample view, and its part of `--status` |
 
-The later stages read the merged corpus through `corpora/merged.py`. The documents of a case between two days come from `corpora/pool.py`, the same way for `reference`, `causes` and `relevance`: its own and its selected articles, copies once. A stage names the days and, for `reference` and `causes`, chooses among them. What they have in common is in `pipeline/state.py` (the state the steps hand on, the last step) and `pipeline/passages.py` (a document as a judge reads it, and what came of it).
+The later stages read the merged pool through `corpora/merged.py`. The documents of a case between two days come from `corpora/pool.py`, the same way for `reference`, `causes` and `relevance`: its own and its selected articles, copies once. A stage names the days and, for `reference` and `causes`, chooses among them. What they have in common is in `pipeline/state.py` (the state the steps hand on, the last step) and `pipeline/passages.py` (a document as a judge reads it, and what came of it).
 
 ### The steps of `source`
 
@@ -117,18 +130,18 @@ A run prints one block per step, one line per dataset, and a closing table:
 - **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error.
 - **While it runs.** `build_dataset.py --status` reads the files on disk and shows how far steps 3 and 4 are.
 
-### The steps of `corpus`
+### The steps of `pool`
 
 | # | Step | What it does | Code |
 |---|---|---|---|
-| 1 | select | the forecast-news articles that enter the corpus, one month at a time, `corpus.workers` months at once; only the months not done for the current cases | `stages/corpus/select.py` |
-| 2 | build | `data_build/1_corpus/corpus.jsonl`, rebuilt only when an input changed | `stages/corpus/build.py` |
-| 3 | coverage | per case, the documents the corpus holds in its window, the forecast-news days it lacks, its 10 best selected titles, and the selection recall of its own documents (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py` |
+| 1 | select | the forecast-news articles that enter the pool, one month at a time, `pool.workers` months at once; only the months not done for the current cases | `stages/pool/select.py` |
+| 2 | build | `data_build/1_pool/pool.jsonl`, rebuilt only when an input changed | `stages/pool/build.py` |
+| 3 | coverage | per case, the documents the pool holds in its window, the forecast-news days it lacks, its 10 best selected titles, and the selection recall of its own documents (`1_pool/coverage.jsonl`) | `stages/pool/coverage.py` |
 
-It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds, as long as the corpus is not frozen.
+It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds, as long as the pool is not frozen.
 
-- **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `corpus.jsonl`. The stages after `corpus` record the version they used in their funnel (`corpus_version`). Once a full run of one of them has, the corpus is frozen: step 2 refuses to rebuild it, even when an input changed, unless `corpus.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the corpus's.
-- **Selection recall.** Do the question's words reach the material a case needs? A case's own documents (not its outcome document) were collected for its question by the dataset's authors. Step 3 looks each one up by URL in forecast-news (days `[date - corpus.own_lookup_days, date + own_lookup_days]`, cached in `1_corpus/own_in_forecast_news/<dataset>.json`) and counts, per role, the ones dated in the case's window (`pre_t1`), those with a copy the selection could reach (`in_forecast_news`: English, long enough, dated in the window) and those it chose for the case (`found`). The funnel sums them in `metrics.selection_recall`. Few of the datasets' documents are in forecast-news (CC-News covers some outlets only), so the counts are small.
+- **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `pool.jsonl`. The stages after `pool` record the version they used in their funnel (`pool_version`). Once a full run of one of them has, the pool is frozen: step 2 refuses to rebuild it, even when an input changed, unless `pool.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the pool's.
+- **Selection recall.** Do the question's words reach the material a case needs? A case's own documents (not its outcome document) were collected for its question by the dataset's authors. Step 3 looks each one up by URL in forecast-news (days `[date - pool.own_lookup_days, date + own_lookup_days]`, cached in `1_pool/own_in_forecast_news/<dataset>.json`) and counts, per role, the ones dated in the case's window (`pre_t1`), those with a copy the selection could reach (`in_forecast_news`: English, long enough, dated in the window) and those it chose for the case (`found`). The funnel sums them in `metrics.selection_recall`. Few of the datasets' documents are in forecast-news (CC-News covers some outlets only), so the counts are small.
 - **The sample** shows, per case, the question, its coverage and its 10 best selected titles with date and BM25 score.
 
 ### The steps of `reference`
@@ -160,7 +173,7 @@ The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 
 - **Input**, the same for every dataset (`prompts/judge/user.txt`): the question, the form of the answer, and the passage with its title and publication date (no date in a dataset that fixes T0: Dr-CiK). It is not given y, the dataset's reasoning or the outcome documents.
 - **Output**, kept short: the same five keys for every grade, `null` where one does not apply: `reason` (one sentence, first: which event, quantity and period the passage speaks about, and whether they are the ones asked about; only to read, no step uses it), `quote` (of a 2 or a 3; copied from the passage), `grade`, and of a 3 only `value` (in the answer form; a number, a date or a name as the passage writes it) and `stated_as`.
 - **Per dataset** (`prompts/judge/<dataset>.txt`): the wording of the question (`---question---`, or `---question_<kind>---` when the dataset has several kinds), the answer form (`---answer...---`, else `answer_forms.txt` by answer type), a rule of its own only for a choice the model cannot know (ReFoRM: the analyst consensus before other forecasts; Dr-CiK: a cause, a part, the present state or a general outlook of the series is not enough for a 3; the direction is that of the whole series, and staying at the level just before the window is "stable"), and the examples: three or four passages, on one question (ReFoRM: two). The annotations do two things: `judge_question` makes the question specific (ReFoRM: the company and the quarter, the series and the month; Dr-CiK: the series, the entity and the window), and `judge_reads` narrows the documents, on their whole text and before the caps on their number (Dr-CiK: the distractor documents that name the entity; ReFoRM revenue: documents that name the company).
-- **A passage** is a candidate document of the case as `candidates.py` gives it: one of its own documents or one of the articles stage `corpus` selected for it, dated before the outcome was known, with an expectation word; its text up to `max_doc_chars`, else its best paragraphs. Of the copies of one article (same title and text) the earliest one with an expectation word is read. Nothing is searched. The corpus is read through an index made once per corpus version (`1_corpus/reference_index/<version>.jsonl`), so the first run after a new corpus takes a few minutes longer.
+- **A passage** is a candidate document of the case as `candidates.py` gives it: one of its own documents or one of the articles stage `pool` selected for it, dated before the outcome was known, with an expectation word; its text up to `max_doc_chars`, else its best paragraphs. Of the copies of one article (same title and text) the earliest one with an expectation word is read. Nothing is searched. The corpus is read through an index made once per corpus version (`1_pool/reference_index/<version>.jsonl`), so the first run after a new corpus takes a few minutes longer.
 - **After the answer**, without an LLM: only a grade 3 is used; a quote that is not in the passage or its title, or a missing `stated_as`, drops it; `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); a `fact` that cannot be this outcome changes nothing (`before_outcome_possible`: dated before the question opened or the period it is about ended; `too_early_to_be_outcome`: for a question without such a day, more than `outcome_max_days_before` days before the outcome was known; `fact_is_not_y`: its value is clearly another than y); the earliest other passage that states the answer as a `fact` moves the day the outcome was known to its date (not for a dataset that fixes T0), and later statements are dropped. The statements then go to step select like any other expectation.
 
 - **The cases the rules found** are read too. Nothing changes for them (except in Dr-CiK, where most of the judge's statements must say the same as the rules): the rules keep ŷ and T0, and the judge's statements are recorded (`judge` of the case's row in `reference.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select counts the days on which the judge's statements give a prevailing expectation and those on which it is the one of the rules (`vs_rules`: `days`, `agree`). For those that are kept, step check records what the statements of the last `view_days` (Dr-CiK: all) say at T0 (`at_t0`) and whether that is the ŷ of the rules (`agrees`). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is excluded as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
@@ -173,14 +186,14 @@ Each thing is written once.
 |---|---|---|
 | `reference.jsonl` | case the stage worked on (a row) | what the stage decided, and nothing the case already holds (`0_source/<dataset>/cases.jsonl`) or only a reader needs: `task2_excluded`, `part` (rules or judge), `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` (value, kind, holder, source, date, doc_id, quote, probability), `deviation`, `info` (what the rules and the steps record) and, when the judge read the case, `judge` (its passages, grades and statements; for a case of the rules `vs_rules` and its view at T0) |
 | `cases/<case>.json` | case of `reference.jsonl` (a file) | everything to read about the case, in the order of the steps: `case` (question, options, T1, y, the day the outcome was known), `decision` (as its row), `rules` (found, impossible or open, the reason, how many expectations of which kinds), `judge` (the question and the answer form, written once, and what it found), `timeline` (the prevailing expectation day by day: date, value, support, wrong) and `passages`, by date: the document, the judge's `answer` (`reason`, `quote`, `grade`, `value`, `stated_as`, the value in the question's form `value_used`, and what came of it, `used`: `statement`, `hint`, `outcome`, `before_outcome_possible`, `too_early_to_be_outcome`, `fact_is_not_y`, `after_outcome_reported`, `quote_not_in_passage`, `stated_as_missing`, `value_not_usable`, `failed`; no `answer` with `--llm-backend none`) and the text. The file's name is the case id without the dataset, a long hex run cut to 12 (`paths.case_name`) |
-| `funnel.json` | | `run` (when, the input, the corpus version, the progress), `cases` and `task2` (in, out, by reason), `steps` (the counts of each step, as the run prints them, each with the cases it excluded by reason), `result` (the cases with a ŷ), `llm` (calls and tokens), `to_read` (the case files to read first: every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other), `config` |
+| `funnel.json` | | `run` (when, the input, the pool version, the progress), `cases` and `task2` (in, out, by reason), `steps` (the counts of each step, as the run prints them, each with the cases it excluded by reason), `result` (the cases with a ŷ), `llm` (calls and tokens), `to_read` (the case files to read first: every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other), `config` |
 | `llm_cache.jsonl` | LLM call (a row) | the cache of the calls, so that a rerun pays for nothing twice; not a result |
 
 The log says the same as `steps` of the funnel: after each step, its counts, one per line. What happened to one case is not printed; it is in the case's file.
 
 The stages after `reference` read the cases of `source` with these rows laid over them (`apply` of `stages/reference/report.py`).
 
-Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `judge_failed` (open, and calls on some of its passages failed: run again); `value_not_comparable`, `no_valid_t0`, `no_prevailing_view`, `no_majority_view` (Dr-CiK), `expectation_right_throughout`, `name_unclear` (select); `no_deviation`, `name_unclear`, `not_prevailing`, `t0_after_outcome` (check: none is expected, step select works by the same rules).
+Exclusions: `answer_not_comparable`; the dataset's own reasons; `open` (no rule covers the case, and no judge ran or it could not tell); `judge_failed` (open, and calls on some of its passages failed: run again); `value_not_comparable`, `no_valid_t0`, `t0_too_early`, `no_prevailing_view`, `no_majority_view` (Dr-CiK), `expectation_right_throughout`, `name_unclear` (select); `no_deviation`, `name_unclear`, `not_prevailing`, `t0_after_outcome` (check: none is expected, step select works by the same rules).
 
 No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
@@ -217,7 +230,7 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
-| 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `--causes-window-days` later | `prepare.py` |
+| 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `--days-after` later | `prepare.py` |
 | 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
 | 3 | select | prompt 2, one call per case: puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. One the answer leaves out becomes a cause of its own, last and without a label. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
 | 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it. It sees neither ŷ nor T0 | `development_proposal.py` |
@@ -233,13 +246,22 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `t
 
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
-| 1 | prepare | the documents of the case (`corpora/pool.py`): its own and the articles stage `corpus` selected for it, dated from T0 - `--relevance-window-days` to T0 - `buffer_days`. All of them, without a search or a cap, but never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and count as relevant. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
+| 1 | prepare | the documents of the case (`corpora/pool.py`): its own and the articles stage `pool` selected for it, dated from T0 - `--days-before` to T0 - `buffer_days`. All of them, without a search or a cap, but never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and are not in the corpus. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
 | 2 | judge | prompt 4, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees the question, the target (each cause and each development is given to it as a "statement") and the document; not y, ŷ or any date, nor whether the target is a cause or a development. It answers with the grade alone, and the quote with a 3 | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
-A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). A gold document of a development says that the development was true, not that it led to the cause; funnel.json counts causes and developments apart. The stage makes one call per target and document, often more than a thousand per case, so try it with `--limit` and a small `--relevance-window-days` first.
+A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). A gold document of a development says that the development was true, not that it led to the cause; funnel.json counts causes and developments apart. The stage makes one call per target and document, often more than a thousand per case, so try it with `--limit` and a small `--days-before` first.
 
 **The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. The prompt of `relevance`, asked most often, asks for no reason.
+
+### The steps of `corpus`
+
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | collect | per case, the documents stage `relevance` judged against every target; checks that none is unjudged, a copy of another, or from outside the days | `stages/corpus/collect.py` |
+| 2 | write | `documents.jsonl` (each document once, in the row format of the pool), `corpus.jsonl` (per case its document ids, `docs`), `cases/`, `funnel.json` | `stages/corpus/report.py` |
+
+A case is searched in its own `docs` only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and the copies of a judged document are left out. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target had nothing judged: its corpus is empty. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
 ### A case never leaves Task 1
 
@@ -247,7 +269,7 @@ Only `source` removes cases: a record that fails its checks is valid for neither
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_filter`, `6_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged corpus in `1_corpus/`). Stage `corpus` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`.
+`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_pool`, `2_reference`, `3_causes`, `4_relevance`, `5_corpus`, `6_filter`, `7_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged pool in `1_pool/`). Stage `pool` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`.
 
 Only `source` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`: `2_reference/<dataset>/reference.jsonl`) and never the case again; the stage after it reads the cases of `source` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
@@ -255,10 +277,10 @@ Only `source` writes the cases. A later stage writes one row per case with what 
 |---|---|
 | `cases.jsonl` | stage `source`: one `Case` per line (`src/dataset_creation/schema.py`) |
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
-| `documents.jsonl` | one `Doc` per line, for the stages that write documents (`source`) |
+| `documents.jsonl` | one `Doc` per line, of `source`; of `corpus`, one row of the pool per line |
 | `removed.jsonl` | the cases `source` removed, each with its reason |
 | `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`); a stage can leave its own files to read in place of it (`reference`: `cases/`) |
-| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the corpus version and the progress of a stage after `corpus`), `cases` (in, out, removed by reason), `task2` (in, out, excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`, `to_read`) and the `config` it ran with |
+| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the pool version and the progress of a stage after `pool`), `cases` (in, out, removed by reason), `task2` (in, out, excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`, `to_read`) and the `config` it ran with |
 
 `--status` compares the file a stage read with the file as it is now: when a stage before it has run again since, also an earlier one, the stage's row says `CHANGED: run again`, and a stage that reads it prints a warning. Files are recorded by their path inside the build root, so `data_build/` can be moved.
 
@@ -289,9 +311,9 @@ A case holds the dataset's own fields under our keys, and refers to its document
 
 The loader does not interpret: it sets no T0 and does not say whether a document is before or after it. The remaining case keys (`t0`, `reference`, `causes`, ...) are filled by later stages.
 
-### The merged corpus
+### The merged pool
 
-The corpus is one file shared by all datasets, `data_build/1_corpus/corpus.jsonl`, one row per whole document (no chunking, no index):
+The pool is what the stages `reference`, `causes` and `relevance` read. It is not the corpus of a case: that is what `relevance` judged of it (stage `corpus`). It is one file shared by all datasets, `data_build/1_pool/pool.jsonl`, one row per whole document (no chunking, no index):
 
 | Key | Meaning |
 |---|---|
@@ -304,11 +326,11 @@ The corpus is one file shared by all datasets, `data_build/1_corpus/corpus.jsonl
 
 It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`.
 
-Next to it, `selected.jsonl` lists per case the forecast-news documents selected for it, `docs: [[doc_id, date, score], ...]` (with a fourth element, the forecast-news id, when the article was a duplicate and `doc_id` is the copy kept), and `top`, its 10 best with their title. `manifest.json` holds the version, the counts per part, the duplicates, the overlap of the selections (case-document pairs over distinct documents) and the inputs. Stage `corpus` rebuilds all three whenever an input changed (unless the corpus is frozen), then writes each case's coverage to `coverage.jsonl` (`{case_id, dataset, coverage}`, every dataset in one file).
+Next to it, `selected.jsonl` lists per case the forecast-news documents selected for it, `docs: [[doc_id, date, score], ...]` (with a fourth element, the forecast-news id, when the article was a duplicate and `doc_id` is the copy kept), and `top`, its 10 best with their title. `manifest.json` holds the version, the counts per part, the duplicates, the overlap of the selections (case-document pairs over distinct documents) and the inputs. Stage `pool` rebuilds all three whenever an input changed (unless the pool is frozen), then writes each case's coverage to `coverage.jsonl` (`{case_id, dataset, coverage}`, every dataset in one file).
 
-forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the corpus. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/corpus/select.py`), one month at a time: per case whose window `[T1 - corpus.window_before_days, T1 + corpus.window_after_days]` overlaps the month, the `corpus.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers), plus as many random English articles of the same days as background. English = fastText lid.176 P ≥ `corpus.english_min_prob`; articles under `corpus.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
+forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the pool. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/pool/select.py`), one month at a time: per case whose window ([T1 - 2B, T1 + A], see [Which days a stage reads](#which-days-a-stage-reads)) overlaps the month, the `pool.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers). With `pool.background: true`, as many random English articles of the same days are added; no case reads them, so it is off. English = fastText lid.176 P ≥ `pool.english_min_prob`; articles under `pool.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
 
-Set `corpus.require_full_selection: false` in the config to build from the months selected so far (a pilot), and `corpus.rebuild: true` to rebuild after a change of the code.
+Set `pool.require_full_selection: false` in the config to build from the months selected so far (a pilot), and `pool.rebuild: true` to rebuild after a change of the code.
 
 ## Files
 
@@ -317,14 +339,14 @@ data_raw/<dataset>/                         the release, and what step complete 
 data_raw/expectations/                      market prices and official forecasts (polymarket/, kalshi/, steo/, cleveland_nowcast.json)
 data_raw/corpora/forecast-news/             the downloaded days of the external corpus
 data_build/0_source/<dataset>/              cases.jsonl, documents.jsonl, removed.jsonl, sample.jsonl, funnel.json
-data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
-data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
-data_build/1_corpus/reference_index/        where each document is in corpus.jsonl, per corpus version
-data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
-data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
+data_build/1_pool/pool.jsonl                the merged pool (+ selected.jsonl, manifest.json)
+data_build/1_pool/selection/forecast_news/  the selected forecast-news articles, one file per month
+data_build/1_pool/reference_index/          where each document is in pool.jsonl, per pool version
+data_build/1_pool/own_in_forecast_news/     the forecast-news copies of each dataset's documents (selection recall)
+data_build/1_pool/coverage.jsonl            each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
 data_build/2_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
                                             to read), funnel.json, llm_cache.jsonl
-data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_export): <stage>.jsonl,
+data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 7_export): <stage>.jsonl,
                                             sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
 data/<dataset>/task1/                     queries.jsonl, qrels.txt
 data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid target docid rel), qrels.txt

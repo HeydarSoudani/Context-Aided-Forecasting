@@ -1,7 +1,7 @@
 """Where the stages write: data_build/<n>_<stage>/, with one folder per dataset.
 
 A stage's folder is "<its number>_<its name>" in the run order of ``registry.STAGES``:
-data_build/0_source, 1_corpus, 2_reference, ... What a stage shares sits at the folder's root, what
+data_build/0_source, 1_pool, 2_reference, ... What a stage shares sits at the folder's root, what
 it writes per dataset in ``<dataset>/``. A ``--limit`` run writes there too: the next N cases, added
 to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...) are in utils/paths.py.
 """
@@ -37,8 +37,8 @@ def case_name(case_id: str) -> str:
     return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
-MERGED_CORPUS = stage_root("corpus")     # the merged corpus (corpus.jsonl) and the forecast-news selection
-CORPUS_MANIFEST = MERGED_CORPUS / "manifest.json"   # its counts, inputs and version (stage corpus, build.py)
+POOL_ROOT = stage_root("pool")     # the merged pool (pool.jsonl) and the forecast-news selection
+POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage pool, build.py)
 
 
 @dataclass(frozen=True)

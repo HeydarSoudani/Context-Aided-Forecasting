@@ -8,7 +8,7 @@ marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligi
 exclusion is final: when a stage that ran again excludes a case, the row a later stage wrote about it
 before is not used. A stage before this one that worked on files that have changed since is named in a warning.
 
-A stage after corpus can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
+A stage after pool can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
 done yet (no row of theirs in its file), in the order of source, and adds them to what is done; without
 --limit it takes all that are left, with ``--limit 0`` none. The run works on the done cases again with
 the new ones and writes its files whole, so they always describe every case done so far, by one version

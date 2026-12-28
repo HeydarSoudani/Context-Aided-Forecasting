@@ -1,15 +1,15 @@
-"""Stage corpus, step 2, build: the merged corpus, one JSONL file for every dataset and external corpus, one row per document.
+"""Stage pool, step 2, build: the merged pool, one JSONL file for every dataset and external corpus, one row per document.
 
-    data_build/1_corpus/corpus.jsonl     the corpus; whole documents, no chunking, no index
-    data_build/1_corpus/selected.jsonl   per case: the forecast-news documents selected for it
+    data_build/1_pool/pool.jsonl     the pool; whole documents, no chunking, no index
+    data_build/1_pool/selected.jsonl   per case: the forecast-news documents selected for it
                                          {case_id, docs: [[doc_id, date, score(, forecast-news id)], ...],
                                           top: [[doc_id, date, score, title], ...]}
                                          (the forecast-news id when the article was a duplicate and
                                          doc_id is the copy kept; top: the TOP best by score)
-    data_build/1_corpus/manifest.json    counts per part, duplicates, overlap of the selections,
-                                         the inputs it was built from, and the corpus's ``version``
+    data_build/1_pool/manifest.json    counts per part, duplicates, overlap of the selections,
+                                         the inputs and the days (windows.py) it was built from, and the pool's ``version``
 
-A row of corpus.jsonl:
+A row of pool.jsonl:
     id                    "<part>/<local id>" (the ids the cases refer to)
     title, content        content = the whole text
     date                  availability date = max(published, crawled), a publication date after the crawl
@@ -26,12 +26,12 @@ documents of the datasets that duplicate each other (in one dataset or across tw
 the cases refer to each, and counted.
 
 ``build`` rewrites all three files from scratch; ``is_current`` says whether the inputs changed since.
-Search over the corpus (an index) is built later, by the stages that retrieve.
+Search over the pool (an index) is built later, by the stages that retrieve.
 
 Version and freeze. ``version`` is a hash of every row's id, date, url, title and content. The stages
-after corpus record the version they worked on in their funnel (``pipeline/funnel.py``). Once one
-has, the corpus is frozen: a build refuses to replace it, even when an input changed, unless
-``corpus.rebuild`` is set (and then those stages are stale and have to run again).
+after pool record the version they worked on in their funnel (``pipeline/funnel.py``). Once one
+has, the pool is frozen: a build refuses to replace it, even when an input changed, unless
+``pool.rebuild`` is set (and then those stages are stale and have to run again).
 """
 
 import hashlib
@@ -43,8 +43,9 @@ from dataset_creation import registry
 from dataset_creation.corpora.lookup import text_key, url_key
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.schema import Doc
-from dataset_creation.stages.corpus import select as selection
-from dataset_creation.corpora.merged import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
+from dataset_creation.stages.pool import select as selection
+from dataset_creation.windows import Days
+from dataset_creation.corpora.merged import POOL_FILE, MANIFEST_FILE, SELECTED_FILE
 from utils import console
 from utils.io import file_signature, iter_jsonl, read_json, write_json, write_jsonl
 
@@ -53,7 +54,7 @@ TOP = 10   # best selected documents per case listed with their title (selected.
 
 
 def dataset_rows(dataset: str):
-    """The corpus rows of one dataset's documents; documents without text are skipped."""
+    """The pool rows of one dataset's documents; documents without text are skipped."""
     for raw in iter_jsonl(DatasetPaths(dataset).docs_file("source")):
         doc = Doc(**raw)
         yield None if not doc.text.strip() else {
@@ -72,45 +73,45 @@ def inputs(external: list[str]) -> dict:
     return {in_build(f): file_signature(f) for f in files if f.is_file()}
 
 
-def is_current(external: list[str], require_full_selection: bool = True) -> bool:
+def is_current(external: list[str], days: Days, require_full_selection: bool = True) -> bool:
     """Built from the current inputs (and, if required, from a complete selection)."""
-    if not (CORPUS_FILE.is_file() and SELECTED_FILE.is_file() and MANIFEST_FILE.is_file()):
+    if not (POOL_FILE.is_file() and SELECTED_FILE.is_file() and MANIFEST_FILE.is_file()):
         return False
     m = read_json(MANIFEST_FILE)
     if require_full_selection and not m.get("selection_complete", False):
         return False
-    return m.get("external") == list(external) and m.get("inputs") == inputs(external)
+    return m.get("days") == days.as_dict() and m.get("external") == list(external) and m.get("inputs") == inputs(external)
 
 
 def users() -> dict[str, dict[str, str]]:
-    """The stages after corpus that worked on the corpus: stage -> dataset -> the version they recorded
+    """The stages after pool that worked on the pool: stage -> dataset -> the version they recorded
     (a --limit run records it too: its rows are part of the build)."""
     out: dict[str, dict[str, str]] = {}
-    for stage in STAGES[STAGES.index("corpus") + 1:]:
+    for stage in STAGES[STAGES.index("pool") + 1:]:
         for f in sorted(stage_root(stage).glob("*/funnel.json")):
-            v = read_json(f)["run"].get("corpus_version")
+            v = read_json(f)["run"].get("pool_version")
             if v:
                 out.setdefault(stage, {})[f.parent.name] = v
     return out
 
 
 def check_not_frozen() -> None:
-    """Raises when a later stage has worked on the corpus (unless the config says rebuild)."""
+    """Raises when a later stage has worked on the pool (unless the config says rebuild)."""
     used = users()
     if used:
         who = "; ".join(f"{stage} ({', '.join(sorted(ds))})" for stage, ds in used.items())
         raise RuntimeError(
-            f"the corpus (version {read_json(MANIFEST_FILE).get('version') if MANIFEST_FILE.is_file() else '?'}) "
-            f"is frozen: stages after corpus have worked on it: {who}. Its inputs changed, but it is not rebuilt. "
-            "Set corpus.rebuild: true to rebuild it; those stages then have to run again.")
+            f"the pool (version {read_json(MANIFEST_FILE).get('version') if MANIFEST_FILE.is_file() else '?'}) "
+            f"is frozen: stages after pool have worked on it: {who}. Its inputs changed, but it is not rebuilt. "
+            "Set pool.rebuild: true to rebuild it; those stages then have to run again.")
 
 
-def check_selection(config: Path, require_full: bool = True) -> tuple[list[str], bool]:
+def check_selection(config: Path, days: Days, require_full: bool = True) -> tuple[list[str], bool]:
     """The forecast-news months to read, and whether they are all the months the cases need.
 
     Raises if one is missing or stale, unless not ``require_full``."""
     opts = selection.options(config)
-    windows = selection.case_windows(config)
+    windows = selection.case_windows(config, days)
     months = selection.months_needed(windows)
     states = {m: selection.month_state(windows, m, opts) for m in months}
     bad = {m: s for m, s in states.items() if s != "done"}
@@ -118,16 +119,16 @@ def check_selection(config: Path, require_full: bool = True) -> tuple[list[str],
         raise RuntimeError(
             f"forecast-news selection: {len(bad)} of {len(months)} months are not done for the current cases "
             f"({', '.join(f'{m} {s}' for m, s in sorted(bad.items())[:12])}{' ...' if len(bad) > 12 else ''}). "
-            "Step select of this stage selects them; or set corpus.require_full_selection=false for a pilot.")
+            "Step select of this stage selects them; or set pool.require_full_selection=false for a pilot.")
     if bad:
         console.say(f"    WARNING: using only the {len(months) - len(bad)} done months of {len(months)} "
-                    "(corpus.require_full_selection=false)")
+                    "(pool.require_full_selection=false)")
     return [m for m in months if states[m] == "done"], not bad
 
 
-def build(external: list[str], config: Path, require_full_selection: bool = True) -> dict:
-    """Write corpus.jsonl, selected.jsonl and manifest.json from scratch; returns the manifest."""
-    months, complete = check_selection(config, require_full_selection) if "forecast_news" in external else ([], True)
+def build(external: list[str], config: Path, days: Days, require_full_selection: bool = True) -> dict:
+    """Write pool.jsonl, selected.jsonl and manifest.json from scratch; returns the manifest."""
+    months, complete = check_selection(config, days, require_full_selection) if "forecast_news" in external else ([], True)
     sig = inputs(external)   # before reading, so a file changed meanwhile makes the next run rebuild
     digest = hashlib.sha1()
     top: dict[str, list] = {}   # case_id -> heap of its TOP best (score, doc_id, date, title)
@@ -161,7 +162,7 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
         return row
 
     def rows():
-        console.detail(f"{len(registry.DATASETS)} dataset parts, {len(months)} forecast-news months -> {CORPUS_FILE}")
+        console.detail(f"{len(registry.DATASETS)} dataset parts, {len(months)} forecast-news months -> {POOL_FILE}")
         for dataset in registry.DATASETS:
             for row in dataset_rows(dataset):
                 if row is None:
@@ -217,7 +218,7 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
         if months:
             part("forecast_news").update(fn)
 
-    n = write_jsonl(CORPUS_FILE, rows())
+    n = write_jsonl(POOL_FILE, rows())
     per_case = {c: sorted({d[0]: d for d in docs}.values(), key=lambda d: (d[1] or "", d[0])) for c, docs in selected.items()}
     write_jsonl(SELECTED_FILE, ({"case_id": c, "docs": docs,
                                  "top": [[i, d, s, t] for s, i, d, t in sorted(top.get(c, []), reverse=True)]}
@@ -225,7 +226,7 @@ def build(external: list[str], config: Path, require_full_selection: bool = True
     pairs = sum(len(d) for d in per_case.values())
     distinct = len({d[0] for docs in per_case.values() for d in docs})
     manifest = {"version": digest.hexdigest()[:12], "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "documents": n, "parts": parts, "duplicates": dup, "cases_with_selection": len(selected),
+                "days": days.as_dict(), "documents": n, "parts": parts, "duplicates": dup, "cases_with_selection": len(selected),
                 # how much the cases share their selections: (case, document) pairs over distinct documents
                 "selection_overlap": {"case_document_pairs": pairs, "distinct_documents": distinct,
                                       "cases_per_document": round(pairs / distinct, 2) if distinct else None},

@@ -1,14 +1,14 @@
 """The funnel: what a stage did to the cases of one dataset, in
-data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
-writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
+data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage pool, which
+writes nothing per case, keeps one file for all datasets, data_build/1_pool/funnel.json: {dataset: entry}.
 
 An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
-           ``progress``, how far a stage after corpus is (cases on the way to Task 2: done before the
-           run, new in it, left; pipeline/context.py); ``corpus_version``, of a stage after corpus,
-           the version of the merged corpus it worked on: once one has, the corpus is frozen (stage
-           corpus rebuilds it only when told to), and a stage whose version is no longer the corpus's
+           ``progress``, how far a stage after pool is (cases on the way to Task 2: done before the
+           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after pool,
+           the version of the merged pool it worked on: once one has, the pool is frozen (stage
+           pool rebuilds it only when told to), and a stage whose version is no longer the pool's
            is stale too
   cases    read (``in``), written (``out``), and removed by reason (only source removes cases)
   task2    eligible in, eligible out, and excluded by reason at this stage: a second count, because a
@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import quantiles
 
-from dataset_creation.pipeline.paths import CORPUS_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
+from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.registry import NO_CASES, writers_before
 from utils.paths import BUILD_ROOT
 from utils.io import file_signature, read_json, write_readable
@@ -59,7 +59,7 @@ def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path
         "run": {
             "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             **({"input": {"file": in_build(input_file), "signature": file_signature(input_file)}} if input_file else {}),
-            **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
+            **({"pool_version": pool_version()} if uses_pool(stage) else {}),
             **({"progress": progress} if progress else {}),
         },
         "cases": {"in": result.n_in, "out": result.n_out, "removed": dict(result.removed.most_common())},
@@ -79,14 +79,14 @@ def prune(value):
     return value
 
 
-def corpus_version() -> str | None:
-    """The version of the merged corpus as it is now (its manifest); None when it is not built."""
-    return read_json(CORPUS_MANIFEST).get("version") if CORPUS_MANIFEST.is_file() else None
+def pool_version() -> str | None:
+    """The version of the merged pool as it is now (its manifest); None when it is not built."""
+    return read_json(POOL_MANIFEST).get("version") if POOL_MANIFEST.is_file() else None
 
 
-def uses_corpus(stage: str) -> bool:
-    """The stages after corpus work on the merged corpus."""
-    return STAGES.index(stage) > STAGES.index("corpus")
+def uses_pool(stage: str) -> bool:
+    """The stages after pool work on the merged pool."""
+    return STAGES.index(stage) > STAGES.index("pool")
 
 
 def shared_file(stage: str) -> Path:
@@ -104,12 +104,14 @@ def read(paths: DatasetPaths, stage: str) -> dict | None:
 
 
 def stale(entry: dict) -> bool:
-    """Whether the file the stage read, or the corpus it worked on, has changed since it ran."""
+    """Whether the file the stage read, or the pool it worked on, has changed since it ran."""
     run = entry["run"]
     source = run.get("input")
     if source and file_signature(BUILD_ROOT / source["file"]) != source["signature"]:
         return True
-    return "corpus_version" in run and run["corpus_version"] != corpus_version()
+    if "corpus_version" in run:   # written before the pool had its name and its present days
+        return True
+    return "pool_version" in run and run["pool_version"] != pool_version()
 
 
 def outdated(paths: DatasetPaths, stage: str) -> bool:

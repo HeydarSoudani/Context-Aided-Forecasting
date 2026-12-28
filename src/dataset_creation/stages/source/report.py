@@ -4,7 +4,7 @@
     cases.jsonl      the valid cases
     removed.jsonl    the removed cases, each with its reason
     documents.jsonl  the documents of all loaded cases, each once (those of removed
-                     cases too: they are still corpus material)
+                     cases too: they are still material of the pool)
     sample.jsonl     cases to read by hand
     funnel.json      counts, removals, metrics, and the config the stage ran with
 
@@ -116,12 +116,12 @@ def table(run) -> None:
     console.table(["dataset", "cases", "kept", "task 2", "documents", "with text", "complete"], rows)
 
 
-def status(config) -> None:
+def status(config, overrides: dict) -> None:
     """Steps 3 and 4 from the files on disk (readable while the stage runs elsewhere)."""
     have, absent, days = set(forecast_news.local_days()), forecast_news.absent_days(), set()
     lines = []
     for dataset in registry.DATASETS:
-        ctx = runner.context(dataset, "source", config)
+        ctx = runner.context(dataset, "source", config, overrides=overrides)
         if not ctx.paths.stage_file("source").is_file():
             continue
         cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("source"))]

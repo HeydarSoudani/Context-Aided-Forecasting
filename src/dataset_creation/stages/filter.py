@@ -1,9 +1,9 @@
-"""Stage filter (stage 5): rules that keep the task valid and hard. NOT IMPLEMENTED.
+"""Stage filter (stage 6): rules that keep the task valid and hard. NOT IMPLEMENTED.
 
-To be designed once stages 1-4 have produced data. Planned split:
+To be designed once stages 1-5 have produced data. Planned split:
 
   Validity (excludes the case or drops the cause)
-    - a pre-T0 pooled document reveals the outcome (leak judge);
+    - a document of the case's corpus reveals the outcome (leak judge);
     - the cause is already stated in the question or background;
     - the only gold document of a cause is the document that states y_hat.
   Difficulty (flags in ``meta["difficulty"]``, excludes none)

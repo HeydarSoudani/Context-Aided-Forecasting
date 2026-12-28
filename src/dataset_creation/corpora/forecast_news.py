@@ -6,10 +6,10 @@ which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
 We do not copy the whole corpus. Stage source downloads the parquet files of the days the cases
-need (``days_needed``: the union of [T1 - window_before_days, T1 + window_after_days] over the
+need (``days_needed``: the union of the days stage pool selects from, windows.py, over the
 dated datasets) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``corpora/lookup.py``). Stage corpus chooses from these days the
-articles that enter the merged corpus (``stages/corpus/select.py``).
+own documents up in them (``corpora/lookup.py``). Stage pool chooses from these days the
+articles that enter the merged pool (``stages/pool/select.py``).
 """
 
 import json
@@ -40,12 +40,11 @@ def days_between(start: str, end: str) -> list[str]:
     return [(a + timedelta(n)).isoformat() for n in range((b - a).days + 1)]
 
 
-def days_needed(t1s: Iterable[str], before: int, after: int) -> list[str]:
-    """The union of the windows [T1 - before, T1 + after] of the given resolution dates."""
+def days_needed(spans: Iterable[tuple[str, str]]) -> list[str]:
+    """The union of the given spans (first day, last day)."""
     days: set[str] = set()
-    for t1 in t1s:
-        d = date.fromisoformat(t1)
-        days.update(days_between((d - timedelta(before)).isoformat(), (d + timedelta(after)).isoformat()))
+    for start, end in spans:
+        days.update(days_between(start, end))
     return sorted(days)
 
 

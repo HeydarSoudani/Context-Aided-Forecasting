@@ -6,10 +6,10 @@
 
 # The only launcher of build_dataset.py. Run it directly (not through sbatch), from any folder: outside a
 # job it submits itself, named after the run; inside a job (interactive node) it runs in place. Set STAGE
-# (and DATASET for the stages after corpus) below or in the environment:
+# (and DATASET for the stages after pool) below or in the environment:
 #
 #   STAGE=source bash scripts/experiments/run_build_dataset.sh                       # all datasets; needs internet
-#   STAGE=corpus bash scripts/experiments/run_build_dataset.sh                       # all datasets
+#   STAGE=pool bash scripts/experiments/run_build_dataset.sh                       # all datasets
 #   STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh                # rules only, no LLM
 #   STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the judge, on a GPU
 #   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
@@ -23,13 +23,13 @@
 #                                    30 minutes before the job's time limit (or after source.max_hours of
 #                                    the config), so the stage's files are always written; it is
 #                                    resumable: a run that stopped there is simply run again
-#   corpus    4 h   32 CPUs  84 GB   corpus.workers months of forecast-news in memory at once
+#   pool      4 h   32 CPUs  84 GB   pool.workers months of forecast-news in memory at once
 #   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU.
 #                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
 #                                    once grow with them (--llm-workers 0 = auto)
 #   the same stages without BACKEND (rules only): 1 h, 8 CPUs, 32 GB
-#   export    2 h    8 CPUs  16 GB
-# A run that includes source and corpus (STAGE=all, source:corpus) gets the larger of each.
+#   corpus, export   2 h    8 CPUs  16 GB
+# A run that includes source and pool (STAGE=all, source:pool) gets the larger of each.
 #
 # Progress: script_logging/build_<stage>_<jobid>.out (the vLLM server's log: script_logging/vllm_<jobid>.log).
 # How far everything is, at any time, from a login node:
@@ -38,9 +38,9 @@
 SCRIPT=$(realpath "$0")
 [[ -f scripts/_activate.sh ]] || cd "$(dirname "$SCRIPT")/../.." || exit 1
 
-STAGE=${STAGE-source}                      # source | corpus | reference | causes | relevance | filter | export | all | from:to
-DATASET=${DATASET-}                        # for the stages after corpus: openforesight | reform | worldreasoner | drcik | all
-LIMIT=${LIMIT-}                            # for the stages after corpus: empty = all cases left; else the next N not done yet, added to the stage's files
+STAGE=${STAGE-source}                      # source | pool | reference | causes | relevance | corpus | filter | export | all | from:to
+DATASET=${DATASET-}                        # for the stages after pool: openforesight | reform | worldreasoner | drcik | all
+LIMIT=${LIMIT-}                            # for the stages after pool: empty = all cases left; else the next N not done yet, added to the stage's files
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
 MODEL=${MODEL-}                            # empty = the backend's default model (build_dataset.py); else --llm-model
@@ -48,24 +48,23 @@ BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-b
 WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
 MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty = the default of build_dataset.py)
 MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (the same)
-REFERENCE_WINDOW_DAYS=${REFERENCE_WINDOW_DAYS-}   # stage reference: --reference-window-days (the same)
-CAUSES_WINDOW_DAYS=${CAUSES_WINDOW_DAYS-}         # stage causes: --causes-window-days (the same)
-RELEVANCE_WINDOW_DAYS=${RELEVANCE_WINDOW_DAYS-}   # stage relevance: --relevance-window-days (the same)
+DAYS_BEFORE=${DAYS_BEFORE-}                # every stage: --days-before (the same); the stages after pool: not more than the pool was built with
+DAYS_AFTER=${DAYS_AFTER-}                  # every stage: --days-after (the same)
 
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
 case "$STAGE" in
     source)                     D_TIME=26:00:00 D_CPUS=16 D_MEM=32G ;;
-    corpus)                     D_TIME=04:00:00 D_CPUS=32 D_MEM=84G ;;
+    pool)                       D_TIME=04:00:00 D_CPUS=32 D_MEM=84G ;;
     all|source:*|:*)            D_TIME=30:00:00 D_CPUS=32 D_MEM=84G ;;
-    corpus:*)                   D_TIME=16:00:00 D_CPUS=32 D_MEM=84G ;;
-    export)                     D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
+    pool:*)                     D_TIME=16:00:00 D_CPUS=32 D_MEM=84G ;;
+    corpus|export)              D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
 if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
 # does the range STAGE (one stage, all, from:to) include causes or relevance? They do not run without an LLM
-ORDER=(source corpus reference causes relevance filter export)
+ORDER=(source pool reference causes relevance corpus filter export)
 FROM=${STAGE%%:*} TO=${STAGE##*:}
 if [[ "$STAGE" == all ]]; then FROM="" TO=""; fi
 INSIDE=0 NEEDS_LLM=0
@@ -88,7 +87,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,REFERENCE_WINDOW_DAYS=$REFERENCE_WINDOW_DAYS,CAUSES_WINDOW_DAYS=$CAUSES_WINDOW_DAYS,RELEVANCE_WINDOW_DAYS=$RELEVANCE_WINDOW_DAYS" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -110,6 +109,4 @@ python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
     --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
     ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"} \
-    ${REFERENCE_WINDOW_DAYS:+--reference-window-days "$REFERENCE_WINDOW_DAYS"} \
-    ${CAUSES_WINDOW_DAYS:+--causes-window-days "$CAUSES_WINDOW_DAYS"} \
-    ${RELEVANCE_WINDOW_DAYS:+--relevance-window-days "$RELEVANCE_WINDOW_DAYS"}
+    ${DAYS_BEFORE:+--days-before "$DAYS_BEFORE"} ${DAYS_AFTER:+--days-after "$DAYS_AFTER"}

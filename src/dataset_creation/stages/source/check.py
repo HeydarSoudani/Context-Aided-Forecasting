@@ -16,7 +16,7 @@ test cases while still giving their documents. Such a case is kept and taken out
 Task 2 (``task2_excluded = "source/no_answer"``), which needs y to compare with ŷ.
 
 Not required: a question date (stage reference sets T0) or documents (they can come
-from the merged corpus).
+from the merged pool).
 """
 
 import json
