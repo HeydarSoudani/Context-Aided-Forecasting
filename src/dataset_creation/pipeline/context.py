@@ -4,7 +4,9 @@ Stage source removes the invalid cases and writes the others (cases.jsonl). A la
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
 ``write_rows``), and ``read_input`` gives the next stage the cases of source with those rows laid over
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
-marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only.
+marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only. An
+exclusion is final: when a stage that ran again excludes a case, the row a later stage wrote about it
+before is not used. A stage before this one that worked on files that have changed since is named in a warning.
 
 A stage after corpus can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
 done yet (no row of theirs in its file), in the order of source, and adds them to what is done; without
@@ -20,9 +22,11 @@ from pathlib import Path
 from typing import Iterable
 
 from dataset_creation import registry
+from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import Case, Doc
+from utils import console
 from utils.io import iter_jsonl, write_jsonl
 
 
@@ -51,6 +55,9 @@ class StageContext:
         for name in (source, *later):
             if not self.paths.stage_file(name).is_file():
                 raise FileNotFoundError(f"{self.paths.stage_file(name)} missing: run stage {name!r} first")
+        old = [name for name in later if funnel.outdated(self.paths, name)]
+        if old:
+            console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
         cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(source))]
         for name in later:
             apply = registry.stage(name).apply
@@ -58,12 +65,16 @@ class StageContext:
             # a case on the way to Task 2 without a row: that stage has not done it yet
             cases = [c for c in cases if c.task2_excluded is not None or c.case_id in rows]
             for c in cases:
-                if c.case_id in rows:
+                if c.task2_excluded is None:
                     apply(c, rows[c.case_id])
         own = self.paths.stage_file(self.stage)
         done = {row["case_id"] for row in iter_jsonl(own)} if own.is_file() else set()
         cases, self.progress = take(cases, done, self.limit)
         return cases
+
+    def read_documents(self) -> dict[str, Doc]:
+        """doc_id -> the document, of the dataset's own documents (stage source)."""
+        return {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("source"))}
 
     def write_output(self, cases: list[Case]) -> int:
         """Stage source: the cases themselves."""

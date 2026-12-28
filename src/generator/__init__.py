@@ -16,9 +16,9 @@ the config's ``llm`` section once per run, starting its vLLM server when it need
                 ``python -m generator.vllm_server``
 """
 
-from .base import BaseGenerator
+from .base import BaseGenerator, is_item_error
 from .factory import (backend_of, close_shared, create_generator, describe, disable_native_thinking, open_generator,
                       shared)
 
-__all__ = ["BaseGenerator", "create_generator", "disable_native_thinking", "open_generator", "shared", "close_shared",
+__all__ = ["BaseGenerator", "is_item_error", "create_generator", "disable_native_thinking", "open_generator", "shared", "close_shared",
            "backend_of", "describe"]

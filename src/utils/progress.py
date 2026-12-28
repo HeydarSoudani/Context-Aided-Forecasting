@@ -234,6 +234,12 @@ class StepBar:
         self.bar = tqdm(total=total, desc=desc, unit=unit, bar_format=_STEP_FORMAT,
                         dynamic_ncols=True, disable=not self.live)
 
+    def __enter__(self) -> "StepBar":
+        return self
+
+    def __exit__(self, *error) -> None:
+        self.close()
+
     def update(self, n: int = 1) -> None:
         """Thread-safe."""
         with self._lock:

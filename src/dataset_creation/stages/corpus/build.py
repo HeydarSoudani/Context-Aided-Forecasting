@@ -41,7 +41,7 @@ from pathlib import Path
 
 from dataset_creation import registry
 from dataset_creation.corpora.lookup import text_key, url_key
-from dataset_creation.pipeline.paths import STAGES, DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.corpus import select as selection
 from dataset_creation.corpora.merged import CORPUS_FILE, MANIFEST_FILE, SELECTED_FILE
@@ -62,14 +62,14 @@ def dataset_rows(dataset: str):
 
 
 def inputs(external: list[str]) -> dict:
-    """The files a build reads, with their modification time and size."""
+    """The files a build reads (their paths in data_build/), with their modification time and size."""
     files = []
     for dataset in registry.DATASETS:
         p = DatasetPaths(dataset)
         files += [p.docs_file("source"), p.stage_file("source")]
     if "forecast_news" in external:
         files += sorted(selection.SELECTION_DIR.glob("*.jsonl")) + sorted(selection.SELECTION_DIR.glob("*.stats.json"))
-    return {str(f): file_signature(f) for f in files if f.is_file()}
+    return {in_build(f): file_signature(f) for f in files if f.is_file()}
 
 
 def is_current(external: list[str], require_full_selection: bool = True) -> bool:

@@ -4,22 +4,16 @@
 from dataclasses import dataclass, field
 
 from dataset_creation.pipeline.llm_calls import LLMCalls
+from dataset_creation.pipeline.passages import Passage
 from dataset_creation.pipeline.state import StageState
 from dataset_creation.schema import Case, Cause, Target
 
 
 @dataclass
-class Pair:
-    """One document to judge against one target."""
+class Pair(Passage):
+    """One document to judge against one target. ``used``: gold | quote_missing | failed | "" (a grade below 3)."""
 
-    target: Target
-    doc_id: str
-    date: str | None               # None: available by design
-    source: str                    # own (the dataset's document of the case) | corpus (forecast-news)
-    title: str = ""
-    text: str = ""                 # the excerpt the judge reads
-    answer: object = None          # judge.Answer; None: the call failed
-    used: str = ""                 # gold | quote_missing | failed | "" (a grade below 3)
+    target: Target = None          # always given (a field after those with a default needs one)
     copies: list[str] = field(default_factory=list)   # other documents of the case with this text, in the window
 
 

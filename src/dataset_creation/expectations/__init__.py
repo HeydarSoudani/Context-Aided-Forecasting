@@ -20,3 +20,11 @@ it back for the rules of stage reference. Nothing here is generated, and no case
 from utils.paths import RAW_ROOT
 
 ROOT = RAW_ROOT / "expectations"
+
+
+def check_fetched(dataset: str) -> None:
+    """Raises when the folder of the records is not there: without it every case that needs one would
+    silently stay open."""
+    if not ROOT.is_dir():
+        raise FileNotFoundError(f"{ROOT} missing: the outside records the cases of {dataset} need (market prices, forecasts). "
+                                "Set CAF_RAW_ROOT to the folder stage source fetched them into, or run stage 'source'")

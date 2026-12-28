@@ -9,9 +9,8 @@ by ``routing.get_litellm_client``). Every call retries transient failures with e
 ``token_meter``, and turns the reply into text through the helpers of ``generator.base``, so it
 answers like ``VLLMGenerator``.
 
-The async methods do the work; each sync method runs its async twin, on this thread's persistent
-event loop or, when a loop is already running here, on the persistent loop of one shared background
-thread. Loops are never opened and closed per call: LiteLLM caches its async HTTP clients, bound to
+The async methods do the work; each sync method runs its async twin on this thread's persistent
+event loop. Loops are never opened and closed per call: LiteLLM caches its async HTTP clients, bound to
 the loop they were opened on, for every client of the process.
 """
 
@@ -25,7 +24,7 @@ import litellm
 
 from utils.token_meter import TokenMeter
 
-from ..base import T, json_schema_format, parse_structured, reply_text
+from ..base import T, is_context_window_error, json_schema_format, parse_structured, reply_text
 
 logger = logging.getLogger(__name__)
 
@@ -97,18 +96,6 @@ CALL_DEADLINE = 1200.0
 
 # HTTP statuses worth retrying: timeout, conflict, rate limit (5xx too).
 _TRANSIENT_STATUSES = frozenset({408, 409, 429})
-
-
-def is_context_window_error(exc: BaseException) -> bool:
-    """True when *exc* says the prompt does not fit the model's context window.
-
-    Covers LiteLLM's ``ContextWindowExceededError`` and the 400 replies of an
-    OpenAI-compatible server (vLLM says "maximum context length" or "longer
-    than the maximum model length", depending on the version).
-    """
-    text = str(exc).lower()
-    return ("ContextWindowExceededError" in type(exc).__name__
-            or "context length" in text or "maximum model length" in text)
 
 
 def is_transient_error(exc: BaseException) -> bool:
@@ -184,10 +171,6 @@ async def _with_retries(call: Callable[[], Awaitable[Any]], *, attempt_timeout: 
 
 _thread_local = threading.local()
 
-# The loop sync calls made from inside a running loop run on (see _run_sync).
-_bridge_lock = threading.Lock()
-_bridge_loop: Optional[asyncio.AbstractEventLoop] = None
-
 
 def _thread_loop() -> asyncio.AbstractEventLoop:
     """This thread's persistent event loop (created on first use)."""
@@ -196,18 +179,6 @@ def _thread_loop() -> asyncio.AbstractEventLoop:
         loop = _thread_local.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
     return loop
-
-
-def _bridge() -> asyncio.AbstractEventLoop:
-    """The persistent loop of the background thread that runs the sync calls
-    made from inside a running loop (started on first use, a daemon)."""
-    global _bridge_loop
-    with _bridge_lock:
-        if _bridge_loop is None or _bridge_loop.is_closed():
-            loop = asyncio.new_event_loop()
-            threading.Thread(target=loop.run_forever, name="litellm-sync-bridge", daemon=True).start()
-            _bridge_loop = loop
-        return _bridge_loop
 
 
 def _close_loop(loop: asyncio.AbstractEventLoop) -> None:
@@ -238,22 +209,9 @@ def _close_loop(loop: asyncio.AbstractEventLoop) -> None:
     asyncio.set_event_loop(None)
 
 
-def _run_sync(make_coro: Callable[[], Awaitable[Any]]) -> Any:
-    """Run the coroutine ``make_coro()`` to completion from sync code.
-
-    On this thread's persistent loop; or, when a loop is already running on
-    this thread (sync code called from async code), on the shared background
-    loop (``_bridge``), blocking this thread until it is done.
-    """
-    try:
-        running = asyncio.get_running_loop()
-    except RuntimeError:
-        return _thread_loop().run_until_complete(make_coro())
-    bridge = _bridge()
-    if running is bridge:
-        raise RuntimeError("a sync LiteLLMClient method was called from a coroutine on its own background "
-                           "loop: await the async method instead")
-    return asyncio.run_coroutine_threadsafe(make_coro(), bridge).result()
+def _run_sync(coro: Awaitable[Any]) -> Any:
+    """Run a coroutine to completion on this thread's persistent loop."""
+    return _thread_loop().run_until_complete(coro)
 
 
 # ── Client ──────────────────────────────────────────────────────────────────
@@ -300,7 +258,7 @@ class LiteLLMClient:
 
     def complete(self, messages: List[Dict[str, Any]], **kwargs) -> str:
         """Sync version of :meth:`acomplete`."""
-        return _run_sync(lambda: self.acomplete(messages, **kwargs))
+        return _run_sync(self.acomplete(messages, **kwargs))
 
     async def acomplete(self, messages: List[Dict[str, Any]], **kwargs) -> str:
         """The reply text to *messages*."""
@@ -318,7 +276,7 @@ class LiteLLMClient:
 
     def complete_with_structured_output(self, messages: List[Dict[str, Any]], response_format: Type[T], **kwargs) -> T:
         """Sync version of :meth:`acomplete_with_structured_output`."""
-        return _run_sync(lambda: self.acomplete_with_structured_output(messages, response_format, **kwargs))
+        return _run_sync(self.acomplete_with_structured_output(messages, response_format, **kwargs))
 
     async def acomplete_with_structured_output(self, messages: List[Dict[str, Any]], response_format: Type[T],
                                                **kwargs) -> T:

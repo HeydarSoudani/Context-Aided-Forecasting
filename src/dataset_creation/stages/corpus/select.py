@@ -28,6 +28,7 @@ run at once.
 
 import hashlib
 import json
+import logging
 import math
 import os
 import random
@@ -158,11 +159,28 @@ def _quota(w: CaseWindow, month: str, per_month: int) -> int:
     return max(1, math.ceil(per_month * overlap / days))
 
 
+def scored_text(title: str | None, text: str | None, words: int) -> str:
+    """What BM25 scores of an article: its title and the first ``words`` words of its text."""
+    return f"{title or ''}\n{' '.join((text or '').split()[:words])}"
+
+
+def bm25_index(texts: list[str]) -> tuple:
+    """(tokenizer, BM25 index) of the texts, in memory."""
+    import bm25s
+    import Stemmer
+
+    logging.getLogger("bm25s").setLevel(logging.WARNING)
+    tokenizer = bm25s.tokenization.Tokenizer(stemmer=Stemmer.Stemmer("english"), stopwords="en")
+    bm25 = bm25s.BM25()
+    bm25.index(tokenizer.tokenize(texts, update_vocab=True, return_as="ids", show_progress=False), show_progress=False)
+    return tokenizer, bm25
+
+
 def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int = 1) -> dict:
     """Select the articles of one month; writes its rows and stats; returns the stats."""
     import numpy as np
 
-    from dataset_creation.corpora import language, search
+    from dataset_creation.corpora import language
 
     t_start = time.time()
     tag = f"{month}:"
@@ -203,9 +221,9 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
     # 3. topic: in-memory BM25, best articles of each case inside its window
     selected: dict[int, list] = {}
     if articles and cases:
-        texts = [search.scored_text(d.title, d.text, opts["score_words"]) for _, d in articles]
+        texts = [scored_text(d.title, d.text, opts["score_words"]) for _, d in articles]
         say(f"{tag} BM25 index of {len(texts):,} English articles ... [{took()}]")
-        tokenizer, retriever = search.build(texts)
+        tokenizer, retriever = bm25_index(texts)
         del texts
         say(f"{tag} BM25 index done [{took()}]")
         dates = np.array([d.available or day for day, d in articles])

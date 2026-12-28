@@ -45,7 +45,7 @@ from datetime import date, timedelta
 from dataset_creation.corpora import forecast_news, lookup, merged
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, quartiles
-from dataset_creation.pipeline.paths import MERGED_CORPUS
+from dataset_creation.pipeline.paths import MERGED_CORPUS, in_build
 from dataset_creation.schema import DATE_RULE, Case, Doc
 from utils import console
 from utils.io import iter_jsonl, read_json, write_json
@@ -159,7 +159,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample)."""
     cfg = ctx.cfg["corpus"]
     cases = ctx.read_input()
-    docs = {d.doc_id: d for d in (Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source")))}
+    docs = ctx.read_documents()
     selected = merged.selected_for(f"{ctx.dataset}/")
     selects = cfg.get("select", True) and "forecast_news" in (cfg.get("external") or [])
     local = set(forecast_news.local_days()) if selects else None
@@ -187,7 +187,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
         "corpus": {k: manifest.get(k) for k in ("version", "documents", "parts", "duplicates", "cases_with_selection",
                                                  "selection_overlap")}
         | {"selection_months": len(manifest["selection_months"]),
-           "selection_complete": manifest["selection_complete"], "file": str(merged.CORPUS_FILE)},
+           "selection_complete": manifest["selection_complete"], "file": in_build(merged.CORPUS_FILE)},
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),

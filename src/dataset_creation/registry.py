@@ -74,6 +74,22 @@ def module(dataset: str, name: str) -> ModuleType | None:
     return None
 
 
+class DatasetHooks:
+    """What a dataset gives a stage. A subclass (``stages/<stage>/contract.py``) names the dataset's module and
+    holds the default of every part; what the module defines under the same name takes its place."""
+
+    MODULE = ""   # "reference": datasets/<name>/reference.py
+
+    def __init__(self, module: ModuleType | None):
+        for name in vars(type(self)):
+            if not name.startswith("_") and name != "MODULE" and hasattr(module, name):
+                setattr(self, name, getattr(module, name))
+
+    @classmethod
+    def of(cls, dataset: str):
+        return cls(module(dataset, cls.MODULE))
+
+
 def stage(name: str) -> ModuleType:
     """The module that runs stage ``name``."""
     if name not in STAGES:

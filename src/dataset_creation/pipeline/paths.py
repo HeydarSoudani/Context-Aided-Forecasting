@@ -13,6 +13,7 @@ from pathlib import Path
 from dataset_creation.registry import STAGES
 from utils.paths import BUILD_ROOT
 
+
 def stage_folder(stage: str) -> str:
     return f"{STAGES.index(stage)}_{stage}"
 
@@ -20,6 +21,12 @@ def stage_folder(stage: str) -> str:
 def stage_root(stage: str) -> Path:
     """data_build/<n>_<stage>/: what the stage shares at its root, and one folder per dataset."""
     return BUILD_ROOT / stage_folder(stage)
+
+
+def in_build(path: Path) -> str:
+    """A path as a file of data_build/ records it: from the build root, so that the folder can be moved
+    (``BUILD_ROOT / it`` is the file again; one outside the root stays whole)."""
+    return str(path.relative_to(BUILD_ROOT)) if path.is_relative_to(BUILD_ROOT) else str(path)
 
 
 def case_name(case_id: str) -> str:

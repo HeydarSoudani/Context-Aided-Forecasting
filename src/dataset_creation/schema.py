@@ -16,6 +16,7 @@ Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that 
 it out of Task 2 ("reference/no_deviation"); unset means it is still on the way.
 """
 
+import re
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -178,6 +179,10 @@ class Case:
 
     def doc_ids(self) -> list[str]:
         return [r.doc_id for r in self.docs]
+
+    def plain_criteria(self) -> str:
+        """How the question is resolved, on one line, without HTML tags."""
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.resolution_criteria or "")).strip()
 
     def targets(self) -> list[Target]:
         return [t for c in self.causes for t in c.targets()]

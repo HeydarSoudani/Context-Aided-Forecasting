@@ -3,7 +3,7 @@ data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). S
 writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
 
 An entry, in this order:
-  run      when it finished; ``input``, the file it read with its date and size (when that file has
+  run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
            ``progress``, how far a stage after corpus is (cases on the way to Task 2: done before the
            run, new in it, left; pipeline/context.py); ``corpus_version``, of a stage after corpus,
@@ -25,8 +25,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import quantiles
 
-from dataset_creation.pipeline.paths import CORPUS_MANIFEST, STAGES, DatasetPaths, stage_root
-from dataset_creation.registry import NO_CASES
+from dataset_creation.pipeline.paths import CORPUS_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
+from dataset_creation.registry import NO_CASES, writers_before
+from utils.paths import BUILD_ROOT
 from utils.io import file_signature, read_json, write_readable
 
 
@@ -57,7 +58,7 @@ def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path
     return {
         "run": {
             "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            **({"input": {"file": str(input_file), "signature": file_signature(input_file)}} if input_file else {}),
+            **({"input": {"file": in_build(input_file), "signature": file_signature(input_file)}} if input_file else {}),
             **({"corpus_version": corpus_version()} if uses_corpus(stage) else {}),
             **({"progress": progress} if progress else {}),
         },
@@ -106,9 +107,14 @@ def stale(entry: dict) -> bool:
     """Whether the file the stage read, or the corpus it worked on, has changed since it ran."""
     run = entry["run"]
     source = run.get("input")
-    if source and file_signature(Path(source["file"])) != source["signature"]:
+    if source and file_signature(BUILD_ROOT / source["file"]) != source["signature"]:
         return True
     return "corpus_version" in run and run["corpus_version"] != corpus_version()
+
+
+def outdated(paths: DatasetPaths, stage: str) -> bool:
+    """Whether the stage, or one before it that its cases come from, is ``stale`` for this dataset."""
+    return any(entry is not None and stale(entry) for entry in (read(paths, s) for s in (*writers_before(stage), stage)))
 
 
 def quartiles(numbers: list[float]) -> dict | None:

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.state import StageState
 from dataset_creation.schema import Case, Evidence
-from dataset_creation.stages.causes.contract import Miss
+from dataset_creation.stages.causes.contract import Miss, Passage
 
 
 @dataclass
@@ -28,7 +28,7 @@ class Work:
     case: Case
     miss: Miss
     known: str                         # the day the outcome became known
-    passages: list = field(default_factory=list)            # cause_extraction.Passage
+    passages: list[Passage] = field(default_factory=list)
     found: list[Statement] = field(default_factory=list)    # step extract: a cause per quote
     failed: int = 0                    # LLM calls on the case that failed
     done: bool = False                 # it left Task 2: the next steps leave it alone

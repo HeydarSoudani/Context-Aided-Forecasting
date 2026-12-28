@@ -16,7 +16,9 @@ are valid by construction (the schema checked them).
 
 Failed calls are not cached: the next run asks again. Asking again within a run is the generator's
 (src/generator/providers/). When nothing works any more (``STOP_AFTER`` failures in a row, or every call of
-a run, at least ``STOP_ALL``) the run raises: a stage must not write its cases as if they had been read.
+a run, at least ``STOP_ALL``) the run raises: a stage must not write its cases as if they had been read. Once
+the run has an answer, also one of the cache, a failure of the item alone (no valid reply, a prompt too
+long: ``generator.is_item_error``) does not count for this: the model works, and the item would fail every time.
 """
 
 import hashlib
@@ -27,6 +29,7 @@ from typing import Any, Callable, Sequence, TypeVar
 
 from pydantic import BaseModel
 
+from generator import is_item_error
 from utils import console
 from utils.io import iter_jsonl
 
@@ -78,7 +81,13 @@ class LLMCalls:
                 self.cache[row["key"]] = row["answer"]
         self.counts = {"cached": 0, "called": 0, "failed": 0}
         self.errors: dict[str, int] = {}
+        self._service_failed = 0
         self._failed_in_a_row, self._last_error = 0, ""
+        self._answered = False   # the current run has an answer
+        # The model is shared by the steps, stages and datasets of a run, and so is its count of tokens:
+        # what each ``run`` of this object added is summed here.
+        self.tokens: dict[str, int] | None = None
+        self._meter: dict[str, int] = {}
 
     @property
     def gen(self):
@@ -87,7 +96,9 @@ class LLMCalls:
             import generator
             with self._lock:
                 if self._gen is None:
-                    self._gen = generator.shared(self.cfg, say=self.say)
+                    gen = generator.shared(self.cfg, say=self.say)
+                    self._meter = gen.token_meter.snapshot()
+                    self._gen = gen
         return self._gen
 
     def key(self, step: str, messages: list[dict], schema: type[BaseModel]) -> str:
@@ -109,6 +120,7 @@ class LLMCalls:
         if key in self.cache:
             with self._lock:
                 self.counts["cached"] += 1
+                self._answered = True
             return schema.model_validate(self.cache[key])
         gen = self.gen   # a model that does not open ends the run
         try:
@@ -118,14 +130,16 @@ class LLMCalls:
             with self._lock:
                 self.counts["failed"] += 1
                 self.errors[name] = self.errors.get(name, 0) + 1
-                self._failed_in_a_row += 1
+                if not (self._answered and is_item_error(e)):
+                    self._failed_in_a_row += 1
+                    self._service_failed += 1
                 self._last_error = f"{name}: {str(e)[:200]}"
             console.detail(f"{step}: call failed: {name}: {str(e)[:200]}")
             return None
         self._save(key, step, answer.model_dump())
         with self._lock:
             self.counts["called"] += 1
-            self._failed_in_a_row = 0
+            self._answered, self._failed_in_a_row = True, 0
         return answer
 
     def run(self, step: str, items: Sequence[Any], messages_of: Callable[[Any], list[dict]],
@@ -153,7 +167,9 @@ class LLMCalls:
         free = list(range(workers))
         free_lock, done_lock = threading.Lock(), threading.Lock()
         before = dict(self.counts)
-        self._failed_in_a_row = 0
+        self._failed_in_a_row, self._service_failed, self._answered = 0, 0, False
+        if self._gen is not None:
+            self._meter = self._gen.token_meter.snapshot()
         stop = threading.Event()
 
         def work(i: int) -> None:
@@ -177,13 +193,19 @@ class LLMCalls:
                 list(pool.map(work, range(len(items))))
         finally:
             bars.close()
+            self._count_tokens()
         failed, called = (self.counts[k] - before[k] for k in ("failed", "called"))
-        if stop.is_set() or (failed >= STOP_ALL and not called):
+        if stop.is_set() or (self._service_failed >= STOP_ALL and not called):
             raise RuntimeError(f"{step}: stopped, the LLM calls keep failing ({failed} failed, {called} answered; the last: "
                                f"{self._last_error}). The answers so far are in {self.file}: run again to go on from there")
         return out
 
+    def _count_tokens(self) -> None:
+        """Adds what the model's meter counted since ``run`` began (or opened the model)."""
+        if self._gen is not None:
+            now, had = self._gen.token_meter.snapshot(), self.tokens or {}
+            self.tokens = {k: had.get(k, 0) + n - self._meter.get(k, 0) for k, n in now.items()}
+
     def report(self) -> dict:
-        tokens = self._gen.token_meter.snapshot() if self._gen is not None else None
         return {"model": self.model, "workers": self.workers or None, "workers_chosen": self.workers_note or None,
-                **self.counts, "errors": self.errors, "tokens": tokens}
+                **self.counts, "errors": self.errors, "tokens": self.tokens}

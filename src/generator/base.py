@@ -48,6 +48,24 @@ class BaseGenerator(ABC):
         pass
 
 
+def is_context_window_error(exc: BaseException) -> bool:
+    """True when *exc* says the prompt does not fit the model's context window.
+
+    Covers LiteLLM's ``ContextWindowExceededError`` and the 400 replies of an
+    OpenAI-compatible server (vLLM says "maximum context length" or "longer
+    than the maximum model length", depending on the version).
+    """
+    text = str(exc).lower()
+    return ("ContextWindowExceededError" in type(exc).__name__
+            or "context length" in text or "maximum model length" in text)
+
+
+def is_item_error(exc: BaseException) -> bool:
+    """True when *exc* is about one request, not about the service: a reply that is not valid JSON for the schema
+    (``ValueError``: ``parse_structured``), or a prompt past the context window. The same for every backend."""
+    return isinstance(exc, ValueError) or is_context_window_error(exc)
+
+
 # ── Replies ─────────────────────────────────────────────────────────────────
 
 def reply_text(message: Any, finish_reason: str | None = None, model: str | None = None) -> str:

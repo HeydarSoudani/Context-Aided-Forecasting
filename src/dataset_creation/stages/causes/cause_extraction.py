@@ -25,14 +25,13 @@ as ``no_stated_cause``.
 """
 
 from collections import Counter
-from dataclasses import asdict, dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
-from dataset_creation.pipeline.prompts import quoted
 from dataset_creation.pipeline.state import by_grade
 from dataset_creation.schema import Evidence
 from dataset_creation.stages.causes.work import State, Statement, Work
@@ -52,28 +51,9 @@ class Answer(BaseModel):
     causes: list[Reason] = []
 
 
-@dataclass
-class Passage:
-    doc_id: str
-    date: str | None
-    source: str                    # own | corpus | annotation (the dataset's evidence statements)
-    role: str
-    title: str
-    text: str
-    answer: Answer | None = None
-    used: str = ""                 # cause | hint | outcome | cause_missing | cause_quote_missing | failed | "" (not about the outcome)
-    bad_quotes: int = 0            # causes dropped: their quote is not in the passage
-    over_limit: int = 0            # causes dropped: more than ``max_causes``
-
-    def shown(self) -> dict:
-        d = asdict(self)
-        text = d.pop("text")
-        return {**d, "answer": self.answer.model_dump() if self.answer else None, "text": text}
-
-
 def settle(w: Work, limit: int) -> None:
     for p in w.passages:
-        a, text = p.answer, f"{p.title}\n{p.text}"
+        a = p.answer
         if a is None:
             p.used = "failed"
             w.failed += 1
@@ -83,7 +63,7 @@ def settle(w: Work, limit: int) -> None:
             p.used = "hint" if a.grade == HINT else "outcome"
         else:
             given = [r for r in a.causes if r.cause.strip()]
-            valid = [r for r in given if quoted(r.quote, text)]
+            valid = [r for r in given if p.has(r.quote)]
             kept = valid[:limit]
             p.bad_quotes, p.over_limit = len(given) - len(valid), len(valid) - len(kept)
             p.used = "cause" if kept else "cause_quote_missing" if given else "cause_missing"
@@ -96,7 +76,7 @@ def run(state: State) -> None:
     todo = [(w, p) for w in state.todo for p in w.passages]
     answers = state.extract_calls.run("extract", todo, lambda wp: prompt.messages(
         question=wp[0].miss.question, outcome=wp[0].miss.happened,
-        title=wp[1].title or "(no title)", passage=wp[1].text), Answer)
+        title=wp[1].shown_title, passage=wp[1].text), Answer)
     for (_, p), answer in zip(todo, answers):
         p.answer = answer
     for w in state.todo:

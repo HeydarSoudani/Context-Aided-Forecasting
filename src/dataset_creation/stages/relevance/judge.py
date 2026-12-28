@@ -10,7 +10,7 @@ a statement.
 Only a 3 whose quote is in the text makes a gold document. The calls are many, so the answer is short: the grade, and
 the quote only with a 3; no reason. The judge sees the question (what the target refers
 to), the target and the document. It does not see y, y_hat, whether the target is a cause or a development, or, of
-a development, its cause; nor any date: code chose the documents by theirs (pool.py). Two causes can have a
+a development, its cause; nor any date: code chose the documents by theirs (prepare.py). Two causes can have a
 development in the same words: it is judged once. A case without a gold document stays, with a label
 (``Work.pre_t0``), unless calls on it failed: then it leaves Task 2 as ``judge_failed``, until it is run again.
 """
@@ -23,7 +23,6 @@ from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.prompts import quoted
 from dataset_creation.pipeline.state import by_grade
 from dataset_creation.stages.relevance.work import Pair, State
 
@@ -37,7 +36,7 @@ class Answer(BaseModel):
 
 
 def messages(question: str, p: Pair) -> list[dict]:
-    return PROMPT.messages(question=question, statement=p.target.text, title=p.title or "(no title)", passage=p.text)
+    return PROMPT.messages(question=question, statement=p.target.text, title=p.shown_title, passage=p.text)
 
 
 def used(p: Pair) -> str:
@@ -45,7 +44,7 @@ def used(p: Pair) -> str:
         return "failed"
     if p.answer.grade < REPORTED:
         return ""
-    return "gold" if quoted(p.answer.quote, f"{p.title}\n{p.text}") else "quote_missing"
+    return "gold" if p.has(p.answer.quote) else "quote_missing"
 
 
 def run(state: State) -> None:

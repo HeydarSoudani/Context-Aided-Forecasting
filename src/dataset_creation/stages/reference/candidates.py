@@ -1,7 +1,7 @@
 """Stage reference: the documents of a case that may state y_hat, for the judge
 (judge.py: its passages). No search.
 
-A case's candidates come only from what it already has:
+A case's candidates come only from what it already has (corpora/pool.py, as in stages causes and relevance):
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;
   - the forecast-news articles stage corpus selected for it (data_build/1_corpus/selected.jsonl).
 
@@ -17,8 +17,9 @@ Only then the caps: the own documents first (supporting before the others, newes
 ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score from stage
 corpus: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
 event: where expectations are, and where T0 lands), the rest from the whole window, at most
-``max_per_month`` per month (``pick_corpus``). Of the copies of one article (same title) the earliest is
-read, ranked by the best score of them: its date is the day the expectation was stated.
+``max_per_month`` per month (``pick_corpus``). Of the copies of one article (same title and text) the
+earliest with an expectation word is read, ranked by the best score of them: its date is the day the
+expectation was stated.
 
 Each has an excerpt to read (``excerpt``): the whole text up to ``max_doc_chars``, else the
 paragraphs with the most expectation words and question words, in document order.
@@ -30,79 +31,62 @@ selected articles), from which the documents before and after T0 are counted.
 """
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 
-from dataset_creation.corpora.merged import Candidate, Entry, Texts, corpus_index, cue_count, excerpt, question_words, selected_for, title_key
+from dataset_creation.corpora.merged import cue_count, excerpt, question_words, selected_for
+from dataset_creation.corpora.pool import Document, Pool, day_of
+from dataset_creation.pipeline.passages import Passage
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.reference.contract import Hooks
 from utils import console
 from utils.normalize import shift
 
 
-def pick_corpus(rows: list[tuple[str, str, float]], index: dict[str, Entry], inside, skip: set[str], known: str,
-                cfg: dict, reads=None, counts: Counter | None = None) -> list[Candidate]:
-    """The selected articles to read: ``recent_share`` of ``max_corpus_docs`` from the last
+def pick_corpus(found: list[Document], known: str, cfg: dict, reads=None, counts: Counter | None = None) -> list[Document]:
+    """The selected articles to read, of ``found``: ``recent_share`` of ``max_corpus_docs`` from the last
     ``recent_days`` before the outcome was known (where expectations about the event are), the rest
     from the whole window, at most ``max_per_month`` a month; best BM25 score first in each.
-    ``rows``: (doc id, date, score); ``reads(doc_id)``: does the dataset read it for the case (asked
-    only of an article about to be taken; None: all)."""
+    ``reads(document)``: does the dataset read it for the case (asked only of an article about to be
+    taken; None: all)."""
     counts = Counter() if counts is None else counts
-    copies: dict[str, list] = {}   # title -> [best score, date, id] of its earliest copy
-    for i, d, s in rows:
-        e = index.get(i)
-        if e is None or i in skip:
-            continue
-        if not inside(d):
-            counts["corpus_outside_window"] += 1
-            continue
-        if e.cues < cfg["min_cues"]:
-            counts["corpus_without_cues"] += 1
-            continue
-        key = title_key(e.title, i)
-        have = copies.get(key)
-        if have is None:
-            copies[key] = [s, d, i]
-        else:   # a syndicated copy (same title): read once, the earliest, at the best score
-            counts["corpus_copies"] += 1
-            have[0] = max(have[0], s)
-            if (d, i) < (have[1], have[2]):
-                have[1], have[2] = d, i
-    ok = sorted(((i, d, s) for s, d, i in copies.values()), key=lambda r: (-r[2], r[0]))
+    ok = sorted(found, key=lambda d: (-d.best_score, d.doc_id))
     asked: dict[str, bool] = {}
 
-    def read(i: str) -> bool:
+    def read(d: Document) -> bool:
         if reads is None:
             return True
-        if i not in asked:
-            asked[i] = bool(reads(i))
-            counts["corpus_not_for_case"] += not asked[i]
-        return asked[i]
+        if d.doc_id not in asked:
+            asked[d.doc_id] = bool(reads(d))
+            counts["corpus_not_for_case"] += not asked[d.doc_id]
+        return asked[d.doc_id]
 
     total = int(cfg["max_corpus_docs"])
     recent, recent_from = int(total * float(cfg["recent_share"]) + 0.5), shift(known, -int(cfg["recent_days"]))
-    out: list[Candidate] = []
+    out: list[Document] = []
     taken: set[str] = set()
     per_month: dict[str, int] = defaultdict(int)
-    for i, d, _ in ok:
+    for d in ok:
         if len(out) >= recent:
             break
-        if d >= recent_from and read(i):
-            out.append(Candidate(i, d, "corpus", title=index[i].title))
-            taken.add(i)
-            per_month[d[:7]] += 1
-    for i, d, _ in ok:
+        if d.date >= recent_from and read(d):
+            out.append(d)
+            taken.add(d.doc_id)
+            per_month[d.date[:7]] += 1
+    for d in ok:
         if len(out) >= total:
             break
-        if i in taken or per_month[d[:7]] >= cfg["max_per_month"] or not read(i):
+        if d.doc_id in taken or per_month[d.date[:7]] >= cfg["max_per_month"] or not read(d):
             continue
-        per_month[d[:7]] += 1
-        out.append(Candidate(i, d, "corpus", title=index[i].title))
+        per_month[d.date[:7]] += 1
+        out.append(d)
     return out
 
 
-def day_of(doc: Doc, case: Case) -> str | None:
-    """A document's availability date; an undated one available by design is available at the
-    forecast date (``question_start``)."""
-    return doc.available or (case.question_start if doc.available_by_design else None)
+def with_expectation(d: Document, pool: Pool, min_cues: int) -> Document | None:
+    """Of an article and its copies the earliest with ``min_cues`` expectation words, the others as its copies."""
+    group = [d, *d.copies]
+    first = next((x for x in group if pool.index[x.doc_id].cues >= min_cues), None)
+    return None if first is None else replace(first, copies=[x for x in group if x is not first])
 
 
 def load_selected(cases: list[Case], hooks: Hooks) -> dict[str, dict]:
@@ -121,59 +105,53 @@ def case_dates(cases: list[Case], docs: dict[str, Doc], selected: dict[str, dict
     return dates
 
 
-def gather(cases: list[Case], docs: dict[str, Doc], cfg: dict, hooks: Hooks,
-           selected: dict[str, dict], known: dict[str, str]) -> tuple[dict, dict]:
-    """(case_id -> [Candidate], metrics). ``known``: case_id -> the day the outcome became known."""
-    window, max_chars = int(cfg["window_days"]), int(cfg["max_doc_chars"])
+def gather(cases: list[Case], pool: Pool, cfg: dict, hooks: Hooks, known: dict[str, str]) -> tuple[dict, dict]:
+    """(case_id -> [Passage], metrics). ``cases``: as the judge's side gets them (judge.blind); ``pool``: made of the
+    whole cases, so that it knows their outcome documents; ``known``: case_id -> the day the outcome became known."""
+    window, max_chars, min_cues = int(cfg["window_days"]), int(cfg["max_doc_chars"]), int(cfg["min_cues"])
     roles = set(cfg["own_roles"])
-    wanted = {c.case_id: [(r[0], r[1], float(r[2])) for r in (selected.get(c.case_id) or {}).get("docs") or [] if r[1]]
-              for c in cases}
-    index = corpus_index({i for rows in wanted.values() for i, _, _ in rows})
-    texts = Texts(index)
     narrowed = hooks.judge_reads is not Hooks.judge_reads   # the dataset reads only some documents of a case
 
-    picked: dict[str, list[Candidate]] = {}
+    picked: dict[str, list[Passage]] = {}
     counts = Counter()
     bar = console.step_bar(len(cases), "the documents the judge reads", unit="case")
-    try:
+    with bar:
         for case in cases:
             bar.update(1)
             picked[case.case_id] = []
             if not case.t1:
                 continue
-            first, last = shift(case.t1, -window), hooks.latest_date(case, cfg, known[case.case_id])
-            inside = lambda day: day is not None and first <= day <= last   # noqa: E731
+            last = hooks.latest_date(case, cfg, known[case.case_id])
             words = question_words(case)
+            inside = [d for d in pool.own(case, end=last) if d.role in roles]
+            counts["own_outside_window"] += sum(d.role in roles for d in pool.own(case)) - len(inside)
             own = []
-            for ref in case.docs:
-                doc = docs.get(ref.doc_id)
-                if doc is None or ref.role not in roles or not doc.text.strip():
-                    continue
-                day = day_of(doc, case)
-                if day is None or day > last:
-                    counts["own_outside_window"] += 1
-                elif cue_count(f"{doc.title}\n{doc.text}") < cfg["min_cues"]:
+            for d in inside:
+                if cue_count(f"{d.title}\n{d.text}") < min_cues:
                     counts["own_without_cues"] += 1
-                elif not hooks.judge_reads(case, doc.title, doc.text):
+                elif not hooks.judge_reads(case, d.title, d.text):
                     counts["own_not_for_case"] += 1
                 else:
-                    own.append(Candidate(ref.doc_id, day, "own", ref.role, doc.title, excerpt(doc.text, words, max_chars)))
-            own.sort(key=lambda c: (c.role == "supporting", c.date or ""), reverse=True)
+                    own.append(d)
+            own.sort(key=lambda d: (d.role == "supporting", d.date), reverse=True)
             counts["own_over_cap"] += max(0, len(own) - int(cfg["max_own_docs"]))
             own = own[:cfg["max_own_docs"]]
-            corpus = pick_corpus(wanted[case.case_id], index, inside, {c.doc_id for c in own}, known[case.case_id], cfg,
-                                 (lambda i: hooks.judge_reads(case, *texts(i))) if narrowed else None, counts)   # noqa: B023
-            for c in corpus:
-                c.excerpt = excerpt(texts(c.doc_id)[1], words, max_chars)
-            picked[case.case_id] = [c for c in own + corpus if c.excerpt]
+            found = pool.articles(case, shift(case.t1, -window), last, skip={d.doc_id for d in own})
+            copies = sum(len(d.copies) for d in found)
+            with_cues = [first for d in found if (first := with_expectation(d, pool, min_cues))]
+            counts["corpus_outside_window"] += pool.outside(case, shift(case.t1, -window), last)
+            counts["corpus_copies"] += copies
+            counts["corpus_without_cues"] += len(found) - len(with_cues)
+            corpus = pick_corpus(with_cues, known[case.case_id], cfg,
+                                 (lambda d: hooks.judge_reads(case, d.title, d.text)) if narrowed else None, counts)   # noqa: B023
+            passages = [Passage.of(d, excerpt(d.text, words, max_chars)) for d in own + corpus]
+            picked[case.case_id] = [p for p in passages if p.text]
             counts["own"] += len(own)
             counts["corpus"] += len(corpus)
-    finally:
-        bar.close()
-        texts.close()
+
     def part(name: str, reasons: tuple[str, ...]) -> dict:
         return {"read": counts[name], **{r: counts[f"{name}_{r}"] for r in reasons}}
 
-    return picked, {"selected_articles": len(index),
+    return picked, {"selected_articles": len(pool.index),
                     "own": part("own", ("outside_window", "without_cues", "not_for_case", "over_cap")),
-                    "corpus": part("corpus", ("outside_window", "without_cues", "copies", "not_for_case"))}
+                    "corpus": part("corpus", ("outside_window", "copies", "without_cues", "not_for_case"))}

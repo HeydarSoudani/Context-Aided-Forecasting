@@ -3,8 +3,8 @@
 A target (``Case.targets``) is a cause, or a development of a cause. Every cause is looked for, unless its text
 names a day after T0: whether it was there by then is for the documents to show.
 
-  1. pool    the documents of the case: its own and the articles stage corpus selected for it, dated from
-             T0 - window_days (--window-days) to T0 - buffer_days. All of them, no search            (pool.py)
+  1. prepare the documents of the case (corpora/pool.py): its own and the articles stage corpus selected for it,
+             from T0 - window_days (--window-days) to T0 - buffer_days. All of them, no search    (prepare.py)
   2. judge   one call per target and document: how clearly does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
   3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)
@@ -37,10 +37,10 @@ origin), ``llm``, ``to_read``.
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.runner import run_steps
 from dataset_creation.pipeline.state import need_llm
-from dataset_creation.stages.relevance import judge, pool, report
+from dataset_creation.stages.relevance import judge, prepare, report
 from dataset_creation.stages.relevance.report import apply  # noqa: F401  (the pipeline's: the case from its row)
 
 
 def run(ctx) -> StageResult:
     need_llm(ctx)
-    return run_steps(ctx, {"pool": pool.run, "judge": judge.run, "write": report.write})
+    return run_steps(ctx, {"prepare": prepare.run, "judge": judge.run, "write": report.write})

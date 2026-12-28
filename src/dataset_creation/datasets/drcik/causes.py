@@ -12,9 +12,8 @@ made. Report it apart.
 
 import re
 
-from dataset_creation.corpora.merged import Candidate
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.causes.contract import Miss, expected_from
+from dataset_creation.stages.causes.contract import Miss, Passage, expected_from
 
 WENT = {"increase": "increase: on average the series was above its level just before the window",
         "stable": "stable: on average the series was about at its level just before the window",
@@ -29,13 +28,13 @@ def miss(case: Case) -> Miss:
     return Miss(question, WENT.get(y, y), str(case.reference.value), expected_from(case))
 
 
-def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Candidate]:
+def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Passage]:
     out = []
     stated = " ".join(e["evidence"].strip() for e in case.intermediate.get("gt_evidence") or [])
     if stated:
-        out.append(Candidate(f"{case.case_id}/gt_evidence", case.t0, "annotation", "gt_evidence", "What is known about the series", stated))
+        out.append(Passage(f"{case.case_id}/gt_evidence", case.t0, "annotation", "gt_evidence", "What is known about the series", stated))
     for ref in case.docs:
         doc = docs.get(ref.doc_id)
         if doc and ref.role == "supporting" and doc.text.strip():
-            out.append(Candidate(ref.doc_id, case.t0, "own", ref.role, doc.title, doc.text.strip()[:max_chars]))
+            out.append(Passage(ref.doc_id, case.t0, "own", ref.role, doc.title, doc.text.strip()[:max_chars]))
     return out

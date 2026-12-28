@@ -12,18 +12,20 @@ datasets/<name>/reference.py (contract.py) says for each case: found (with dated
 (with a reason) or open. A dataset without rules leaves every case open.
 """
 
-from dataset_creation.schema import Doc
+from dataset_creation.expectations import check_fetched, matches
 from dataset_creation.stages.reference import candidates, report, values
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.work import State, Work
-from utils.io import iter_jsonl
 
 
 def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["reference"]
     cases = ctx.read_input()
     eligible = ctx.eligible(cases)
-    docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
+    matched = {case_id for case_id, m in matches.load(ctx.dataset).items() if m["confirmed"] is not False}
+    if any(c.case_id in matched or hooks.expectations_needed(c) for c in eligible):
+        check_fetched(ctx.dataset)
+    docs = ctx.read_documents()
     selected = candidates.load_selected(eligible, hooks)
     state = State(ctx, cfg, cases, eligible, hooks, docs, selected, candidates.case_dates(eligible, docs, selected))
     for case in eligible:

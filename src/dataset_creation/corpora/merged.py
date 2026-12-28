@@ -12,17 +12,15 @@ the modules that build them.
 
 ``corpus_index`` and ``Texts`` read single documents: through an index made once per corpus version
 (data_build/1_corpus/reference_index/<version>.jsonl: per document its place in corpus.jsonl, its
-expectation words and its title), so a run reads only the articles it needs. A ``Candidate`` is a document
-chosen for a case, with its ``excerpt``: the whole text when it is short, else the best paragraphs. Which
-documents are chosen is each stage's own (reference: candidates.py; causes: prepare.py;
-relevance: pool.py).
+expectation words and its title), so a run reads only the articles it needs. ``excerpt``: what a judge reads
+of a document, the whole text when it is short, else the best paragraphs. The documents of a case between two days: pool.py; which of them are read is each stage's own (reference:
+candidates.py; causes and relevance: prepare.py).
 """
 
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable
 
 from dataset_creation.pipeline.paths import CORPUS_MANIFEST, MERGED_CORPUS
 from dataset_creation.schema import Case
@@ -72,16 +70,6 @@ COPY_SHARE = 0.8   # on the dev corpus, texts of one title share either more (wi
 
 
 @dataclass
-class Candidate:
-    doc_id: str
-    date: str | None
-    source: str                    # own | corpus | annotation (Dr-CiK's evidence statements, stage causes)
-    role: str = ""                 # the dataset's role (own documents)
-    title: str = ""
-    excerpt: str = ""
-
-
-@dataclass
 class Entry:
     """A document of corpus.jsonl in the index: where its row is, its expectation words, its title."""
 
@@ -105,8 +93,8 @@ def question_words(case: Case) -> set[str]:
 
 
 def title_key(title: str, doc_id: str) -> str:
-    """The same for the copies of one article (a wire story in several papers); without a title, the id. Stage
-    reference goes by it alone; the stages after it compare the texts too (``copy_groups``)."""
+    """The same for the copies of one article (a wire story in several papers); without a title, the id. The
+    texts are compared too (corpora/pool.py)."""
     return re.sub(r"\W+", " ", title.lower()).strip() or doc_id
 
 
@@ -115,22 +103,6 @@ def same_text(a: str, b: str) -> bool:
     in the other. A column has one title every week ("Match report & highlights") and another text each time."""
     x, y = (set(WORD.findall((t or "").lower())) for t in (a, b))
     return len(x & y) >= COPY_SHARE * min(len(x), len(y))
-
-
-def copy_groups(ids: Iterable[str], texts: Callable[[str], tuple[str, str]]) -> list[list[str]]:
-    """The documents, those that are copies of one article together (one title, ``same_text``), in the order given."""
-    out: list[list[str]] = []
-    of_title: dict[str, list[list[str]]] = {}
-    for i in ids:
-        title, text = texts(i)
-        groups = of_title.setdefault(title_key(title, i), [])
-        group = next((g for g in groups if same_text(text, texts(g[0])[1])), None)
-        if group is None:
-            groups.append([i])
-            out.append(groups[-1])
-        else:
-            group.append(i)
-    return out
 
 
 def excerpt(text: str, words: set[str], max_chars: int, cues=cue_count) -> str:
@@ -202,25 +174,19 @@ def corpus_index(ids: set[str]) -> dict[str, Entry]:
 
 
 class Texts:
-    """(title, content) of a document of the index, read from its place in corpus.jsonl."""
+    """The text of a document of the index, read from its place in corpus.jsonl."""
 
     def __init__(self, index: dict[str, Entry]):
         self.index, self.file = index, None
 
-    def __call__(self, doc_id: str) -> tuple[str, str]:
+    def __call__(self, doc_id: str) -> str:
         e = self.index.get(doc_id)
         if e is None:
-            return "", ""
+            return ""
         if self.file is None:
             self.file = open(CORPUS_FILE, "rb")
         self.file.seek(e.offset)
-        row = json.loads(self.file.read(e.length))
-        return row.get("title") or "", row.get("content") or ""
-
-    def title(self, doc_id: str) -> str:
-        """The title alone: from the index, without reading the document."""
-        e = self.index.get(doc_id)
-        return e.title if e else ""
+        return json.loads(self.file.read(e.length)).get("content") or ""
 
     def close(self) -> None:
         if self.file is not None:

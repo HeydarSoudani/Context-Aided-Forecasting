@@ -128,7 +128,7 @@ def status(config) -> None:
         days.update(external.days_of(cases, ctx.cfg))
         module = contract.complete(dataset)
         if module is not None:
-            docs = [Doc(**r) for r in iter_jsonl(ctx.paths.docs_file("source"))]
+            docs = list(ctx.read_documents().values())
             lines.append(f"      {dataset:<14} " + module.summary(module.report(cases, docs, complete.options(ctx, module))))
     missing = len(days - have - absent)
     print(f"  3 forecast-news  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the "

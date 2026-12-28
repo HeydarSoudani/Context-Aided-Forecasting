@@ -187,7 +187,7 @@ def show_status(stages: list[str], config: Path) -> None:
             else:
                 run, cases, task2 = entry["run"], entry["cases"], entry["task2"]
                 rows.append([dataset, run["finished"][:16].replace("T", " "),
-                             "-" if not run.get("input") else "CHANGED: run again" if funnel.stale(entry) else "current",
+                             "-" if not run.get("input") else "CHANGED: run again" if funnel.outdated(paths, name) else "current",
                              cases["out"], (run.get("progress") or {}).get("left") or "-", task2["out"],
                              ", ".join(f"{n} {r}" for r, n in {**cases["removed"], **task2["excluded"]}.items()) or "-"])
         if all(r[1] == "not run" for r in rows):

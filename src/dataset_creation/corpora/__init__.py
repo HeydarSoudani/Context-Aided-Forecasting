@@ -4,9 +4,9 @@
     lookup.py           when two documents are the same (URL, else text); documents looked up by URL in
                         that download (no network)
     merged.py           the merged corpus: its files, its documents and their excerpts
-    search.py           BM25, for the selection of stage corpus
+    pool.py             the documents of a case between two days, for the stages after corpus
     language.py         fastText language identification
 
 Downloads live under CAF_CORPUS_ROOT. The merged corpus is built by stage corpus (``stages/corpus/``)
-and read through merged.py.
+and read through merged.py and pool.py.
 """

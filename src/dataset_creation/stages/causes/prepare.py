@@ -1,7 +1,7 @@
 """Stage causes, step prepare: the cases with a y_hat, how their miss is worded (``Hooks.miss``), and the
 passages step extract reads.
 
-The passages of a case are documents it already has, no search: its own (the dataset's, any role) and the
+The passages of a case are documents it already has, no search (corpora/pool.py): its own (the dataset's, any role) and the
 forecast-news articles stage corpus selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``post_days`` later. The date alone does not make a passage one about
 the outcome: step extract gives a 0 to one that is not.
@@ -18,16 +18,14 @@ question, names, and sentences that give a reason about one of them (``REASONS``
 """
 
 import re
-from functools import lru_cache
 
-from dataset_creation.corpora.merged import Candidate, Texts, copy_groups, corpus_index, excerpt, question_words, selected_for
+from dataset_creation.corpora.merged import excerpt, question_words
+from dataset_creation.corpora.pool import Document, Pool, open_pool
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.causes.contract import Hooks
-from dataset_creation.stages.causes.cause_extraction import Passage
+from dataset_creation.schema import Case
+from dataset_creation.stages.causes.contract import Hooks, Passage
 from dataset_creation.stages.causes.work import State, Work
 from utils import console
-from utils.io import iter_jsonl
 from utils.normalize import shift
 
 REASONS = re.compile(
@@ -60,32 +58,27 @@ def share(wanted: set[str], text: str) -> float:
     return sum(n in text for n in wanted) / len(wanted) if wanted else 0.0
 
 
-def own_passages(case: Case, docs: dict[str, Doc], known: str, words: set[str], cfg: dict) -> list[Candidate]:
-    out = []
-    for ref in case.docs:
-        doc = docs.get(ref.doc_id)
-        if doc and doc.text.strip() and doc.available and doc.available >= known:
-            out.append(Candidate(ref.doc_id, doc.available, "own", ref.role, doc.title,
-                                 excerpt(doc.text, words, int(cfg["max_doc_chars"]), reason_counter(words))))
-    return sorted(out, key=lambda c: (c.role != "outcome", c.date))[:int(cfg["max_own_docs"])]
+def own_passages(case: Case, pool: Pool, known: str, words: set[str], cfg: dict) -> list[Passage]:
+    found = sorted(pool.own(case, known, outcome=True), key=lambda d: (d.role != "outcome", d.date))[:int(cfg["max_own_docs"])]
+    return [Passage.of(d, excerpt(d.text, words, int(cfg["max_doc_chars"]), reason_counter(words))) for d in found]
 
 
-def articles(case: Case, rows: list, texts: Texts, known: str, words: set[str], skip: set[str], cfg: dict) -> list[Candidate]:
-    """``rows``: (doc id, date, BM25 score), those of the span only."""
-    asked, answers, top = names(case.question), answer_names(case), max((s for _, _, s in rows), default=0) or 1
-    read = lru_cache(maxsize=None)(texts)
-    found: dict[str, tuple] = {}   # id -> (-score, date, id)
-    for i, day, score in rows:
-        if i not in skip and i in texts.index:
-            have = "\n".join(read(i)).lower()
-            found[i] = (-(score / top + share(asked, have) + share(answers, have)), day, i)
-    # of the copies of an article the earliest, at the best score of them
-    ranked = sorted((min(found[i][0] for i in g), *min(found[i][1:] for i in g)) for g in copy_groups(found, read))
+def articles(case: Case, pool: Pool, known: str, words: set[str], skip: set[str], cfg: dict) -> list[Passage]:
+    found = pool.articles(case, known, shift(known, int(cfg["post_days"])), outcome=True, skip=skip)
+    asked, answers, top = names(case.question), answer_names(case), max((d.best_score for d in found), default=0) or 1
+
+    def score(d: Document) -> float:
+        have = f"{d.title}\n{d.text}".lower()
+        return d.score / top + share(asked, have) + share(answers, have)
+
+    def rank(d: Document) -> tuple:   # of the copies of an article the earliest, at the best score of them
+        return -max(map(score, (d, *d.copies))), d.date, d.doc_id
+    ranked = sorted(found, key=rank)
     total, until = int(cfg["max_corpus_docs"]), shift(known, int(cfg["early_days"]))
-    early = [r for r in ranked if r[1] <= until][:int(total * float(cfg["early_share"]) + 0.5)]
-    chosen = early + [r for r in ranked if r not in early][:total - len(early)]
+    early = [d for d in ranked if d.date <= until][:int(total * float(cfg["early_share"]) + 0.5)]
+    chosen = early + [d for d in ranked if d not in early][:total - len(early)]
     cues = reason_counter(words)
-    return [Candidate(i, day, "corpus", title=title, excerpt=excerpt(text, words, int(cfg["max_doc_chars"]), cues)) for _, day, i in chosen for title, text in (read(i),)]
+    return [Passage.of(d, excerpt(d.text, words, int(cfg["max_doc_chars"]), cues)) for d in chosen]
 
 
 def run(ctx, hooks: Hooks) -> State:
@@ -94,31 +87,17 @@ def run(ctx, hooks: Hooks) -> State:
     llm = ctx.cfg["llm"]
     state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm),
                   *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {})) for step in ("select", "develop")))
-    docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
-    own_choice = {c.case_id: hooks.passages(c, docs, int(cfg["max_doc_chars"])) for c in state.eligible}
-    selected = selected_for(f"{ctx.dataset}/") if any(v is None for v in own_choice.values()) else {}
-    rows = {}
-    for c in state.eligible:
-        known = c.meta["reference"]["known"]
-        found = (selected.get(c.case_id) or {}).get("docs") or [] if own_choice[c.case_id] is None else []
-        rows[c.case_id] = [(r[0], r[1], float(r[2])) for r in found if r[1] and known <= r[1] <= shift(known, int(cfg["post_days"]))]
-    texts = Texts(corpus_index({r[0] for found in rows.values() for r in found}))
     bar = console.step_bar(len(state.eligible), "the documents after the outcome", unit="case")
-    try:
+    with bar, open_pool(ctx, state.eligible) as pool:
         for case in state.eligible:
             known = case.meta["reference"]["known"]
-            picked = own_choice[case.case_id]
+            picked = hooks.passages(case, pool.docs, int(cfg["max_doc_chars"]))
             if picked is None:
                 words = question_words(case) | names(case.question) | answer_names(case)
-                own = own_passages(case, docs, known, words, cfg)
-                picked = own + articles(case, rows[case.case_id], texts, known, words, {c.doc_id for c in own}, cfg)
-            w = Work(case, hooks.miss(case), known)
-            w.passages = [Passage(c.doc_id, c.date, c.source, c.role, c.title, c.excerpt) for c in picked if c.excerpt.strip()]
-            state.works.append(w)
+                own = own_passages(case, pool, known, words, cfg)
+                picked = own + articles(case, pool, known, words, {p.doc_id for p in own}, cfg)
+            state.works.append(Work(case, hooks.miss(case), known, [p for p in picked if p.text.strip()]))
             bar.update(1)
-    finally:
-        bar.close()
-        texts.close()
     state.steps["prepare"] = {
         "cases": len(cases), "on_the_way_to_task2": len(state.eligible),
         "passages": {"own": sum(p.source != "corpus" for w in state.works for p in w.passages),

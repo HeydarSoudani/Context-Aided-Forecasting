@@ -45,9 +45,7 @@ What it can say about its cases (the default is below):
     report(case, t0, days, cfg)     more to record about a chosen T0 (``days``: select.Day)
 """
 
-import re
 from dataclasses import dataclass, field
-from types import ModuleType
 
 from dataset_creation import registry
 from dataset_creation.schema import Case
@@ -107,23 +105,13 @@ def still_open(**info) -> Found:
 
 def default_question(case: Case) -> dict:
     """The default question of the judge: the question and how it is resolved (HTML tags removed)."""
-    criteria = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", case.resolution_criteria or "")).strip()
-    return {"question": case.question.strip(), "criteria": criteria or "(not given)"}
+    return {"question": case.question.strip(), "criteria": case.plain_criteria() or "(not given)"}
 
 
-class Hooks:
+class Hooks(registry.DatasetHooks):
+    MODULE = "reference"
     USE_CORPUS = True
     JUDGE_MAJORITY = False
-
-    def __init__(self, module: ModuleType | None):
-        for name in ("USE_CORPUS", "JUDGE_MAJORITY", "rules", "judge_question", "judge_reads", "judge_value", "framing", "outcome", "unit", "expectations_needed", "known", "earliest_outcome", "fixed_t0",
-                     "latest_date", "report"):
-            if hasattr(module, name):
-                setattr(self, name, getattr(module, name))
-
-    @classmethod
-    def of(cls, dataset: str) -> "Hooks":
-        return cls(registry.module(dataset, "reference"))
 
     @staticmethod
     def rules(case: Case, cfg: dict, docs: dict) -> Found:

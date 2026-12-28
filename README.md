@@ -23,7 +23,7 @@ src/
 │   ├── datasets/<name>/     one package per source dataset, one part per stage: source.py (download, load),
 │   │                        complete.py and its helpers, reference.py (its rules and judge), causes.py
 │   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID;
-│   │                        merged.py: how the merged corpus is read
+│   │                        merged.py: how the merged corpus is read; pool.py: the documents of a case between two days
 │   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
@@ -40,7 +40,7 @@ research/                    reports/, research_notes/, papers/, thesis/: not co
 
 `data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `corpus` read the merged corpus only through `corpora/merged.py`.
+The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `corpus` read the merged corpus only through `corpora/merged.py` and `corpora/pool.py`.
 
 ## Installation
 

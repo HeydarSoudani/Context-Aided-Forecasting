@@ -69,9 +69,10 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
+from dataset_creation.corpora.pool import Pool
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.prompts import quoted
+from dataset_creation.pipeline.passages import Passage as BasePassage
 from dataset_creation.pipeline.state import by_grade as count_grades
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report, select, values
@@ -105,23 +106,16 @@ class Answer(BaseModel):
 
 
 @dataclass
-class Passage:
-    """One passage of one case, as the judge reads it, and what came of it."""
+class Passage(BasePassage):
+    """One passage of one case, as the judge reads it, and what came of it. ``used``: statement | hint | outcome |
+    before_outcome_possible | too_early_to_be_outcome | fact_is_not_y | after_outcome_reported | quote_not_in_passage |
+    stated_as_missing | value_not_usable | failed | ""."""
 
-    id: str                        # "<case_id>|<doc_id>"
-    case_id: str
-    doc_id: str
-    date: str | None
-    source: str                    # own | corpus
-    role: str
-    title: str
-    text: str
-    question: str
-    answer_form: str
+    case_id: str = ""
+    question: str = ""
+    answer_form: str = ""
     dated: bool = True             # the judge is shown the date
-    answer: Answer | None = None
     value: str | None = None       # the answer's value in the question's form
-    used: str = ""                 # statement | hint | outcome | before_outcome_possible | too_early_to_be_outcome | fact_is_not_y | after_outcome_reported | quote_not_in_passage | stated_as_missing | value_not_usable | failed | ""
 
     def shown(self, ran: bool) -> dict:
         """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
@@ -162,14 +156,13 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
         if said:
             asked.append((w, said))
     known = {w.case.case_id: w.known for w, _ in asked}
-    picked, state.steps["judge"]["candidates"] = candidates.gather(
-        [blind(w.case) for w, _ in asked], state.docs, state.cfg, hooks, state.selected, known)
+    with Pool([w.case for w, _ in asked], state.docs, state.selected) as pool:
+        picked, state.steps["judge"]["candidates"] = candidates.gather([blind(w.case) for w, _ in asked], pool, state.cfg, hooks, known)
     out = []
     for w, (question, form) in asked:
         cid, w.asked = w.case.case_id, (question, form)
         dated = hooks.fixed_t0(w.case) is None
-        out.append((w, [Passage(f"{cid}|{c.doc_id}", cid, c.doc_id, c.date, c.source, c.role, c.title, c.excerpt, question, form, dated)
-                        for c in picked[cid]]))
+        out.append((w, [Passage(**vars(p), case_id=cid, question=question, answer_form=form, dated=dated) for p in picked[cid]]))
     return out
 
 
@@ -215,7 +208,7 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
             p.used = "failed"
         elif a.grade < STATED:
             p.used = "hint" if a.grade == HINT else ""
-        elif not quoted(a.quote, f"{p.title}\n{p.text}"):
+        elif not p.has(a.quote):
             p.used = "quote_not_in_passage"
         elif a.stated_as is None:
             p.used = "stated_as_missing"
@@ -299,7 +292,7 @@ def run(state: State) -> None:
         return ", ".join(f"{k} {v}" for k, v in sorted(grades.items(), reverse=True))
 
     state.calls.run("judge", state.passages, lambda p: prompt.messages(
-        question=p.question, answer_form=p.answer_form, title=p.title or "(no title)", passage=p.text,
+        question=p.question, answer_form=p.answer_form, title=p.shown_title, passage=p.text,
         published=f"\nPublished: {p.date or 'unknown'}" if p.dated else ""),
         Answer, on_done=read)
     for w, ps in asked:
