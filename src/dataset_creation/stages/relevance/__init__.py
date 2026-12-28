@@ -4,7 +4,7 @@ A target (``Case.targets``) is a cause, or a development of a cause. Every cause
 names a day after T0: whether it was there by then is for the documents to show.
 
   1. prepare the documents of the case (corpora/pool.py): its own and the articles stage corpus selected for it,
-             from T0 - window_days (--window-days) to T0 - buffer_days. All of them, no search    (prepare.py)
+             from T0 - window_days (--relevance-window-days) to T0 - buffer_days. All of them, no search    (prepare.py)
   2. judge   one call per target and document: how clearly does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
   3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)

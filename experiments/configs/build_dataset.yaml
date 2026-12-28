@@ -66,8 +66,8 @@ defaults:
   reference:
     # the passages the judge reads: the case's own, the articles stage corpus selected for it (no search)
     own_roles: [supporting, unlabelled, distractor]   # never outcome
-    window_days: 365       # candidates dated from T1 - window_days to buffer_days before the outcome was known (<= T1)
-    buffer_days: 2
+    # dated from T1 - window_days (--reference-window-days of build_dataset.py; own documents: no lower bound) ...
+    buffer_days: 2         # ... to buffer_days before the outcome was known (<= T1)
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
     max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
     max_corpus_docs: 20    # ... and selected articles (best BM25 of stage corpus first):
@@ -95,8 +95,7 @@ defaults:
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
     # the passages step extract reads: the case's own documents and its selected articles (no search), dated
-    # from the day the outcome was known
-    post_days: 30          # articles: up to so many days later
+    # from the day the outcome was known; articles: up to post_days later (--causes-window-days of build_dataset.py)
     max_own_docs: 10       # per case: own documents (outcome documents first) ...
     max_corpus_docs: 20    # ... and selected articles:
     early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
@@ -111,7 +110,7 @@ defaults:
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
     # the documents judged: the case's own and its selected articles (no search), all those available
-    # from T0 - window_days (--window-days of build_dataset.py) ...
+    # from T0 - window_days (--relevance-window-days of build_dataset.py) ...
     buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
     max_doc_chars: 5000    # the excerpt the judge reads
 

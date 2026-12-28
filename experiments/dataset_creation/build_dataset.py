@@ -39,26 +39,7 @@ DEFAULT_LLM_MODEL = {"api": "openrouter/qwen/qwen3.8-27b", "vllm": "Qwen/Qwen3.8
 
 
 def main() -> None:
-    stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
-    ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
-    # ── Stage ───────────────────────────────────────────────────────────────
-    ap.add_argument("--stage", default="all", help=f"{', '.join(registry.STAGES)}, 'all', or a range 'from:to'")
-    ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
-    ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
-    # ── Shared ──────────────────────────────────────────────────────────────
-    ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
-    ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
-    ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
-    ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
-    ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
-    # ── Reference ───────────────────────────────────────────────────────────
-    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
-    # ── Causes ──────────────────────────────────────────────────────────────
-    ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
-    ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
-    # ── Relevance ───────────────────────────────────────────────────────────
-    ap.add_argument("--window-days", type=int, default=90, help="stage relevance: judge the documents of the last so many days before T0 (one LLM call per document and target)")
-
+    ap = build_parser()
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -81,14 +62,45 @@ def main() -> None:
         ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
     if args.max_causes < 1 or args.max_developments < 0:
         ap.error("--max-causes must be 1 or more, --max-developments 0 or more")
-    if args.window_days < 1:
-        ap.error("--window-days must be 1 or more")
+    for flag in ("reference_window_days", "causes_window_days", "relevance_window_days"):
+        if getattr(args, flag) < 1:
+            ap.error(f"--{flag.replace('_', '-')} must be 1 or more")
     backend = None if args.llm_backend == "none" else args.llm_backend
     # the run's llm.model, llm.backend and llm.workers: the config does not set them
     llm = {"backend": backend, "model": args.llm_model or DEFAULT_LLM_MODEL.get(backend), "workers": args.llm_workers}
-    limits = {"max_causes": args.max_causes, "max_developments": args.max_developments}
-    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm, "causes": limits, "relevance": {"window_days": args.window_days}}):
+    # the values of the stages' own flags: the config does not set them either
+    overrides = {"llm": llm,
+                 "reference": {"window_days": args.reference_window_days},
+                 "causes": {"max_causes": args.max_causes, "max_developments": args.max_developments, "post_days": args.causes_window_days},
+                 "relevance": {"window_days": args.relevance_window_days}}
+    if runner.run(stages, datasets, args.config, limit=args.limit, overrides=overrides):
         sys.exit(1)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line: the flags of the run, then those of each stage."""
+    stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
+    ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
+    # ── Stage ───────────────────────────────────────────────────────────────
+    ap.add_argument("--stage", default="all", help=f"{', '.join(registry.STAGES)}, 'all', or a range 'from:to'")
+    ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
+    ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
+    # ── Shared ──────────────────────────────────────────────────────────────
+    ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
+    ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
+    ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
+    ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
+    ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
+    # ── Reference ───────────────────────────────────────────────────────────
+    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
+    ap.add_argument("--reference-window-days", type=int, default=365, help="stage reference: look for expectations in the selected articles of the last so many days before T1")
+    # ── Causes ──────────────────────────────────────────────────────────────
+    ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
+    ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
+    ap.add_argument("--causes-window-days", type=int, default=30, help="stage causes: read the selected articles of up to so many days after the outcome was known")
+    # ── Relevance ───────────────────────────────────────────────────────────
+    ap.add_argument("--relevance-window-days", type=int, default=90, help="stage relevance: judge the documents of the last so many days before T0 (one LLM call per document and target)")
+    return ap
 
 
 if __name__ == "__main__":

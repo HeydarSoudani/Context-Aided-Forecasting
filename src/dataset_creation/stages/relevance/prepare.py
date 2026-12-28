@@ -30,7 +30,7 @@ def run(ctx) -> State:
     cfg = ctx.cfg["relevance"]
     first, last = int(cfg["window_days"]), int(cfg["buffer_days"])
     if first < last:
-        raise ValueError(f"--window-days {first}: must be at least relevance.buffer_days ({last})")
+        raise ValueError(f"--relevance-window-days {first}: must be at least relevance.buffer_days ({last})")
     cases = ctx.read_input()
     eligible = ctx.eligible(cases)
     state = State(ctx, cfg, cases, eligible, [Work(c) for c in eligible])
