@@ -13,10 +13,9 @@ Every system.txt has the same parts in the same order: the task in one sentence,
   a statement step    works on the statements a passage judge gave (causes: cause_selection,
                       development_proposal); cause_selection names the ids of those it used
 
-and one order of the reply's keys: what is judged (the ids of a statement step), the reason, the quote,
-then the grade or the decisions, then the value. Wording for several prompts can be written once, in
-shared_prompt_parts.txt (now used by the judge of stage relevance only), and named in a system.txt as ``{shared_<section>}`` (the judge of stage reference
-is older than it and has its own wording: a changed prompt would be asked, and paid, again).
+and one order of the reply's keys: what is judged (the ids of a statement step), the reason, then the grade or
+the decisions, then the quote and the value. The judge of stage reference is older and puts the quote before the
+grade: a changed prompt would be asked, and paid, again. That of stage relevance gives no reason.
 
 The task is worded once, with a file per variant (a dataset) beside the two:
 
@@ -43,7 +42,6 @@ from pathlib import Path
 from string import Template
 
 _SECTION = re.compile(r"^---(\w+)---$", re.MULTILINE)
-SHARED = Path(__file__).with_name("shared_prompt_parts.txt")   # its sections fill {shared_<name>} of a system.txt
 
 
 def sections(path: Path) -> dict[str, str]:
@@ -74,20 +72,13 @@ class Variant:
                 {"role": "user", "content": self.user.substitute(values).strip()}]
 
 
-def _core(folder: Path) -> str:
-    """The folder's system.txt with the shared parts it names (``{shared_<name>}``) filled in."""
-    text = (folder / "system.txt").read_text(encoding="utf-8").strip()
-    shared = sections(SHARED)
-    for name in set(re.findall(r"\{shared_(\w+)\}", text)):
-        if name not in shared:
-            raise ValueError(f"{folder}/system.txt: {SHARED.name} has no section ---{name}---")
-        text = text.replace("{shared_" + name + "}", shared[name])
-    return text
+def _system(folder: Path) -> str:
+    return (folder / "system.txt").read_text(encoding="utf-8").strip()
 
 
 def single(folder: Path) -> Variant:
     """The prompt of a folder without variants: system.txt and user.txt."""
-    return Variant(folder.name, _core(folder), Template((folder / "user.txt").read_text(encoding="utf-8")), {})
+    return Variant(folder.name, _system(folder), Template((folder / "user.txt").read_text(encoding="utf-8")), {})
 
 
 def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = (), parts: tuple[str, ...] = (),
@@ -95,7 +86,7 @@ def variants(folder: Path, fills: dict[str, str], required: tuple[str, ...] = ()
     """Every variant of a folder. ``fills``: section name -> the ``{placeholder}`` of system.txt it fills;
     ``required``: sections every variant has; ``parts``: the names (or ``<name>_<kind>``) of the sections
     the code fills itself; ``skip``: files of the folder that are no variant."""
-    core = _core(folder)
+    core = _system(folder)
     user = Template((folder / "user.txt").read_text(encoding="utf-8"))
     for placeholder in fills.values():
         if "{" + placeholder + "}" not in core:

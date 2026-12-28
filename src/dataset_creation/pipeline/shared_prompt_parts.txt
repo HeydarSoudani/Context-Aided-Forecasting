@@ -1,6 +1,0 @@
----passage_rules---
-- Rely only on the passage. Do not use your own knowledge.
-- Copy every quote exactly from the passage or its title: one sentence, or a part of one, without changing, adding or leaving out a word.
-
----json_output---
-ONLY a raw JSON object, no markdown, no code blocks.

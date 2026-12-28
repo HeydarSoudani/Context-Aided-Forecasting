@@ -48,6 +48,7 @@ BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-b
 WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
 MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty = the default of build_dataset.py)
 MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (the same)
+WINDOW_DAYS=${WINDOW_DAYS-}                # stage relevance: --window-days (the same)
 
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
@@ -85,7 +86,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,WINDOW_DAYS=$WINDOW_DAYS" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -106,4 +107,5 @@ echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${DATA
 python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
     --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
-    ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"}
+    ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"} \
+    ${WINDOW_DAYS:+--window-days "$WINDOW_DAYS"}

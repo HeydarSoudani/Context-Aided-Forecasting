@@ -23,6 +23,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
 | `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
+| `--window-days` | stage `relevance`: judge the documents of the last so many days before T0 (90). One LLM call per document and target, so it sets the cost; a wider window later asks only for the documents it adds. Stage `corpus` selects articles from `T1 - corpus.window_before_days` on, so there are none before that |
 | `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
@@ -31,7 +32,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--limit N` | for the stages after `corpus`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `corpus` always take every case and refuse `--limit` |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES` and `MAX_DEVELOPMENTS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS` and `WINDOW_DAYS` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
 ### The LLMs (`src/generator/`)
 
@@ -82,7 +83,7 @@ Every stage package is built the same way:
 | `contract.py` | what a dataset provides for the stage, with the defaults (`source`, `reference`, `causes`) |
 | `report.py` | what the stage prints and writes (step write), its metrics and sample view, and its part of `--status` |
 
-The later stages read the merged corpus through `corpora/merged.py` and search it through `corpora/search.py`. What they have in common (the state the steps hand on, the last step) is in `pipeline/state.py`.
+The later stages read the merged corpus through `corpora/merged.py`. What they have in common (the state the steps hand on, the last step) is in `pipeline/state.py`.
 
 ### The steps of `source`
 
@@ -230,13 +231,13 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `t
 
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
-| 1 | pool | per target, the documents to judge: the `per_target` best of a BM25 search with its text and the `per_question` best of one with the question alone, dated from T0 - `window_days` to T0 - `buffer_days`. Of a target's, `recent_share` come from the last `recent_days` before T0, as far as there are any. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and count as relevant. The index holds every dated document of the dataset and of forecast-news, so a case's documents do not depend on the other cases of the run; it is made once per corpus version (`1_corpus/search_index/`). Dr-CiK: the case's own documents only | `pool.py`, `corpora/search.py` |
-| 2 | judge | prompt 4, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
+| 1 | pool | the documents of the case: its own and the articles stage `corpus` selected for it, dated from T0 - `--window-days` to T0 - `buffer_days`. All of them, without a search or a cap. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and count as relevant. Dr-CiK: the case's own documents only, whatever their dates | `pool.py` |
+| 2 | judge | prompt 4, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees the question, the target (each cause and each development is given to it as a "statement") and the document; not y, ŷ or any date, nor whether the target is a cause or a development. It answers with the grade alone, and the quote with a 3 | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
-A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). The stage makes up to `per_target + per_question` calls per target, so try it with `--limit` first.
+A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). A gold document of a development says that the development was true, not that it led to the cause; funnel.json counts causes and developments apart. The stage makes one call per target and document, often more than a thousand per case, so try it with `--limit` and a small `--window-days` first.
 
-**The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. Wording that stages share is in `pipeline/shared_prompt_parts.txt`.
+**The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. The prompt of `relevance`, asked most often, asks for no reason.
 
 ### A case never leaves Task 1
 
@@ -317,7 +318,6 @@ data_build/0_source/<dataset>/              cases.jsonl, documents.jsonl, remove
 data_build/1_corpus/corpus.jsonl            the merged corpus (+ selected.jsonl, manifest.json)
 data_build/1_corpus/selection/forecast_news/ the selected forecast-news articles, one file per month
 data_build/1_corpus/reference_index/        where each document is in corpus.jsonl, per corpus version
-data_build/1_corpus/search_index/           the BM25 index of each dataset, per corpus version
 data_build/1_corpus/own_in_forecast_news/   the forecast-news copies of each dataset's documents (selection recall)
 data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
 data_build/2_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,

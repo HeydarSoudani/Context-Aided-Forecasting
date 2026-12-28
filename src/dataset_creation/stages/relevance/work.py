@@ -14,13 +14,13 @@ class Pair:
 
     target: Target
     doc_id: str
-    date: str | None
-    routes: list[str]              # the searches that found it: target | question
+    date: str | None               # None: available by design
+    source: str                    # own (the dataset's document of the case) | corpus (forecast-news)
     title: str = ""
     text: str = ""                 # the excerpt the judge reads
     answer: object = None          # judge.Answer; None: the call failed
     used: str = ""                 # gold | quote_missing | failed | "" (a grade below 3)
-    copies: list[str] = field(default_factory=list)   # other documents of the corpus with this text, in the window
+    copies: list[str] = field(default_factory=list)   # other documents of the case with this text, in the window
 
 
 @dataclass
@@ -48,8 +48,8 @@ class Work:
         return "gold" if any(p.used == "gold" for p in self.pairs) else "no_gold_passage"
 
     def evidence(self, cause: Cause) -> dict:
-        """What was found before T0 of one cause: {"pre_t0": gold | no_gold_passage | no_document (the searches gave
-        nothing to judge) | no_target | judge_failed (none found, but calls on it failed), and
+        """What was found before T0 of one cause: {"pre_t0": gold | no_gold_passage | no_document (the case has
+        none in the window) | no_target | judge_failed (none found, but calls on it failed), and
 
           "by"          of gold, the strongest: cause (a document reports the cause itself) | hypothesised (it
                         reports only a development)

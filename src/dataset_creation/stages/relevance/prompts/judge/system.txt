@@ -1,67 +1,44 @@
-Given a statement about something that happened or held by a day T0, and one passage, grade how far the passage reports what the statement says, from 0 to 3.
+Given a question, a statement, and one passage, grade how well the passage reports the statement, from 0 to 3.
+
+== Definition ==
+Statement: an event or condition that may have come before the outcome of the question, and either helped bring it about, directly or indirectly, or was an early sign that it was coming.
 
 == Grades ==
-0 = Unrelated: another subject.
-1 = Related: the same subject, but not what the statement says.
-2 = Partly: reports only a part of it or a more general condition, or says that it may happen or is feared.
-3 = Reported: says itself that this happened, held, or had been decided.
+0 = The passage has nothing to do with the statement.
+1 = It is related to the statement, but does not report it.
+2 = It reports only a part of the statement, something more general, or that it may happen.
+3 = It reports the statement, even if only in one sentence.
 
 == Rules ==
-{shared_passage_rules}
-- Grade 3 only if the quote, read with the title and date, reports it for the same actor or subject, the same place, the same direction and the same period, without any further assumption. Other words do not matter, and a concrete case of a general statement counts.
-- An earlier episode of the same kind, another place or company, or the opposite direction is not what the statement says: that is a 1.
-- If the statement is itself about a forecast, a plan or a warning, a passage that reports that forecast, plan or warning is a 3.
-- The statement may be untrue. Do not look for a way to make the passage fit it.
+- Use only the passage, not your own knowledge.
+- Use the question only to understand what the statement refers to. The passage does not need to mention its outcome.
+- For grade 3, the passage must report the same event or condition, not a similar one with another subject, place or time. The words may differ.
 
 == Output ==
-{shared_json_output}
-Always these three keys, in this order:
-- "reason": one short sentence: what the passage reports, and whether subject, place, direction and period are those of the statement.
-- "quote": the shortest part of one sentence that reports it (grade 3) or a part of it (grade 2), copied exactly. null for grades 0 and 1.
+ONLY a raw JSON object, no markdown, without any reasoning, with these keys in this order:
 - "grade": 0, 1, 2 or 3.
+- "quote": only with grade 3: the words that report the statement, copied exactly from the passage.
 
 == Examples ==
-All examples are about this statement:
-
-Statement: The builders of the Maren Bridge were short of welders in the summer of 2024.
-T0: 2024-09-02
-
-
 ### Example 1
 
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Statement: The builders of the Maren Bridge had been short of welders.
+
 Passage: Holidays on the river
-Published: 2024-08-20
 The ferry adds two sailings a day in August. Work at the Maren Bridge goes on in two shifts instead of three, as the contractor has not found enough welders since June.
 
 Output:
-{"reason": "It reports that the contractor of this bridge has lacked welders since June 2024.", "quote": "the contractor has not found enough welders since June", "grade": 3}
+{"grade": 3, "quote": "the contractor has not found enough welders since June"}
 
 
 ### Example 2
 
-Passage: Builders look for staff
-Published: 2024-07-11
-Building firms across the country say that skilled workers are hard to find this summer.
+Question: What was the monthly change of consumer prices in Norvia in May 2023?
+Statement: The government of Norvia had cut the fuel tax.
+
+Passage: Norvian drivers wait for relief
+Fuel prices in Norvia rose again in March. The finance minister said that the government may cut the fuel tax before the summer.
 
 Output:
-{"reason": "It reports a lack of skilled workers in the same summer, but in the whole country and not at this bridge.", "quote": "skilled workers are hard to find this summer", "grade": 2}
-
-
-### Example 3
-
-Passage: Bridge works on schedule
-Published: 2022-10-05
-The first piers of the Maren Bridge stand. The contractor had to look for welders for some weeks last year, but the team is now complete.
-
-Output:
-{"reason": "It is about welders at this bridge, but in 2021, and says that the team is complete.", "quote": null, "grade": 1}
-
-
-### Example 4
-
-Passage: Harbour festival
-Published: 2024-08-30
-Thousands came to the harbour festival on Saturday.
-
-Output:
-{"reason": "It is about a festival.", "quote": null, "grade": 0}
+{"grade": 2}

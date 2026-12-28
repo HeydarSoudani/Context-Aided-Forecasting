@@ -15,7 +15,7 @@ the modules that build them.
 expectation words and its title), so a run reads only the articles it needs. A ``Candidate`` is a document
 chosen for a case, with its ``excerpt``: the whole text when it is short, else the best paragraphs. Which
 documents are chosen is each stage's own (reference: candidates.py; causes: prepare.py;
-relevance: pool.py, through a BM25 search of the corpus, search.py).
+relevance: pool.py).
 """
 
 import json
@@ -186,16 +186,6 @@ def _index_file() -> Path:
     if not path.is_file():
         _build_index(path)
     return path
-
-
-def same_title(titles: set[str]) -> dict[str, Entry]:
-    """id -> its ``Entry``, for the documents of the corpus with one of these titles (``title_key``)."""
-    out = {}
-    if titles:
-        for i, offset, length, cues, title in iter_jsonl(_index_file()):
-            if title_key(title, i) in titles:
-                out[i] = Entry(offset, length, cues, title)
-    return out
 
 
 def corpus_index(ids: set[str]) -> dict[str, Entry]:

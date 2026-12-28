@@ -14,7 +14,7 @@ from dataset_creation.stages.relevance.work import Pair, State, Work
 
 def row(w: Work) -> dict:
     """relevance.jsonl: {"case_id", "task2_excluded", "pool" (the documents judged), "gold" (target id -> its
-    gold documents, also the empty ones), "copies" (gold document -> its copies in the corpus), "info"}."""
+    gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}."""
     return {
         "case_id": w.case.case_id, "task2_excluded": w.case.task2_excluded,
         "pool": list(dict.fromkeys(p.doc_id for p in w.pairs)),
@@ -43,8 +43,10 @@ def apply(case: Case, row: dict) -> None:
 
 
 def _shown(p: Pair) -> dict:
-    return {"doc_id": p.doc_id, "date": p.date, "routes": p.routes, "title": p.title, "copies": p.copies, "used": p.used or None,
-            "answer": p.answer.model_dump() if p.answer else None, "text": p.text}
+    """A document as it was judged; without its text when it is about something else (a 0), as most are."""
+    out = {"doc_id": p.doc_id, "date": p.date, "source": p.source, "title": p.title, "copies": p.copies, "used": p.used or None,
+            "answer": p.answer.model_dump() if p.answer else None}
+    return out if p.answer and p.answer.grade == 0 else {**out, "text": p.text}
 
 
 def case_view(w: Work) -> dict:
@@ -86,7 +88,6 @@ def sections(state: State) -> dict:
             "targets": {o: {"all": sum(t.origin == o for _, t in targets),
                             "with_gold": sum(t.origin == o and bool(w.gold(t.target_id)) for w, t in targets)}
                         for o in ("stated", "hypothesised")},
-            "gold_by_route": dict(Counter("+".join(p.routes) for w in state.works for p in w.pairs if p.used == "gold").most_common()),
             "gold_copies": sum(len({i for ids in w.gold_copies.values() for i in ids}) for w in state.works),
             "gold_per_case": quartiles([len({p.doc_id for p in w.pairs if p.used == "gold"}) for w in with_gold]),
         },

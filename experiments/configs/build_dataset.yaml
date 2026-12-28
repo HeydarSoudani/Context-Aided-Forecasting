@@ -57,7 +57,7 @@ defaults:
     background: true            # plus as many random English articles of the same days
     english_min_prob: 0.8       # fastText lid.176 P(English)
     min_words: 50               # shorter articles never enter
-    score_words: 400            # words of an article (after its title) that BM25 scores (also in stage relevance)
+    score_words: 400            # words of an article (after its title) that BM25 scores
     seed: 0                     # background sample
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
                                 #   on the days [its date - n, its date + n] (stages/corpus/coverage.py)
@@ -110,12 +110,9 @@ defaults:
   # ── relevance (stage 4) ─────────────────────────────────────────────────────
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
-    window_days: 365       # the documents searched: available from T0 - window_days ...
+    # the documents judged: the case's own and its selected articles (no search), all those available
+    # from T0 - window_days (--window-days of build_dataset.py) ...
     buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
-    per_target: 10         # documents judged per target: the best of a BM25 search with its text,
-    recent_share: 0.5      #   this share of them from the last recent_days before T0, as far as there are any ...
-    recent_days: 60
-    per_question: 5        # ... and the best of a search with the question alone
     max_doc_chars: 5000    # the excerpt the judge reads
 
   # ── filter (stage 5): designed once stages 1-4 have produced data ───────────

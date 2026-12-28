@@ -56,7 +56,9 @@ def main() -> None:
     # ── Causes ──────────────────────────────────────────────────────────────
     ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
-    
+    # ── Relevance ───────────────────────────────────────────────────────────
+    ap.add_argument("--window-days", type=int, default=90, help="stage relevance: judge the documents of the last so many days before T0 (one LLM call per document and target)")
+
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -79,11 +81,13 @@ def main() -> None:
         ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
     if args.max_causes < 1 or args.max_developments < 0:
         ap.error("--max-causes must be 1 or more, --max-developments 0 or more")
+    if args.window_days < 1:
+        ap.error("--window-days must be 1 or more")
     backend = None if args.llm_backend == "none" else args.llm_backend
     # the run's llm.model, llm.backend and llm.workers: the config does not set them
     llm = {"backend": backend, "model": args.llm_model or DEFAULT_LLM_MODEL.get(backend), "workers": args.llm_workers}
     limits = {"max_causes": args.max_causes, "max_developments": args.max_developments}
-    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm, "causes": limits}):
+    if runner.run(stages, datasets, args.config, limit=args.limit, overrides={"llm": llm, "causes": limits, "relevance": {"window_days": args.window_days}}):
         sys.exit(1)
 
 
