@@ -25,19 +25,20 @@ class Miss:
     question: str
     happened: str        # y
     expected: str        # y_hat
+    expected_from: str = ""   # its kind, the probability its source gave it, and its date
 
 
-def expected(case: Case) -> str:
-    """y_hat with its kind, the probability its source gave it, and its date."""
+def expected_from(case: Case) -> str:
+    """Where y_hat is from: its kind, the probability its source gave it, and its date."""
     r = case.reference
     chance = f", probability {r.probability:.2f}" if r.probability is not None else ""
-    return f"{r.value} ({r.kind}{chance}, on {r.date})"
+    return f"{r.kind}{chance}, on {r.date}"
 
 
 def default_miss(case: Case) -> Miss:
     criteria = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", case.resolution_criteria or "")).strip()
     question = case.question.strip() + (f"\nResolution: {criteria[:MAX_CRITERIA]}" if criteria else "")
-    return Miss(question, str(case.meta["reference"]["y"]), expected(case))
+    return Miss(question, str(case.meta["reference"]["y"]), str(case.reference.value), expected_from(case))
 
 
 class Hooks:

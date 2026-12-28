@@ -1,6 +1,6 @@
 """Stage causes, step develop: what pointed to a cause by T0, its developments V_k. One call per cause of step select.
 
-The model sees one cause, with its quotes and whether it held by T0, the other causes of the case (not to be
+The model sees one cause, with its quotes, the other causes of the case (not to be
 repeated), and everything the passages say led to a cause (E1, E2, ...). It gives up to ``max_developments``
 developments: one of E1, E2, ... (``stated``), or one it proposes (``hypothesised``).
 
@@ -11,7 +11,7 @@ dates.py): it stays, but is not looked for before T0.
 
 A hypothesised development may be untrue, and no call checks it: it counts only once stage relevance finds a
 document from before T0 that reports it. What can be looked for before T0 are the ``targets`` of a cause
-(schema.py): the cause itself when it held before T0, and its developments.
+(schema.py): the cause itself and its developments.
 
 No case leaves here: one with nothing to look for stays, and so does one on which a call failed (``failed`` of its
 row; the next run asks again).
@@ -29,7 +29,6 @@ from dataset_creation.stages.causes.dates import after_t0, later
 from dataset_creation.stages.causes.work import State, Statement, Work, as_id
 
 PROMPT = prompts.single(Path(__file__).parent / "prompts" / "development_proposal")
-HELD = {"yes": "It already held by T0.", "no": "It came after T0.", "unclear": "It is not clear whether it held by T0."}
 
 
 class Proposal(BaseModel):
@@ -51,9 +50,9 @@ def earlier_of(w: Work) -> dict[str, Statement]:
 def messages(w: Work, c: Cause, cfg: dict) -> list[dict]:
     quotes = {plain(e.quote): f'\n    Quote ({e.date or "undated"}): "{e.quote}"' for e in reversed(c.evidence)}
     return PROMPT.messages(
-        question=w.miss.question, happened=w.miss.happened, known=w.known, expected=w.miss.expected, t0=w.case.t0,
+        question=w.miss.question, happened=w.miss.happened, known=w.known, expected=f"{w.miss.expected} ({w.miss.expected_from})", t0=w.case.t0,
         cause=c.text + "".join(reversed(quotes.values())),
-        held=HELD["no" if c.after_t0 else c.held_before_t0],   # a day after T0 in its text settles it
+        held="It came after T0." if c.after_t0 else "It is not known whether it held by T0.",
         others="\n".join(f"- {o.text}" for o in w.case.causes if o is not c) or "(none)",
         earlier="\n".join(f"{i}: {s.shown()}" for i, s in earlier_of(w).items()) or "(none)",
         max_developments=cfg["max_developments"])
@@ -106,5 +105,5 @@ def run(state: State) -> None:
         "causes": len(todo), "failed": sum(a is None for a in answers), "developments": len(found),
         "left_out_repeats_a_cause": repeated,
         "named_a_day_after_t0": sum(bool(d.after_t0) for d in found),
-        "after_t0_without_development": sum(not c.developments for _, c in todo if c.after_t0 or c.held_before_t0 != "yes"),
+        "after_t0_without_development": sum(not c.developments for _, c in todo if c.after_t0),
         "cases_without_target": sum(not w.case.targets() for w in state.todo)}

@@ -32,7 +32,20 @@ Passage: Maren Bridge misses its year-end opening
 The Maren Bridge did not open by the end of the year as the ministry had promised. The opening was put off after inspectors found cracks in the southern ramp in November 2024. The ministry also blamed a shortage of welders. Shop owners on both banks said they would ask for compensation.
 
 Output:
-{"reason": "It says that the opening was put off because of cracks in the ramp and a shortage of welders.", "grade": 3, "causes": [{"quote": "The opening was put off after inspectors found cracks in the southern ramp in November 2024", "cause": "Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024."}, {"quote": "The ministry also blamed a shortage of welders", "cause": "There was a shortage of welders for the Maren Bridge."}]}
+{
+  "reason": "It says that the opening was put off because of cracks in the ramp and a shortage of welders.",
+  "grade": 3,
+  "causes": [
+    {
+      "quote": "The opening was put off after inspectors found cracks in the southern ramp in November 2024",
+      "cause": "Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024."
+    },
+    {
+      "quote": "The ministry also blamed a shortage of welders",
+      "cause": "There was a shortage of welders for the Maren Bridge."
+    }
+  ]
+}
 
 
 ### Example 2
@@ -44,7 +57,11 @@ Passage: New year, old ferry
 With the Maren Bridge still closed at the turn of the year, the ferry carried a record number of cars on Thursday. The contractor changed its management twice last autumn.
 
 Output:
-{"reason": "The changes at the contractor may have delayed the bridge, but the passage does not say so.", "grade": 2, "causes": []}
+{
+  "reason": "The changes at the contractor may have delayed the bridge, but the passage does not say so.",
+  "grade": 2,
+  "causes": []
+}
 
 
 ### Example 3
@@ -56,7 +73,11 @@ Passage: Norvian inflation slows
 Consumer prices in Norvia rose by 0.1% in May, half of what economists had forecast. Transport fell by 0.9% and clothing by 0.4%. Shares rose after the report.
 
 Output:
-{"reason": "It reports the change, but transport and clothing are parts of the figure, not causes of it.", "grade": 1, "causes": []}
+{
+  "reason": "It reports the change, but transport and clothing are parts of the figure, not causes of it.",
+  "grade": 1,
+  "causes": []
+}
 
 
 ### Example 4
@@ -68,4 +89,8 @@ Passage: A century of crossings at Maren
 The first bridge at Maren opened in 1931. It was closed in 1978 because of rust, and ferries have crossed the river since.
 
 Output:
-{"reason": "It is about the closing of an older bridge, not about the opening of this one.", "grade": 0, "causes": []}
+{
+  "reason": "It is about the closing of an older bridge, not about the opening of this one.",
+  "grade": 0,
+  "causes": []
+}

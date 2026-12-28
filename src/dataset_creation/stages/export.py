@@ -4,7 +4,7 @@
     task1/qrels.txt         TREC: qid 0 docid rel
     task2/cases.jsonl       {"id", "question", "t0", "t1", "reference", "answer", "deviation",
                              "causes": [{"id", "text", "developments": [{"id", "text", "origin"}]}], "distractor_causes": [...]}
-    task2/qrels_causes.txt  qid target_id docid rel  (a target: a development, or a cause that held by T0)
+    task2/qrels_causes.txt  qid target_id docid rel  (a target: a development, or a cause)
     task2/qrels.txt         TREC: qid 0 docid rel  (G_c)
     corpus/                 document ids, dates and rebuild metadata (no copyrighted text)
     stats.json              from the dataset's funnel.json of every stage

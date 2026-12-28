@@ -1,6 +1,7 @@
 """Stage relevance (stage 4): the documents from before T0 that report a target of a case, r(d, v).
 
-A target (``Case.targets``) is a cause that held before T0, or a development of a cause.
+A target (``Case.targets``) is a cause, or a development of a cause. Every cause is looked for, unless its text
+names a day after T0: whether it was there by then is for the documents to show.
 
   1. pool    per target, the documents to judge: the best of a BM25 search with the target's text (half of them
              from the weeks before T0), and the best of one with the question alone, dated from T0 -
@@ -30,7 +31,7 @@ Excludes (``task2_excluded = "relevance/<reason>"``):
   judge_failed   no target has a gold document, and LLM calls on the case failed: run again
 
 In funnel.json (``report.sections``): ``steps``, ``result`` (the cases by ``pre_t0`` and by
-``coverage``; the causes by evidence and by when they held; targets and gold documents, by
+``coverage``; the causes by evidence; targets and gold documents, by
 origin; gold by route), ``llm``, ``to_read``.
 """
 

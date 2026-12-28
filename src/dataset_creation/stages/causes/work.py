@@ -19,7 +19,7 @@ class Statement:
     became: str = ""                     # the id of its cause (K1; step select) or its developments (K1.D1, K2.D1; step develop), else why it was dropped
 
     def shown(self) -> str:
-        """As the prompts of steps select and develop show it."""
+        """As the prompt of step develop shows it."""
         return f'{self.text}\n    Quote ({self.evidence.date or "undated"}): "{self.evidence.quote}"'
 
 

@@ -60,14 +60,14 @@ def case_view(w: Work) -> dict:
 
 
 def cause_counts(kept: list[Work]) -> dict:
-    """The causes with and without evidence before T0, by when they held; what the evidence reports; the best
+    """The causes with and without evidence before T0, also by whether they explain the deviation; what the evidence reports; the best
     grade of those whose documents all fell short (many 2s: a strict judge rather than no evidence)."""
     found = [(c, w.evidence(c)) for w in kept for c in w.case.causes]
     return {
         "all": len(found),
         "by_evidence": dict(Counter(e["pre_t0"] for _, e in found).most_common()),
-        "held_before_t0": {h: dict(Counter(e["pre_t0"] for c, e in found if c.held_before_t0 == h).most_common())
-                           for h in ("yes", "no", "unclear")},
+        "explains_deviation": {x: dict(Counter(e["pre_t0"] for c, e in found if c.explains_deviation == x).most_common())
+                               for x in ("yes", "no")},
         "gold_reports": dict(Counter(e["by"] for _, e in found if "by" in e).most_common()),
         "best_grade_without_gold": dict(sorted(Counter(str(e["best_grade"]) for _, e in found if "best_grade" in e).items(), reverse=True))}
 

@@ -1,5 +1,5 @@
-"""Stage causes: does a statement name a day after T0? Steps select and develop ask the model what happened by T0; this
-checks its answers against the dates in the text itself.
+"""Stage causes: does a statement name a day after T0? Then it is not looked for before T0. No LLM:
+only the dates in the text itself count.
 
 Read are a day ("May 27, 2024", "27 May", "2024-05-27"; without a year the one nearest to T0) and a month with its
 year ("June 2024": after T0 when its first day is). A statement about a plan or a forecast may name a later date

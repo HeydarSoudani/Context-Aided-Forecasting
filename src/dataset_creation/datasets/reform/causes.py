@@ -30,4 +30,4 @@ def miss(case: Case) -> Miss:
         return base
     plainly = " In plain words: how fast did its revenue grow, and why?" if "revenue" in asked.group(1) else ""
     return Miss(f"What was {asked.group(1)}?{plainly}", f"the {said.group(1)} ({happened})",
-                base.expected.replace(case.reference.value, expected, 1))
+                expected, base.expected_from)

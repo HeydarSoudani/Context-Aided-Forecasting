@@ -124,21 +124,21 @@ class Cause:
     text: str                      # one sentence, not a restatement of the outcome
     evidence: list[Evidence] = field(default_factory=list)
     sources: int = 0               # documents that state it, the same sentence in several counted once
-    held_before_t0: str = ""       # yes (by T0, that day included) | no | unclear
-    after_t0: str = ""             # a day after T0 its text names: then it is no target, whatever held_before_t0 says
+    explains_deviation: str = ""   # yes | no: a cause of y that does not speak against y_hat; kept, to be told apart
+    after_t0: str = ""             # a day after T0 its text names: then it is no target
     reason: str = ""               # why it speaks for y and against y_hat (the LLM's; only to read)
     developments: list[Development] = field(default_factory=list)
-    gold_doc_ids: list[str] = field(default_factory=list)    # of a cause that held before T0: pre-T0 docs that report it
+    gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs that report the cause itself
 
     def targets(self) -> list["Target"]:
-        """Itself when it held by T0, then its developments; none that names a later day."""
-        return [*([Target(self.cause_id, self.text, "stated")] if self.held_before_t0 == "yes" and not self.after_t0 else []),
+        """Itself, then its developments; none that names a day after T0."""
+        return [*([Target(self.cause_id, self.text, "stated")] if not self.after_t0 else []),
                 *(Target(d.development_id, d.text, d.origin) for d in self.developments if not d.after_t0)]
 
 
 @dataclass(frozen=True)
 class Target:
-    """What stage relevance looks for before T0: a cause that held by then, or a development."""
+    """What stage relevance looks for before T0: a cause or a development."""
 
     target_id: str                 # the id of the cause or the development
     text: str

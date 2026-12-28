@@ -14,7 +14,7 @@ import re
 
 from dataset_creation.corpora.merged import Candidate
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.causes.contract import Miss, expected
+from dataset_creation.stages.causes.contract import Miss, expected_from
 
 WENT = {"increase": "increase: on average the series was above its level just before the window",
         "stable": "stable: on average the series was about at its level just before the window",
@@ -26,7 +26,7 @@ def miss(case: Case) -> Miss:
     question = (f"Did the {m.group(1)} increase, stay stable or decrease from {m.group(2)} to {m.group(3)}, compared with its "
                 "level just before?") if m else case.question
     y = case.meta["reference"]["y"]
-    return Miss(question, WENT.get(y, y), expected(case))
+    return Miss(question, WENT.get(y, y), str(case.reference.value), expected_from(case))
 
 
 def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Candidate]:
