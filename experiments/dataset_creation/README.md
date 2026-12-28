@@ -22,7 +22,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
 | `--dataset` | for the stages after `corpus`: a dataset of `registry.DATASETS`, or `all`. `source` and `corpus` always run on all datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
-| `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case (3) and developments per cause (2) |
+| `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
 | `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
@@ -220,7 +220,7 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its de
 | 4 | develop | prompt 3, one call per cause kept: its developments, first those the passages name (`stated`), then proposed ones (`hypothesised`) | `development_proposal.py` |
 | 5 | write | the files below | `report.py` |
 
-`--max-causes` (per case, default 3) and `--max-developments` (per cause, default 2) set the limits; changing them asks prompt 1 nothing again.
+`--max-causes` (default 3) is the limit per passage in prompt 1 and per case in step select; another value asks every passage again. `--max-developments` (per cause, default 2) does not touch prompt 1.
 
 A case leaves Task 2 as `no_outcome_passage`, `no_stated_cause` or `no_valid_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (no cause held by then and none has a development) stays: `info.targets` of its row is 0. A case with only hypothesised targets stays; `info.stated` of its row is false, which gives the strict subset. The stage does not run with `--llm-backend none`.
 
@@ -337,7 +337,7 @@ A dataset is one package with one part per stage, each written against that stag
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
 5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
-6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`), and `stages/causes/prompts/cause_extraction/<name>.txt`.
+6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`). The prompts are the same for every dataset.
 
 ## Dataset notes
 

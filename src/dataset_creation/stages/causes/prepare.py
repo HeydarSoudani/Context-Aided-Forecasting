@@ -4,7 +4,7 @@ passages step extract reads.
 The passages of a case are documents it already has, no search: its own (the dataset's, any role) and the
 forecast-news articles stage corpus selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``post_days`` later. The date alone does not make a passage one about
-the outcome (a preview can appear on the same day): step extract gives a 0 to one that does not report it.
+the outcome: step extract gives a 0 to one that is not.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
   articles  at most ``max_corpus_docs``, copies (same title and text) read once: ``early_share`` of them from the first

@@ -20,13 +20,14 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
   4. develop    prompt 3, one call per cause kept: its developments                      (development_proposal.py)
   5. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
 
-What a dataset can set: contract.py (``datasets/<name>/causes.py``) and prompts/cause_extraction/<name>.txt. Between
+What a dataset can set: contract.py (``datasets/<name>/causes.py``). The prompts are the same for every dataset. Between
 the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps: it does not run with
---llm-backend none. ``--max-causes`` and ``--max-developments`` do not touch prompt 1: its answers stay valid.
+--llm-backend none. ``--max-causes`` is in prompt 1 too (per passage): another value asks every passage again.
+``--max-developments`` is not.
 
 Excludes (``task2_excluded = "causes/<reason>"``):
-  no_outcome_passage   no passage reports the outcome
-  no_stated_cause      the outcome is reported, but no passage gives a reason for it with a valid quote
+  no_outcome_passage   no passage is about the outcome
+  no_stated_cause      some are, but none gives a cause of it with a valid quote
   no_valid_cause       reasons are given, and step select keeps none
   judge_failed         the case would leave for one of these, but LLM calls on it failed: run again
 A cause without a target stays with its case, as an explanation, and so does a case none of whose causes has

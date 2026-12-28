@@ -54,7 +54,7 @@ def main() -> None:
     # ── Reference ───────────────────────────────────────────────────────────
     ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
     # ── Causes ──────────────────────────────────────────────────────────────
-    ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case")
+    ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
     
     args = ap.parse_args()

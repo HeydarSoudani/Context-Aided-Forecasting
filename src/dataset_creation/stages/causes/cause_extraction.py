@@ -6,22 +6,25 @@ y_hat: few articles say why one answer came true rather than another, and whethe
 is for step select. Nor does it see the date of the passage: code chose the passages by it (prepare.py), and
 step select has it beside each quote.
 
-  0 unrelated     another subject, or the outcome is not reported (a preview, an earlier event)
-  1 outcome only  reports the outcome and gives no reason
-  2 hint          reports the outcome and something that may have played a part, without saying that it did
-  3 explained     says itself what brought the outcome about
+  0 unrelated     not about the outcome
+  1 outcome only  about the outcome, without a cause
+  2 hint          gives a possible cause and does not link it to the outcome
+  3 explained     says what causes or caused the outcome
+
+The grades are about the cause, not about whether the outcome is reported as past: the passages of Dr-CiK look
+ahead to it, and those of the other datasets are from the day it was known on (prepare.py).
 
 The grade is there to find the causes: without it the same model found 44 statements in place of 63 on the
-dev sample. The answer of a 3 has up to three causes: the sentence that gives it as a reason (``quote``) and what
+dev sample. The answer of a 3 has up to ``max_causes`` causes: the sentence that gives it as a reason (``quote``) and what
 happened (``cause``). Then, without an LLM (``settle``): a cause whose quote is not in the passage is dropped
 (``cause_quote_missing`` when none is left), and a 3 that names no cause is ``cause_missing``.
 
-A case with no passage that reports the outcome leaves Task 2 as ``no_outcome_passage``, one without a cause
+A case with no passage about the outcome leaves Task 2 as ``no_outcome_passage``, one without a cause
 as ``no_stated_cause``.
 """
 
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -33,8 +36,7 @@ from dataset_creation.pipeline.state import by_grade
 from dataset_creation.schema import Evidence
 from dataset_creation.stages.causes.work import State, Statement, Work
 
-HERE = Path(__file__).parent / "prompts" / "cause_extraction"
-PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",))
+PROMPT = prompts.single(Path(__file__).parent / "prompts" / "cause_extraction")
 HINT, EXPLAINED = 2, 3
 
 
@@ -58,7 +60,7 @@ class Passage:
     title: str
     text: str
     answer: Answer | None = None
-    used: str = ""                 # cause | hint | outcome | cause_missing | cause_quote_missing | failed | "" (outcome not reported)
+    used: str = ""                 # cause | hint | outcome | cause_missing | cause_quote_missing | failed | "" (not about the outcome)
 
     def shown(self) -> dict:
         d = asdict(self)
@@ -84,7 +86,7 @@ def settle(w: Work) -> None:
 
 
 def run(state: State) -> None:
-    prompt = PROMPTS.get(state.ctx.dataset) or PROMPTS["default"]
+    prompt = replace(PROMPT, system=PROMPT.system.replace("{max_causes}", str(int(state.cfg["max_causes"]))))
     todo = [(w, p) for w in state.todo for p in w.passages]
     answers = state.extract_calls.run("extract", todo, lambda wp: prompt.messages(
         question=wp[0].miss.question, outcome=wp[0].miss.happened,
@@ -99,6 +101,6 @@ def run(state: State) -> None:
     state.steps["extract"] = {
         "passages": len(todo),
         "grades": by_grade(p.answer for _, p in todo),
-        "used": dict(Counter(p.used or "outcome_not_reported" for _, p in todo).most_common()),
+        "used": dict(Counter(p.used or "not_about_outcome" for _, p in todo).most_common()),
         "causes": sum(len(w.found) for w in state.works),
         "cases_with_cause": len(state.todo)}

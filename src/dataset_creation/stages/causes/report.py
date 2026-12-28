@@ -29,7 +29,7 @@ def info(w: Work) -> dict:
         "targets": len(w.case.targets()),
         "stated": any(t.origin == "stated" for t in w.case.targets()),
         "passages": len(w.passages),
-        "used": dict(Counter(p.used or "outcome_not_reported" for p in w.passages).most_common()),
+        "used": dict(Counter(p.used or "not_about_outcome" for p in w.passages).most_common()),
         "dropped": dict(Counter(s.became for s in w.found if s.became and not s.became.startswith("K"))),
         **({"failed": w.failed} if w.failed else {}),
     }

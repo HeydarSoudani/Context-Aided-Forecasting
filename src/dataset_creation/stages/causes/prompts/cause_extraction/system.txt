@@ -1,33 +1,71 @@
-Given a question, its outcome, and one passage, grade how far the passage says why the outcome came about, from 0 to 3.
+Given a question, its outcome, and one passage, grade how clearly the passage states a cause of the outcome, from 0 to 3, and extract the causes it states.
+
+== Definition ==
+Cause: an event or condition that came before the outcome and helped bring it about.
 
 == Grades ==
-0 = Unrelated: another subject, or this outcome is not reported (a preview, a forecast, an earlier event).
-1 = Outcome only: reports this outcome, but gives no reason for it.
-2 = Hint: reports this outcome, and something that may have played a part, without saying that it did.
-3 = Explained: reports this outcome, and says itself what brought it about.
+0 = The passage is not about the outcome.
+1 = It is about the outcome, but gives no cause.
+2 = It gives a possible cause, but does not link it to the outcome.
+3 = It says what causes or caused the outcome.
 
 == Rules ==
-{shared_passage_rules}
-- The passage must report the outcome as something that has happened, for the exact event, quantity and period asked about. If it only looks ahead to it, the grade is 0.
-- Grade 3 only if the quote of the cause, or that quote with the sentence next to it, ties the cause to the outcome ("because", "after", "in response to", "driven by", "citing", ...). Two facts in one passage are not yet a reason: that is a 2.
-- You are asked why the event or the change itself came about. The passage need not mention the question, its options or thresholds.
-- Not a cause: the outcome in other words, its score or size (that the winner beat the other one is who won, not why); something that came after the outcome; a component of a figure ("food prices fell" for an inflation rate); what followed from the outcome; what only changed people's expectations of it.
-- Give at most three causes, the most important first. One cause is one thing: give two reasons of one sentence as two causes.
-{dataset_rules}
-
-== How to word "cause" ==
-{shared_statement_wording}
-- Only the cause, never the outcome with it: from "the crews walked out in protest at the new rosters", the cause is "The company introduced new rosters".
-- The thing itself, not that it was cited: from "officials cited slowing growth", the cause is "Growth was slowing".
+- Use only the passage, not your own knowledge.
+- Give at most {max_causes} different cause(s), the most important first. Do not repeat a cause in other words, and do not join two causes into one.
+- Write each cause as a complete sentence that can be understood without the passage. State only the cause, not the outcome or the source.
 
 == Output ==
-{shared_json_output}
-Always these three keys, in this order:
-- "reason": one short sentence: does the passage report this outcome, and does it say why?
+ONLY a raw JSON object, no markdown, with these keys in this order:
+- "reason": one short sentence explaining the grade.
 - "grade": 0, 1, 2 or 3.
-- "causes": a list, empty for grades 0, 1 and 2. For grade 3, one object per cause:
-  - "quote": the sentence, or part of it, that gives the cause as the reason, copied exactly.
+- "causes": a list, empty unless the grade is 3. One object per cause:
+  - "quote": the words that state the cause, copied exactly from the passage.
   - "cause": the cause, in one sentence of your own.
 
 == Examples ==
-{examples}
+### Example 1
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Outcome: No
+
+Passage: Maren Bridge misses its year-end opening
+The Maren Bridge did not open by the end of the year as the ministry had promised. The opening was put off after inspectors found cracks in the southern ramp in November 2024. The ministry also blamed a shortage of welders. Shop owners on both banks said they would ask for compensation.
+
+Output:
+{"reason": "It says that the opening was put off because of cracks in the ramp and a shortage of welders.", "grade": 3, "causes": [{"quote": "The opening was put off after inspectors found cracks in the southern ramp in November 2024", "cause": "Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024."}, {"quote": "The ministry also blamed a shortage of welders", "cause": "There was a shortage of welders for the Maren Bridge."}]}
+
+
+### Example 2
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Outcome: No
+
+Passage: New year, old ferry
+With the Maren Bridge still closed at the turn of the year, the ferry carried a record number of cars on Thursday. The contractor changed its management twice last autumn.
+
+Output:
+{"reason": "The changes at the contractor may have delayed the bridge, but the passage does not say so.", "grade": 2, "causes": []}
+
+
+### Example 3
+
+Question: What was the monthly change of consumer prices in Norvia in May 2023?
+Outcome: the change was 0.1 percent (less than 0.2)
+
+Passage: Norvian inflation slows
+Consumer prices in Norvia rose by 0.1% in May, half of what economists had forecast. Transport fell by 0.9% and clothing by 0.4%. Shares rose after the report.
+
+Output:
+{"reason": "It reports the change, but transport and clothing are parts of the figure, not causes of it.", "grade": 1, "causes": []}
+
+
+### Example 4
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Outcome: No
+
+Passage: A century of crossings at Maren
+The first bridge at Maren opened in 1931. It was closed in 1978 because of rust, and ferries have crossed the river since.
+
+Output:
+{"reason": "It is about the closing of an older bridge, not about the opening of this one.", "grade": 0, "causes": []}

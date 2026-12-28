@@ -7,9 +7,6 @@
                            (None: the case's own documents and selected articles from the day the outcome
                            was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's
                            documents; ``max_chars``: the longest passage (``max_doc_chars`` of the config)
-
-The wording of step extract can be the dataset's too: prompts/cause_extraction/<name>.txt (its rules and examples;
-else default.txt).
 """
 
 import re
