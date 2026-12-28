@@ -3,7 +3,7 @@
 A target (``Case.targets``) is a cause, or a development of a cause. Every cause is looked for, unless its text
 names a day after T0: whether it was there by then is for the documents to show.
 
-  1. prepare the documents of the case (corpora/pool.py): its own and the articles stage pool selected for it,
+  1. prepare the documents of the case (shared/pool/documents.py): its own and the articles stage pool selected for it,
              from T0 - days_before (--days-before) to T0 - buffer_days. All of them, no search    (prepare.py)
   2. judge   one call per target and document: how clearly does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
@@ -14,7 +14,8 @@ what the case has was chosen by stage pool, with the question only. A gold docum
 development was true, not that it led to the cause: that is the word of stage causes. A development without a gold
 document is dropped: nothing says that it is true. A cause stays: a document from after the outcome states it.
 G_c is the union of the gold documents of the case's targets; their copies are recorded with them (``copies``), and
-stage corpus leaves them out of the corpus of the case, which is exactly the documents judged here. The dataset's own labels of its documents are not used.
+stage corpus leaves them out of the corpus of the case, which is exactly the documents judged here. The dataset's own labels of its documents are not used:
+they are compared with ours afterwards (``against_annotations`` of funnel.json).
 
 A case without a gold document stays on the way to Task 2, with a label: ``info.pre_t0`` of its row is "gold",
 "no_gold_passage" (none of its targets has one) or "no_target" (stage causes found nothing to look for). Whether
@@ -31,7 +32,7 @@ Excludes (``task2_excluded = "relevance/<reason>"``):
 
 In funnel.json (``report.sections``): ``steps``, ``result`` (the cases by ``pre_t0`` and by
 ``coverage``; the causes by evidence; targets and gold documents, by
-origin), ``llm``, ``to_read``.
+origin), ``against_annotations``, ``llm``, ``to_read``.
 """
 
 from dataset_creation.pipeline.funnel import StageResult

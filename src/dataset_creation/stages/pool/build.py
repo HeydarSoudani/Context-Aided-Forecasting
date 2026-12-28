@@ -40,13 +40,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.corpora.lookup import text_key, url_key
+from dataset_creation.external.lookup import text_key, url_key
 from dataset_creation.pipeline.funnel import uses_pool
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.pool import select as selection
 from dataset_creation.windows import Days
-from dataset_creation.corpora.merged import POOL_FILE, MANIFEST_FILE, SELECTED_FILE
+from dataset_creation.shared.pool.store import MANIFEST_FILE, POOL_FILE, SELECTED_FILE
 from utils import console
 from utils.io import file_signature, iter_jsonl, read_json, write_json, write_jsonl
 

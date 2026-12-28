@@ -14,6 +14,9 @@ step extract has a quote that says it. Code also sees to the rest: an id that do
 statement named twice counts once. A statement whose cause is over ``max_causes`` is marked ``over_limit``.
 A cause whose text names a day after T0 is marked (``after_t0``, dates.py): it stays, but is not looked for before T0.
 
+A cause one of whose quotes is of the dataset's own statement of why (``Work.annotated``; Dr-CiK) is marked
+``annotated`` and comes first among those with its label. That can move another over ``max_causes``: ``moved_out`` counts them.
+
 A case leaves Task 2 here only when the call on it failed (``judge_failed``: run again).
 """
 
@@ -62,14 +65,19 @@ def settle(w: Work, a: Answer, cfg: dict) -> None:
         if members:
             groups.append((members, g.explains_deviation, (g.reason or "").strip()))
     groups += [([s], "", "") for s in left.values()]   # those the answer leaves out
-    for members, explains, reason in groups:
-        became = f"K{len(w.case.causes) + 1}" if len(w.case.causes) < int(cfg["max_causes"]) else "over_limit"
+    limit, annotated = int(cfg["max_causes"]), [any(s.evidence.doc_id in w.annotated for s in members) for members, *_ in groups]
+    labels = [explains for _, explains, _ in groups]   # in the order yes, no, "": an annotated cause stays with its label
+    order = sorted(range(len(groups)), key=lambda i: (labels.index(labels[i]), not annotated[i]))
+    w.moved_out = sum(i < limit for i in order[limit:])
+    groups, annotated = [groups[i] for i in order], [annotated[i] for i in order]
+    for (members, explains, reason), noted in zip(groups, annotated):
+        became = f"K{len(w.case.causes) + 1}" if len(w.case.causes) < limit else "over_limit"
         for s in members:
             s.became = became
         if became.startswith("K"):
             w.case.causes.append(Cause(
                 became, members[0].text, [s.evidence for s in members], sources(members), explains,
-                after_t0=after_t0(members[0].text, w.case.t0), reason=reason))
+                after_t0=after_t0(members[0].text, w.case.t0), reason=reason, annotated=noted))
 
 
 def run(state: State) -> None:
@@ -86,3 +94,5 @@ def run(state: State) -> None:
     state.steps["select"] = {"cases": len(todo), "statements": dict(became.most_common()), "causes": len(causes),
                              "explains_deviation": dict(Counter(c.explains_deviation or NO_LABEL for c in causes).most_common()),
                              "named_a_day_after_t0": sum(bool(c.after_t0) for c in causes)}
+    if any(w.annotated for w in todo):
+        state.steps["select"] |= {"annotated": sum(c.annotated for c in causes), "moved_out": sum(w.moved_out for w in todo)}

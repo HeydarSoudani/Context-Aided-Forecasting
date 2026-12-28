@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Callable
 
-from dataset_creation.corpora.merged import Texts, pool_index, same_text, selected_for, title_key
+from dataset_creation.shared.pool.store import Texts, pool_index, selected_for
+from dataset_creation.shared.text import same_text, title_key
 from dataset_creation.schema import Case, Doc
 
 
@@ -70,7 +71,7 @@ def without_copies(documents: Iterable[Document]) -> list[Document]:
 
 class Pool:
     def __init__(self, cases: Iterable[Case], docs: dict[str, Doc], selected: dict[str, dict]):
-        """``docs``: the dataset's documents; ``selected``: case_id -> its row of selected.jsonl (merged.selected_for)."""
+        """``docs``: the dataset's documents; ``selected``: case_id -> its row of selected.jsonl (store.selected_for)."""
         self.docs = docs
         self.rows = {c.case_id: [r for r in (selected.get(c.case_id) or {}).get("docs") or [] if r[1]] for c in cases}
         self.outcomes = {c.case_id: {r.doc_id for r in c.docs if r.role == "outcome"} for c in cases}

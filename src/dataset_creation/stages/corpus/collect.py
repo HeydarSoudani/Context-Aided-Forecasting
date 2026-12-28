@@ -2,12 +2,12 @@
 checks (``all_judged``, ``in_window``) raise: what they find would be a fault of stage relevance, not of the case.
 """
 
-from dataset_creation.corpora.merged import Texts, pool_index
+from dataset_creation.shared.pool.store import Texts, pool_index
 from dataset_creation.pipeline import funnel
 from dataset_creation.schema import Case
 from dataset_creation.stages.corpus.work import State
+from dataset_creation.windows import before_t0
 from utils.io import iter_jsonl
-from utils.normalize import shift
 
 
 def all_judged(row: dict) -> None:
@@ -22,7 +22,7 @@ def all_judged(row: dict) -> None:
 
 def in_window(case: Case, ids: list[str], about: dict[str, dict], before: int, buffer: int) -> None:
     """Raises when a document is from outside the days stage relevance judges."""
-    first, last = shift(case.t0, -before), shift(case.t0, -buffer)
+    first, last = before_t0(case.t0, before, buffer)
     wrong = [i for i in ids if not about[i]["available_by_design"] and not first <= (about[i]["date"] or "") <= last]
     if wrong:
         raise RuntimeError(f"{case.case_id}: {len(wrong)} documents are not from {first} .. {last}: {wrong[:3]}")

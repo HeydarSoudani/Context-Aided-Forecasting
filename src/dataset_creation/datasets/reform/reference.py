@@ -29,7 +29,7 @@ not used.
 The questions ask for the change from the previous period, as a range or as "at least x". What is
 expected is a level or a change, so it is put in the question's options with the release's own numbers:
 the previous value is the resolved value less its change (``intermediate.resolution``).
-  Kalshi     P(at least x) from the ladder of "above <strike>" markets (expectations/survival.py) gives
+  Kalshi     P(at least x) from the ladder of "above <strike>" markets (external/expectations/survival.py) gives
              each option's probability; the day's expectation is the most probable one. Fed funds: the
              monthly average follows from the rate before the meeting, the day of the meeting, and the
              probability of each new rate. Gasoline: Kalshi's figure is AAA's price on the last day of the
@@ -63,8 +63,9 @@ from functools import lru_cache
 
 import yaml
 
-from dataset_creation.expectations import guidance, kalshi, official
-from dataset_creation.expectations.survival import Survival
+from dataset_creation.datasets.reform import guidance
+from dataset_creation.external.expectations import kalshi, official
+from dataset_creation.external.expectations.survival import Survival
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import values
 from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open
@@ -96,7 +97,7 @@ def _before(month: str) -> str:
 
 
 def expectations_needed(case: Case) -> dict[str, set]:
-    """What to fetch for the case (expectations/fetch.py)."""
+    """What to fetch for the case (external/expectations/fetch.py)."""
     family, month, out = _family(case), _month(case) if case.meta["finance"]["category"] != "corporate_earnings" else "", {}
     if family in KALSHI:
         out["kalshi"] = {(KALSHI[family], month)}

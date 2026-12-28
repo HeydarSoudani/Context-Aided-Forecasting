@@ -12,7 +12,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dataset_creation.corpora.merged import Texts, content_words, excerpt, pool_index
+from dataset_creation.shared.pool.store import Texts, pool_index
+from dataset_creation.shared.text import content_words, excerpt
 from dataset_creation.pipeline.paths import DatasetPaths, case_name
 from dataset_creation.pipeline.state import StageState
 from utils.io import iter_jsonl, read_json

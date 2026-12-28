@@ -6,6 +6,6 @@
                 runs recovered (articles.jsonl, log.jsonl): runs resume and add up
 
 The requests themselves (throttle, retries, URL forms): utils/web.py. The same documents looked up in
-our forecast-news download, without network: corpora/lookup.py. What is specific to a dataset is in
+our forecast-news download, without network: external/lookup.py. What is specific to a dataset is in
 ``datasets/<name>/complete.py``: which documents, how a fetched page is verified, which passes run.
 """

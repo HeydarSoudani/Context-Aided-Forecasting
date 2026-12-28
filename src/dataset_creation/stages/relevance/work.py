@@ -4,9 +4,9 @@
 from dataclasses import dataclass, field
 
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.passages import Passage
+from dataset_creation.shared.passages import Passage
 from dataset_creation.pipeline.state import StageState
-from dataset_creation.schema import Case, Cause, Target
+from dataset_creation.schema import ORIGINS, Case, Cause, Target
 
 
 @dataclass
@@ -45,15 +45,15 @@ class Work:
         """What was found before T0 of one cause: {"pre_t0": gold | no_gold_passage | no_document (the case has
         none in the window) | no_target | judge_failed (none found, but calls on it failed), and
 
-          "by"          of gold, the strongest: cause (a document reports the cause itself) | hypothesised (it
-                        reports only a development)
+          "by"          of gold, the strongest: cause (a document reports the cause itself) | both, annotated,
+                        hypothesised (it reports only a development, of this origin)
           "best_grade"  of no_gold_passage: the best grade a document got (3: its quote was not in the text)}."""
         origins = {t.target_id: "cause" if t.target_id == cause.cause_id else t.origin for t in cause.targets()}
         if not origins:
             return {"pre_t0": "no_target"}
         found = {origins[i] for i in origins if self.gold(i)}
         if found:
-            return {"pre_t0": "gold", "by": next(o for o in ("cause", "hypothesised") if o in found)}
+            return {"pre_t0": "gold", "by": next(o for o in ("cause", *ORIGINS[1:]) if o in found)}
         pairs = [p for p in self.pairs if p.target.target_id in origins]
         if not pairs:
             return {"pre_t0": "no_document"}

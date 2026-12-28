@@ -102,6 +102,9 @@ class Evidence:
     date: str | None = None        # the document's availability date
 
 
+# Where a target is from: a cause is stated by a document; a development is one of the others (``Development.origin``).
+ORIGINS = ("stated", "both", "annotated", "hypothesised")
+
 NO_LABEL = "no_label"   # in counts: a cause without ``explains_deviation``
 
 
@@ -112,10 +115,12 @@ class Development:
 
     development_id: str            # "<cause_id>.D1"
     text: str
-    origin: str                    # hypothesised: an LLM proposed it, no document was read for it
+    origin: str                    # hypothesised: an LLM proposed it, no document was read for it | annotated: an event of the
+    #                                dataset's annotations, linked to the cause by an LLM | both
     link: str = ""                 # how it led to the cause or pointed to it, in one sentence
     after_t0: str = ""             # a day after T0 its text names (stages/causes/dates.py): then it is no target
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1
+    lead: str = ""                 # of an annotated one, the id of the event (shared/leads.py)
 
 
 @dataclass
@@ -131,6 +136,7 @@ class Cause:
     reason: str = ""               # of that label (the LLM's; only to read)
     developments: list[Development] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs that report the cause itself
+    annotated: bool = False        # quoted from the dataset's own statement of why
 
     def targets(self) -> list["Target"]:
         """Itself, then its developments; none that names a day after T0."""
@@ -144,7 +150,7 @@ class Target:
 
     target_id: str                 # the id of the cause or the development
     text: str
-    origin: str                    # stated (a cause) | hypothesised (a development)
+    origin: str                    # one of ORIGINS
 
 
 def _cause(d: dict) -> Cause:

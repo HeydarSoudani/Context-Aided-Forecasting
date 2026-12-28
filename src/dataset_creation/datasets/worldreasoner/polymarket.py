@@ -4,7 +4,7 @@ Their ids carry the Polymarket market (condition) id (72 single markets) or even
 multi-outcome events). ``fetch`` gets the wording from Polymarket's public Gamma API into
 data_raw/worldreasoner/recovered/markets.jsonl; ``fetch_prices`` the daily price of every outcome
 over the market's life from its data API into prices.jsonl (one row per outcome token). Both ask
-through the client of expectations/polymarket.py. ``apply``
+through the client of external/expectations/polymarket.py. ``apply``
 fills the question, the criteria (the market's description) and the options (its outcomes) of the
 cases, marks them ``meta.hydrated_from = "polymarket"``, and puts the prices in
 ``meta.market.prices``: {option: [[day, price], ...]}. A price is the market's probability of the
@@ -20,7 +20,7 @@ from collections import defaultdict
 from datetime import date
 
 from dataset_creation.datasets.worldreasoner import OUT
-from dataset_creation.expectations.polymarket import DAY, GAMMA, Client, stamp
+from dataset_creation.external.expectations.polymarket import DAY, GAMMA, Client, stamp
 from dataset_creation.schema import Case
 from utils import console
 from utils.io import append_jsonl, iter_jsonl

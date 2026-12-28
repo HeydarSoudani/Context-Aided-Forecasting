@@ -1,5 +1,5 @@
 """Requests to the outside: a throttle, GET with retries, the forms of a page's URL, and a check of
-which services this machine reaches. (The Wayback captures of a page: stages/source/recovery/wayback.py.)
+which services this machine reaches. (The Wayback captures of a page: external/recovery/wayback.py.)
 """
 
 import re

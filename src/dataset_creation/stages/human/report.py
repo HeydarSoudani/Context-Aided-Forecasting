@@ -244,8 +244,9 @@ def write(state: State) -> StageResult:
     everyone = {n: a for n, a in answers.read_all().items() if a}
     began = {n: min(r["time"] for r in a.values()) for n, a in everyone.items()}
     code = {n: f"A{i}" for i, n in enumerate(sorted(everyone, key=lambda n: began[n]), 1)}   # as they go into a paper
-    datasets = [d for d in registry.DATASETS if files(DatasetPaths(d))["items"].is_file()]
-    populations = {d: read_json(files(DatasetPaths(d))["population"]) for d in datasets if files(DatasetPaths(d))["population"].is_file()}
+    of = {d: files(DatasetPaths(d)) for d in registry.DATASETS}
+    datasets = [d for d in of if of[d]["items"].is_file()]
+    populations = {d: read_json(of[d]["population"]) for d in datasets if of[d]["population"].is_file()}
     own = collect([ctx.dataset], everyone)
     numbers = measure(own, populations)
     write_jsonl(at["disagreements"], to_look_at(own))

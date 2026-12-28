@@ -14,8 +14,7 @@ from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
-from dataset_creation.pipeline.paths import POOL_ROOT
-from dataset_creation.corpora.merged import POOL_FILE, MANIFEST_FILE
+from dataset_creation.shared.pool.store import MANIFEST_FILE, POOL_FILE, POOL_ROOT
 from utils.io import iter_jsonl, write_jsonl
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),

@@ -69,10 +69,11 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
-from dataset_creation.corpora.pool import Pool
+from dataset_creation.shared.pool.documents import Pool
+from dataset_creation.shared.leads import EXPECTATION, leads_of
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.passages import Passage as BasePassage
+from dataset_creation.shared.passages import Passage as BasePassage
 from dataset_creation.pipeline.state import by_grade as count_grades
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import candidates, report, select, values
@@ -156,8 +157,11 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
         if said:
             asked.append((w, said))
     known = {w.case.case_id: w.known for w, _ in asked}
+    # which documents to read first, from the annotations: used by code only, the judge is not told
+    leads = {w.case.case_id: leads_of(w.case, EXPECTATION) for w, _ in asked}
     with Pool([w.case for w, _ in asked], state.docs, state.selected) as pool:
-        picked, state.steps["judge"]["candidates"] = candidates.gather([blind(w.case) for w, _ in asked], pool, state.cfg, hooks, known)
+        picked, state.steps["judge"]["candidates"] = candidates.gather(
+            [blind(w.case) for w, _ in asked], pool, state.cfg, hooks, known, leads)
     out = []
     for w, (question, form) in asked:
         cid, w.asked = w.case.case_id, (question, form)

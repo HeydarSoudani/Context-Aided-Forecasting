@@ -1,7 +1,7 @@
 """Stage reference: what a market expected each day, from the daily prices of its options. For the
 rules of any dataset (one expectation a day, ``daily``)."""
 
-from dataset_creation.expectations import matches
+from dataset_creation.external.expectations import matches
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import values
 from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open

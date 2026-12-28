@@ -8,7 +8,7 @@ came before each of them (their developments V_k).
   target        what stage relevance looks for before T0: a cause or a development; never one
                 whose text names a later day (dates.py)
 
-No cause is ever generated: each has a quote, checked by code. A development always is. The
+No cause is ever generated: each has a quote, checked by code. One of step develop always is. The
 two levels follow the test collection of T. Pazera's thesis (section 3.3.2), without what is of its domain.
 
   1. prepare    the cases with a y_hat, how their miss is worded, and the passages to read: the case's
@@ -18,7 +18,9 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
   3. select     prompt 2, one call per case: those that say the same put together, and labelled: do they
                 explain y rather than y_hat? A "no" is kept, and so is one the answer leaves out                             (cause_selection.py)
   4. develop    prompt 3, one call per case: the developments of each cause              (development_proposal.py)
-  5. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
+  5. link       prompt 4, one call per case that has any: which events the dataset annotated are a development
+                of which cause (``annotated``); added to those of step develop          (event_link.py)
+  6. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
 
 What a dataset can set: contract.py (``datasets/<name>/causes.py``). The prompts are the same for every dataset. Between
 the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps: it does not run with
@@ -41,7 +43,7 @@ In funnel.json (``report.sections``): ``steps`` (the counts of each step, with t
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.runner import run_steps
 from dataset_creation.pipeline.state import need_llm
-from dataset_creation.stages.causes import cause_extraction, cause_selection, development_proposal, prepare, report
+from dataset_creation.stages.causes import cause_extraction, cause_selection, development_proposal, event_link, prepare, report
 from dataset_creation.stages.causes.contract import Hooks
 from dataset_creation.stages.causes.report import apply  # noqa: F401  (the pipeline's: the case from its row)
 
@@ -49,4 +51,5 @@ from dataset_creation.stages.causes.report import apply  # noqa: F401  (the pipe
 def run(ctx) -> StageResult:
     need_llm(ctx)
     return run_steps(ctx, {"prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "extract": cause_extraction.run,
-                           "select": cause_selection.run, "develop": development_proposal.run, "write": report.write})
+                           "select": cause_selection.run, "develop": development_proposal.run,
+                           "link": event_link.run, "write": report.write})

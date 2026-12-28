@@ -3,7 +3,7 @@ of build_dataset.py), each counted from a day of the case.
 
     pool        T1 - 2 x before  ..  T1 + after                       what stage pool selects, before T0 is known
     reference   T1 - before      ..  shortly before the outcome       where y_hat is looked for; T0 is not before it
-    causes      outcome known    ..  outcome known + after
+    causes      outcome known    ..  outcome known + after            (annotated events: T0 - before .. T0)
     relevance   T0 - before      ..  T0 - buffer_days                 what is judged, and so the corpus of the case
 
 T0 is at most ``before`` days before T1 (stage reference: ``t0_too_early``), so the pool reaches ``before`` days
@@ -36,11 +36,16 @@ class Days:
     def overrides(self) -> dict:
         """The sections of the config that need them: the command line sets them, the config file does not."""
         both = self.as_dict()
-        return {"pool": both, "reference": both, "causes": {"days_after": self.after}, "relevance": {"days_before": self.before}}
+        return {"pool": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
 
     def pool(self, t1: str) -> tuple[str, str]:
         """The first and the last day of the articles stage pool selects for a case."""
         return shift(t1, -2 * self.before), shift(t1, self.after)
+
+
+def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
+    """The first and the last day of the documents stage relevance judges for a case (both count): the corpus of the case."""
+    return shift(t0, -int(days_before)), shift(t0, -int(buffer_days))
 
 
 def check(stage: str, section: dict, built: dict | None) -> str:

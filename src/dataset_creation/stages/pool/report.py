@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.corpora import merged
+from dataset_creation.shared.pool import store
 from dataset_creation.stages.pool import build, select
 from dataset_creation.windows import Days
 from utils import console
@@ -17,7 +17,7 @@ def options(config: Path) -> dict:
 
 def built(manifest: dict, how: str) -> str:
     parts = ", ".join(f"{name} {p['documents']:,}" for name, p in manifest["parts"].items())
-    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {merged.POOL_FILE}"
+    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {store.POOL_FILE}"
 
 
 def coverage(summary: dict) -> str:
@@ -60,7 +60,7 @@ def status(config: Path, overrides: dict) -> None:
     print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
           + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
     current = build.is_current(external, days, cfg.get("require_full_selection", True))
-    m = merged.manifest()
+    m = store.manifest()
     documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"
     used = build.users()
     frozen = ("; frozen: used by " + ", ".join(f"{s} ({', '.join(sorted(d))})" for s, d in used.items())) if used else ""

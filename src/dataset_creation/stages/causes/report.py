@@ -60,6 +60,7 @@ def case_view(w: Work) -> dict:
         case        the question, y and y_hat as the LLM saw them, T0, the day the outcome was known
         decision    the exclusion and ``info``
         causes      the causes of the case, with their developments
+        events      the events of the dataset in the window, and the development each became, or why none
         statements  every cause step extract found, with its quote, and what became of it: the cause it is
                     part of (K1), or over_limit
         passages    what step extract read, those with a cause first: the answer, the text
@@ -69,6 +70,7 @@ def case_view(w: Work) -> dict:
         "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "known": w.known},
         "decision": {"task2_excluded": w.case.task2_excluded, **info(w)},
         "causes": row(w)["causes"],
+        **({"events": [{**asdict(x), "became": w.linked.get(x.lead_id)} for x in w.events]} if w.events else {}),
         "statements": [_shown(s) for s in w.found],
         "passages": [p.shown() for p in sorted(w.passages, key=lambda p: (order.index(p.used), p.date or ""))],
     }
@@ -87,13 +89,14 @@ def sections(state: State) -> dict:
             "explains_deviation": dict(Counter(c.explains_deviation or NO_LABEL for c in causes).most_common()),
             "named_a_day_after_t0": sum(bool(c.after_t0) for c in causes),
             "developments": sum(len(c.developments) for c in causes),
+            **({"annotated_causes": n} if (n := sum(c.annotated for c in causes)) else {}),
             "targets": dict(Counter(t.origin for t in targets).most_common()),
             "causes_per_case": quartiles([len(case.causes) for case in kept]),
             "targets_per_case": quartiles([len(case.targets()) for case in kept]),
             "sources_per_cause": quartiles([c.sources for c in causes]),
         },
         "llm": {"extract": state.extract_calls.report(), "select": state.select_calls.report(),
-                "develop": state.develop_calls.report()},
+                "develop": state.develop_calls.report(), "link": state.link_calls.report()},
         "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_causes"),
     })
 

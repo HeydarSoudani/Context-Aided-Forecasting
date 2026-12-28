@@ -4,7 +4,7 @@ cases/<case>.json), the blocks of funnel.json, and step write, in data_build/5_c
 
 from collections import Counter
 
-from dataset_creation.corpora.merged import Texts, pool_index
+from dataset_creation.shared.pool.store import Texts, pool_index
 from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage

@@ -12,6 +12,7 @@ made. Report it apart.
 
 import re
 
+from dataset_creation.datasets.drcik.leads import evidence_id, evidence_text
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Miss, Passage, expected_from
 
@@ -30,9 +31,9 @@ def miss(case: Case) -> Miss:
 
 def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Passage]:
     out = []
-    stated = " ".join(e["evidence"].strip() for e in case.intermediate.get("gt_evidence") or [])
+    stated = evidence_text(case)
     if stated:
-        out.append(Passage(f"{case.case_id}/gt_evidence", case.t0, "annotation", "gt_evidence", "What is known about the series", stated))
+        out.append(Passage(evidence_id(case), case.t0, "annotation", "gt_evidence", "What is known about the series", stated))
     for ref in case.docs:
         doc = docs.get(ref.doc_id)
         if doc and ref.role == "supporting" and doc.text.strip():

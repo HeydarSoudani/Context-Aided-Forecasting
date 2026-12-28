@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
-from dataset_creation.expectations import ROOT
+from dataset_creation.external.expectations import ROOT
 from utils.io import append_jsonl, iter_jsonl
 from utils.normalize import day, decode_json
 from utils.web import USER_AGENT, Throttle, fetch as get

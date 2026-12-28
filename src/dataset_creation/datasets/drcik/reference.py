@@ -30,7 +30,7 @@ import json
 import re
 import statistics
 
-from dataset_creation.corpora.pool import day_of
+from dataset_creation.shared.pool.documents import day_of
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Expectation, Found, found, still_open
 

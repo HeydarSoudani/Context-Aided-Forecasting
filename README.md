@@ -22,13 +22,16 @@ src/
 │   │                        contract.py (what a dataset provides for it), report.py (what it prints and writes)
 │   ├── datasets/<name>/     one package per source dataset, one part per stage: source.py (download, load),
 │   │                        complete.py and its helpers, reference.py (its rules and judge), causes.py
-│   ├── corpora/             the external corpus (forecast-news): download, URL lookup, duplicate keys, language ID;
-│   │                        merged.py: how the merged pool is read; pool.py: the documents of a case between two days
-│   └── expectations/        outside records of what people expected: Polymarket, Kalshi, EIA, Cleveland Fed
+│   ├── shared/              what several stages use: pool/ (the merged pool, read: store.py its files and texts, documents.py
+│   │                        the documents of a case between two days), text.py (words, copies, excerpts), passages.py,
+│   │                        leads.py (the datasets' own annotations)
+│   └── external/            what is fetched from outside the releases: forecast_news.py, lookup.py (by URL), language.py,
+│                            expectations/ (Polymarket, Kalshi, EIA, Cleveland Fed), recovery/ (web pages named by URL only)
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
-├── dataset_creation/        build_dataset.py (the CLI), annotate.py (the page for stage human) and the README
+├── dataset_creation/        build_dataset.py (the CLI), annotate.py (the page for stage human), market_matches.py
+│                            (which market is about which question) and the README
 └── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
@@ -40,7 +43,7 @@ research/                    reports/, research_notes/, papers/, thesis/: not co
 
 `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `pool` read the merged pool only through `corpora/merged.py` and `corpora/pool.py`.
+Each part of `src/dataset_creation` imports only the parts before it: `registry`, `schema`, `windows` → `pipeline`, `external` → `shared` → `stages`. `pipeline` and `external` do not know each other, and the runner reaches stages and datasets by name only. A dataset package implements the contracts of the stages (`stages/<stage>/contract.py`). The merged pool is built by `stages/pool/`; everything after it reads it through `shared/pool/`. `tests/test_layers.py` checks these rules.
 
 ## Installation
 

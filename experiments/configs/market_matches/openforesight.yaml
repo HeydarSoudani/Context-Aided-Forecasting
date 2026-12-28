@@ -1,4 +1,4 @@
-# Which Polymarket event is about which question. See src/dataset_creation/expectations/matches.py.
+# Which Polymarket event is about which question. See src/dataset_creation/external/expectations/matches.py.
 # Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
 # Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
 

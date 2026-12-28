@@ -1,12 +1,23 @@
-"""See the package's docstring."""
+"""The outside records of what people expected (dataset_creation/external/expectations/): fetch them, and match markets to questions.
+
+    python experiments/dataset_creation/market_matches.py fetch                             # what is missing (needs internet)
+    python experiments/dataset_creation/market_matches.py propose --dataset openforesight   # look for new matches (needs internet)
+    python experiments/dataset_creation/market_matches.py review --dataset openforesight    # the matches, to confirm by hand
+
+The matches are in experiments/configs/market_matches/<dataset>.yaml. ``fetch`` is also step expectations of stage source.
+"""
 
 import argparse
+import sys
+from pathlib import Path
 
-from dataset_creation import registry
-from dataset_creation.expectations import matches
-from dataset_creation.pipeline.paths import DatasetPaths
-from dataset_creation.schema import Case
-from utils.io import iter_jsonl
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # works without _activate.sh
+
+from dataset_creation import registry  # noqa: E402
+from dataset_creation.external.expectations import matches  # noqa: E402
+from dataset_creation.pipeline.paths import DatasetPaths  # noqa: E402
+from dataset_creation.schema import Case  # noqa: E402
+from utils.io import iter_jsonl  # noqa: E402
 
 
 def cases_of(dataset: str) -> list[Case]:
@@ -14,7 +25,7 @@ def cases_of(dataset: str) -> list[Case]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="python -m dataset_creation.expectations", description="Outside records of what was expected.")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["fetch", "propose", "review"])
     ap.add_argument("--dataset", choices=registry.DATASETS)
     args = ap.parse_args()

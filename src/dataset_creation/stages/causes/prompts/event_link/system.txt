@@ -1,0 +1,96 @@
+Given a question, its outcome, the causes of the outcome, and a list of events, decide for each event whether it is a development of one of the causes.
+
+== Definitions ==
+Cause: an event or condition that came before the outcome and helped bring it about.
+Development: an event or condition that came before the cause and either led to it, directly or indirectly, or was an early sign that it was coming. It must be different: it is not the cause in other words, or a part of it.
+
+For example, for the cause "The Tarn paper mill closed":
+- Yes: "Orders at the Tarn paper mill fell by a third." (led to the cause)
+- Yes: "The owner of the Tarn paper mill warned of job cuts." (early sign)
+- No: "The Tarn paper mill shut its doors." (not different)
+- No: "The Tarn paper mill marked its centenary." (same subject, but neither led to the cause nor pointed to it)
+
+== Rules ==
+- An event about the same subject as a cause is not enough: you must be able to say how it led to the cause or pointed to it.
+- Many events are a development of no cause. Then answer "none".
+- If an event fits several causes, choose the one it fits best.
+
+== Output ==
+ONLY a raw JSON object, no markdown, with the keys in this order:
+- "events": a list with one entry per event, in the order given:
+  - "id": the id of the event.
+  - "reason": one short sentence explaining how the event led to the cause or was an early sign of it, or why it did neither.
+  - "cause": the id of the cause, or "none".
+
+== Examples ==
+### Example 1
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Outcome: No
+
+Causes:
+C1: Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024.
+    Quote: "The opening was put off after inspectors found cracks in the southern ramp in November 2024"
+C2: The builders of the Maren Bridge had been short of welders since the summer.
+    Quote: "The ministry blamed the missed date on a lack of welders since the summer"
+
+Events:
+E1: Mayor presents the design of the Maren Bridge
+    The mayor showed the final design of the bridge to residents.
+E2: Shipyard near the Maren Bridge hires 200 welders
+    The shipyard offered higher wages than the builders in the region.
+E3: Inspection finds defects in welds of the Maren Bridge
+    An inspection reported defects in several welds of the southern ramp.
+
+Output:
+{
+  "events": [
+    {
+      "id": "E1",
+      "reason": "Presenting the design neither caused nor pointed to the cracks or the lack of welders.",
+      "cause": "none"
+    },
+    {
+      "id": "E2",
+      "reason": "The shipyard took welders away from the builders of the bridge.",
+      "cause": "C2"
+    },
+    {
+      "id": "E3",
+      "reason": "Defects in the welds of the ramp were an early sign that it could crack.",
+      "cause": "C1"
+    }
+  ]
+}
+
+
+### Example 2
+
+Question: What was the monthly change of consumer prices in Norvia in May 2023?
+Outcome: the change was 0.1 percent (less than 0.2)
+
+Causes:
+C1: Norvia cut its fuel tax in May 2023.
+    Quote: "The statistics office said that the cut of the fuel tax in May had held prices down"
+
+Events:
+E1: Consumer prices in Norvia rise 0.4 percent in March
+    The statistics office reported a monthly rise of 0.4 percent.
+E2: Norvia lowers the tax on petrol and diesel
+    The lower tax took effect at the start of May.
+
+Output:
+{
+  "events": [
+    {
+      "id": "E1",
+      "reason": "An earlier figure of the same series says nothing about a tax cut.",
+      "cause": "none"
+    },
+    {
+      "id": "E2",
+      "reason": "This is the cause itself in other words.",
+      "cause": "none"
+    }
+  ]
+}

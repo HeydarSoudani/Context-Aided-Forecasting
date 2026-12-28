@@ -12,7 +12,7 @@
 from dataclasses import asdict, dataclass
 
 from dataset_creation import registry
-from dataset_creation.pipeline.passages import Passage as BasePassage
+from dataset_creation.shared.passages import Passage as BasePassage
 from dataset_creation.schema import Case, Doc
 
 MAX_CRITERIA = 600

@@ -13,7 +13,7 @@ In stage source:
   load       the questions, their snippets or graph, and the documents named by URL;
   complete   the text of the documents named by URL only (``complete.py``): the SEC filings
              that resolve questions (``filings.py``) and the memory split's evidence; a fetched
-             page is judged by ``stages/source/recovery/extract.py``. FRED series pages stay without text and
+             page is judged by ``external/recovery/extract.py``. FRED series pages stay without text and
              the test split's snippets stay as they are.
 
 What the release gives us (checked 2026-12-17):

@@ -40,7 +40,7 @@ from pathlib import Path
 
 import yaml
 
-from dataset_creation.corpora import forecast_news
+from dataset_creation.external import forecast_news
 from dataset_creation.pipeline.paths import POOL_ROOT, DatasetPaths
 from dataset_creation.schema import DATE_RULE
 from dataset_creation.windows import Days
@@ -176,7 +176,7 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
     """Select the articles of one month; writes its rows and stats; returns the stats."""
     import numpy as np
 
-    from dataset_creation.corpora import language
+    from dataset_creation.external import language
 
     t_start = time.time()
     tag = f"{month}:"

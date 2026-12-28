@@ -16,13 +16,13 @@ Step 5, expectations (``run_expectations``): what people expected, from outside 
 
 The prices of the markets matched to a case (experiments/configs/market_matches/<dataset>.yaml) and the official
 forecasts and monthly markets a dataset asks for (``expectations_needed`` of its reference module),
-into data_raw/expectations/ (``dataset_creation/expectations``). The rules of stage reference read them
+into data_raw/expectations/ (``dataset_creation/external/expectations``). The rules of stage reference read them
 from there. Resumable: what is there is skipped. An outside service that fails does not stop the
 stage: the cases it concerns stay open in stage reference, and the next run asks again.
 """
 
-from dataset_creation.corpora import forecast_news, language
-from dataset_creation.expectations import fetch
+from dataset_creation.external import forecast_news, language
+from dataset_creation.external.expectations import fetch
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.windows import Days

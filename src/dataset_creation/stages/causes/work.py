@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass, field
 
+from dataset_creation.shared.leads import Lead
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.state import StageState
 from dataset_creation.schema import Case, Evidence
@@ -31,6 +32,12 @@ class Work:
     passages: list[Passage] = field(default_factory=list)
     found: list[Statement] = field(default_factory=list)    # step extract: a cause per quote
     failed: int = 0                    # LLM calls on the case that failed
+    # from the dataset's own annotations (dataset_creation/shared/leads.py):
+    annotated: set[str] = field(default_factory=set)        # the passages that are the dataset's own statement of why
+    moved_out: int = 0                 # causes over ``max_causes`` only because annotated ones come first
+    events: list[Lead] = field(default_factory=list)        # its events before T0, by date
+    documents_before: int = 0          # of a case with events: the documents stage relevance will judge per target
+    linked: dict[str, str] = field(default_factory=dict)    # step link: event -> its development, or why it is none
     done: bool = False                 # it left Task 2: the next steps leave it alone
 
 
@@ -39,6 +46,7 @@ class State(StageState):
     extract_calls: LLMCalls
     select_calls: LLMCalls             # the same model, with the settings ``causes.select_llm``
     develop_calls: LLMCalls            # ... and ``causes.develop_llm``
+    link_calls: LLMCalls               # ... and ``causes.link_llm``
     works: list[Work] = field(default_factory=list)
 
     @property

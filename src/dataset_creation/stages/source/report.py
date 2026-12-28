@@ -24,7 +24,7 @@ from datetime import date
 from statistics import median
 
 from dataset_creation import registry
-from dataset_creation.corpora import forecast_news
+from dataset_creation.external import forecast_news
 from dataset_creation.pipeline import runner
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult

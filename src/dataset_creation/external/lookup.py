@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from dataset_creation.corpora import forecast_news
+from dataset_creation.external import forecast_news
 from utils import console
 from utils import web
 

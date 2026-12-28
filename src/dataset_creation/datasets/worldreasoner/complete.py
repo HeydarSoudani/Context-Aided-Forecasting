@@ -31,13 +31,13 @@ import gzip
 import json
 from collections import Counter, defaultdict
 
-from dataset_creation.corpora import lookup
+from dataset_creation.external import lookup
 from dataset_creation.datasets.worldreasoner import OUT, RAW
 from dataset_creation.datasets.worldreasoner import polymarket
 from dataset_creation.datasets.worldreasoner.spans import coverage_pct, prior_spans, try_page, verify
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source.recovery import wayback
-from dataset_creation.stages.source.recovery.passes import Budget, Store, run_pass
+from dataset_creation.external.recovery import wayback
+from dataset_creation.external.recovery.passes import Budget, Store, run_pass
 from utils import console
 from utils import web
 from utils.io import iter_jsonl
@@ -138,7 +138,7 @@ def _complete(entry: dict | None) -> bool:
 def from_forecast_news(article_ids: list[str], release: tuple[dict, dict, dict]) -> dict:
     """Look the articles up by URL in every downloaded forecast-news day and verify their spans
     against its text (title + content). Only articles that gain spans are logged."""
-    from dataset_creation.corpora import forecast_news
+    from dataset_creation.external import forecast_news
 
     manifest, spans, _ = release
     latest, last = STORE.articles(), STORE.last()

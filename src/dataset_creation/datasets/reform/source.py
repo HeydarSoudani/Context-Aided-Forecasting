@@ -52,6 +52,10 @@ def _graph(qid: str, docs: dict[str, Doc]) -> tuple[dict, list[DocRef]]:
         return {}, []
     graph = read_json(folder / "graph.json")
     inter = {"graph": graph["graph"], "actual_outcome_node": graph.get("actual_outcome_event_id")}
+    inter["explanation"] = (graph.get("question") or {}).get("causal_explanation") or ""
+    cited = graph.get("evidence")
+    inter["articles"] = [{"id": a["id"], "title": a.get("title") or "", "url": a.get("url") or "", "published": day(a.get("published_date"))}
+                         for a in (cited.get("articles") if isinstance(cited, dict) else None) or []]   # what the graph rests on: no text
     if (folder / "audit.json").is_file():
         inter["graph_audit"] = read_json(folder / "audit.json")
     refs = []

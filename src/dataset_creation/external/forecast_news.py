@@ -8,7 +8,7 @@ id, title, source, date (crawl date), date_publish, date_modify, url, content, a
 We do not copy the whole corpus. Stage source downloads the parquet files of the days the cases
 need (``days_needed``: the union of the days stage pool selects from, windows.py, over the
 dated datasets) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``corpora/lookup.py``). Stage pool chooses from these days the
+own documents up in them (``external/lookup.py``). Stage pool chooses from these days the
 articles that enter the merged pool (``stages/pool/select.py``).
 """
 

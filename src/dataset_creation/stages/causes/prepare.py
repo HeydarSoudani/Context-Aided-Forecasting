@@ -1,7 +1,7 @@
 """Stage causes, step prepare: the cases with a y_hat, how their miss is worded (``Hooks.miss``), and the
 passages step extract reads.
 
-The passages of a case are documents it already has, no search (corpora/pool.py): its own (the dataset's, any role) and the
+The passages of a case are documents it already has, no search (shared/pool/documents.py): its own (the dataset's, any role) and the
 forecast-news articles stage pool selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``days_after`` later. The date alone does not make a passage one about
 the outcome: step extract gives a 0 to one that is not.
@@ -19,12 +19,14 @@ question, names, and sentences that give a reason about one of them (``REASONS``
 
 import re
 
-from dataset_creation.corpora.merged import excerpt, question_words
-from dataset_creation.corpora.pool import Document, Pool, open_pool
+from dataset_creation.shared.text import excerpt, question_words
+from dataset_creation.shared.pool.documents import Document, Pool, open_pool
+from dataset_creation.shared.leads import CAUSE, events_before, leads_of
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case
 from dataset_creation.stages.causes.contract import Hooks, Passage
 from dataset_creation.stages.causes.work import State, Work
+from dataset_creation.windows import before_t0
 from utils import console
 from utils.normalize import shift
 
@@ -81,12 +83,22 @@ def articles(case: Case, pool: Pool, known: str, words: set[str], skip: set[str]
     return [Passage.of(d, excerpt(d.text, words, int(cfg["max_doc_chars"]), cues)) for d in chosen]
 
 
+def add_leads(w: Work, pool: Pool, cfg: dict) -> None:
+    """What the dataset's annotations give the steps select and link (dataset_creation/shared/leads.py)."""
+    before, buffer = int(cfg["causes"]["days_before"]), int(cfg["relevance"]["buffer_days"])
+    w.annotated = {i for x in leads_of(w.case, CAUSE) for i in x.doc_ids}
+    w.events = events_before(w.case, before)
+    if w.events:
+        found = pool.documents(w.case, *before_t0(w.case.t0, before, buffer))
+        w.documents_before = sum(bool(d.text) for d in found)
+
+
 def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["causes"]
     cases = ctx.read_input()
     llm = ctx.cfg["llm"]
     state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm),
-                  *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {})) for step in ("select", "develop")))
+                  *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {})) for step in ("select", "develop", "link")))
     bar = console.step_bar(len(state.eligible), "the documents after the outcome", unit="case")
     with bar, open_pool(ctx, state.eligible) as pool:
         for case in state.eligible:
@@ -97,11 +109,15 @@ def run(ctx, hooks: Hooks) -> State:
                 own = own_passages(case, pool, known, words, cfg)
                 picked = own + articles(case, pool, known, words, {p.doc_id for p in own}, cfg)
             state.works.append(Work(case, hooks.miss(case), known, [p for p in picked if p.text.strip()]))
+            add_leads(state.works[-1], pool, ctx.cfg)
             bar.update(1)
     state.steps["prepare"] = {
         "cases": len(cases), "on_the_way_to_task2": len(state.eligible),
         "passages": {"own": sum(p.source != "corpus" for w in state.works for p in w.passages),
                      "corpus": sum(p.source == "corpus" for w in state.works for p in w.passages)},
         "cases_without_passage": sum(not w.passages for w in state.works),
+        **({"leads": {"cases_with_annotated_causes": sum(bool(w.annotated) for w in state.works),
+                      "cases_with_events": sum(bool(w.events) for w in state.works),
+                      "events": sum(len(w.events) for w in state.works)}} if any(w.annotated or w.events for w in state.works) else {}),
         "progress": ctx.progress}
     return state

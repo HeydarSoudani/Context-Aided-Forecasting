@@ -4,7 +4,7 @@
 The two parts that find what was expected:
 
     rules(case, cfg, docs) -> Found   from the dataset's gold fields, prices, annotations and the outside
-                           records of dataset_creation/expectations, no LLM. ``docs``: doc_id -> Doc, the
+                           records of dataset_creation/external/expectations, no LLM. ``docs``: doc_id -> Doc, the
                            dataset's documents. It may see y. Without it every case is open.
 The judge (step 3, judge.py) is one task for every dataset; a dataset only says what it is asked about:
 

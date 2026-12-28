@@ -11,8 +11,8 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 from dataset_creation.schema import Doc
-from dataset_creation.stages.source.recovery import wayback
-from dataset_creation.stages.source.recovery.extract import ACCEPTED, extract_html
+from dataset_creation.external.recovery import wayback
+from dataset_creation.external.recovery.extract import ACCEPTED, extract_html
 from utils import web
 
 

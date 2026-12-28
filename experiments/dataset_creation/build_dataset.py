@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
     ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
     # ── Stage ───────────────────────────────────────────────────────────────
-    ap.add_argument("--stage", default="all", help=f"{', '.join(registry.STAGES)}, 'all', or a range 'from:to'")
+    ap.add_argument("--stage", default="all", help="source, pool, reference, causes, relevance, corpus, human (in run order); 'all'; or a range 'from:to', e.g. reference:relevance")
     ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
     # ── Shared ──────────────────────────────────────────────────────────────

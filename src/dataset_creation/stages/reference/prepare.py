@@ -12,7 +12,7 @@ datasets/<name>/reference.py (contract.py) says for each case: found (with dated
 (with a reason) or open. A dataset without rules leaves every case open.
 """
 
-from dataset_creation.expectations import check_fetched, matches
+from dataset_creation.external.expectations import check_fetched, matches
 from dataset_creation.stages.reference import candidates, report, values
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.work import State, Work

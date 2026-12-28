@@ -25,7 +25,7 @@ from functools import lru_cache
 
 import yaml
 
-from dataset_creation.expectations import polymarket
+from dataset_creation.external.expectations import polymarket
 from dataset_creation.schema import Case
 from utils.normalize import name_key
 from utils.paths import CONFIG_DIR
@@ -37,7 +37,7 @@ STOP = set("a an and any as at be been before being by did do does during end fo
            "more most new next of on one or other over s that the their them they this to under up was were what when where which "
            "who whom whose will with after about all against between first country team club city state name year month january "
            "february march april may june july august september october november december win winner".split())
-HEADER = """# Which Polymarket event is about which question. See src/dataset_creation/expectations/matches.py.
+HEADER = """# Which Polymarket event is about which question. See src/dataset_creation/external/expectations/matches.py.
 # Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
 # Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
 """

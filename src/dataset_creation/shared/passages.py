@@ -5,7 +5,7 @@ relevance: ``Pair`` of work.py).
 
 from dataclasses import dataclass
 
-from dataset_creation.corpora.pool import Document
+from dataset_creation.shared.pool.documents import Document
 from dataset_creation.pipeline.prompts import quoted
 
 

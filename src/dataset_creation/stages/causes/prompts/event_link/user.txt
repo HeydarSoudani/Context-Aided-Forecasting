@@ -1,0 +1,10 @@
+Question: $question
+Outcome: $outcome
+
+Causes:
+$causes
+
+Events:
+$events
+
+Decide for each event whether it is a development of one of the causes. Output only the JSON object.

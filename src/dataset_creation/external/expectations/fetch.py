@@ -2,7 +2,7 @@
 expectations). Resumable: what is there is skipped. A source that does not answer is counted under
 ``failed`` and asked again by the next run; the cases it concerns stay open meanwhile."""
 
-from dataset_creation.expectations import kalshi, matches, official, polymarket
+from dataset_creation.external.expectations import kalshi, matches, official, polymarket
 from dataset_creation.schema import Case
 
 

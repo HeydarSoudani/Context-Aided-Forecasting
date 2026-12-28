@@ -33,13 +33,13 @@ import os
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from dataset_creation.corpora import lookup
+from dataset_creation.external import lookup
 from dataset_creation.datasets.reform import OUT
 from dataset_creation.datasets.reform.filings import filing_one, host, is_filing
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source.recovery import wayback
-from dataset_creation.stages.source.recovery.extract import ACCEPTED, extract, judge
-from dataset_creation.stages.source.recovery.passes import Budget, Store, run_pass
+from dataset_creation.external.recovery import wayback
+from dataset_creation.external.recovery.extract import ACCEPTED, extract, judge
+from dataset_creation.external.recovery.passes import Budget, Store, run_pass
 from utils import console
 from utils import web
 
@@ -103,7 +103,7 @@ def _days_from(published: str | None, stamp: str | None) -> int | None:
 def from_forecast_news(docs: list[Doc], opts: dict) -> dict:
     """Look the documents up by URL in the forecast-news days around their publication date
     ([published - fn_days_before, published + fn_days_after]). Only accepted pages are logged."""
-    from dataset_creation.corpora import forecast_news
+    from dataset_creation.external import forecast_news
 
     done = STORE.articles()
     have = set(forecast_news.local_days())

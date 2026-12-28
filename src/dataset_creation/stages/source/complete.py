@@ -25,7 +25,7 @@ import time
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.source import contract
-from dataset_creation.stages.source.recovery.passes import Budget, job_hours_left
+from dataset_creation.external.recovery.passes import Budget, job_hours_left
 from utils import console
 from utils.web import Online
 

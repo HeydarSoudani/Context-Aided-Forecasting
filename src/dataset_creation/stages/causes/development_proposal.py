@@ -24,7 +24,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from dataset_creation.corpora.merged import COPY_SHARE, content_words
+from dataset_creation.shared.text import COPY_SHARE, content_words
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.prompts import plain
 from dataset_creation.schema import Cause, Development
@@ -61,13 +61,16 @@ def messages(w: Work, cfg: dict) -> list[dict]:
         causes="\n".join(f"C{i}: {shown(c)}" for i, c in enumerate(w.case.causes, 1)))
 
 
+def alike(a: str, b: str) -> bool:
+    """Do two statements say the same in nearly the same words? Most words of the longer of the two have to be in the
+    other: a development that holds a short cause whole and says more is another statement."""
+    x, y = content_words(a), content_words(b)
+    return plain(a) == plain(b) or (bool(x & y) and len(x & y) >= COPY_SHARE * max(len(x), len(y)))
+
+
 def repeats(text: str, w: Work) -> bool:
-    """Is it a cause of the case, or a statement the passages gave as one, in nearly the same words? Most words of the
-    longer of the two have to be in the other: a development that holds a short cause whole and says more is none."""
-    words = content_words(text)
-    return (any(plain(text) == plain(s.text) for s in w.found)
-            or any(words & of and len(words & of) >= COPY_SHARE * max(len(words), len(of))
-                   for of in (content_words(c.text) for c in w.case.causes)))
+    """Is it a cause of the case in nearly the same words, or a statement the passages gave as one?"""
+    return any(plain(text) == plain(s.text) for s in w.found) or any(alike(text, c.text) for c in w.case.causes)
 
 
 def settle(w: Work, a: Answer, cfg: dict) -> int:

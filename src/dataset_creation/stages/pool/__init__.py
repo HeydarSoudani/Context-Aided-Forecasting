@@ -31,7 +31,7 @@ Options (``defaults.pool`` in the config): the external corpora, the selection
 ``own_lookup_days`` (the selection recall's forecast-news lookup). The days: --days-before and --days-after
 (windows.py); the manifest records them, and a later stage that wants more days stops.
 
-What the later stages may read of all this: corpora/merged.py. The lines and the table the stage prints, and
+What the later stages may read of all this: shared/pool/. The lines and the table the stage prints, and
 its part of ``--status``: report.py.
 
 Excludes: none (a case without coverage is counted, not excluded).
@@ -41,7 +41,7 @@ quartiles of own, selected, total, after_t1 and missing days; selection recall o
 per role (coverage.py).
 """
 
-from dataset_creation.corpora import merged
+from dataset_creation.shared.pool import store
 from dataset_creation.pipeline.samples import cut
 from dataset_creation.stages.pool import build, coverage, report, select
 from dataset_creation.stages.pool.report import status  # noqa: F401  (``--status``)
@@ -88,10 +88,10 @@ def run_all(run) -> None:
             if not cfg.get("rebuild"):
                 build.check_not_frozen()
             return report.built(build.build(external, run.config, days, require_full_selection=full), "built")
-        return report.built(merged.manifest(), "up to date")
+        return report.built(store.manifest(), "up to date")
     if not shared("build", build_it):
         return
-    manifest = merged.manifest()
+    manifest = store.manifest()
 
     steps.start("coverage")
     rows: dict[str, list[dict]] = {}
@@ -101,9 +101,9 @@ def run_all(run) -> None:
         return report.coverage(run.collect(ctx, result, cases, lambda c: cut(coverage.sample_view(c))))
     run.each("coverage", coverage_one)
     # one file each for all datasets; a dataset that failed keeps no rows, entry or sample
-    write_jsonl(merged.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
-    run.write_shared(merged.SAMPLE_FILE)
-    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {merged.COVERAGE_FILE.parent}")
+    write_jsonl(store.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
+    run.write_shared(store.SAMPLE_FILE)
+    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {store.COVERAGE_FILE.parent}")
 
     console.say("pool: done" if not run.failed else "pool: done, with failures")
     report.table(run)

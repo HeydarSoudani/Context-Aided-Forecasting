@@ -28,7 +28,7 @@ it did choose says whether selecting by the question's words reaches the materia
 It is counted only over the copies the selection could reach: English (P >= ``english_min_prob``),
 at least ``min_words`` words, and dated in the case's window.
 
-``own_copies``: the forecast-news copies of a dataset's documents, found by URL (``corpora/lookup.py``)
+``own_copies``: the forecast-news copies of a dataset's documents, found by URL (``external/lookup.py``)
 on the downloaded days [date - own_lookup_days, date + own_lookup_days] around each document's date.
 Cached in data_build/1_pool/own_in_forecast_news/<dataset>.json until the documents, the downloaded
 days, the options or the date rule (``schema.DATE_RULE``) change.
@@ -42,7 +42,8 @@ import json
 from collections import defaultdict
 from datetime import date, timedelta
 
-from dataset_creation.corpora import forecast_news, lookup, merged
+from dataset_creation.external import forecast_news, lookup
+from dataset_creation.shared.pool import store
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, quartiles
 from dataset_creation.pipeline.paths import POOL_ROOT, in_build
@@ -114,7 +115,7 @@ def own_copies(dataset: str, cases: list[Case], docs: dict[str, Doc], opts: dict
                     lambda: f"{len(found):,} documents with a copy", columns=forecast_news.COLUMNS)
     copies: dict[str, list] = {}
     if found:
-        from dataset_creation.corpora import language
+        from dataset_creation.external import language
 
         flat = [(doc_id, fn_id, v) for doc_id, by_fn in found.items() for fn_id, v in by_fn.items()]
         probs = language.english_prob([v[2] for _, _, v in flat])
@@ -160,7 +161,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     cfg = ctx.cfg["pool"]
     cases = ctx.read_input()
     docs = ctx.read_documents()
-    selected = merged.selected_for(f"{ctx.dataset}/")
+    selected = store.selected_for(f"{ctx.dataset}/")
     selects = cfg.get("select", True) and "forecast_news" in (cfg.get("external") or [])
     local = set(forecast_news.local_days()) if selects else None
     copies = {}
@@ -187,7 +188,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
         "pool": {k: manifest.get(k) for k in ("version", "days", "documents", "parts", "duplicates", "cases_with_selection",
                                                  "selection_overlap")}
         | {"selection_months": len(manifest["selection_months"]),
-           "selection_complete": manifest["selection_complete"], "file": in_build(merged.POOL_FILE)},
+           "selection_complete": manifest["selection_complete"], "file": in_build(store.POOL_FILE)},
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),

@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from dataset_creation.expectations import ROOT
+from dataset_creation.external.expectations import ROOT
 from utils.web import USER_AGENT, Throttle, fetch as get
 
 STEO = ROOT / "steo"
