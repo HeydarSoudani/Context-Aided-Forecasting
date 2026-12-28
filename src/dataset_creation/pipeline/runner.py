@@ -22,6 +22,7 @@ from dataset_creation import registry, windows
 from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
+from dataset_creation.pipeline.llm_calls import LLMUnavailable
 from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root
 from utils import console
 from utils.io import read_json, write_json, write_jsonl
@@ -87,8 +88,7 @@ class Run:
                 console.line(ctx.dataset, work(ctx))
             except Exception as e:
                 self.failed[ctx.dataset] = f"{step}: {type(e).__name__}: {e}"
-                console.line(ctx.dataset, f"FAILED: {type(e).__name__}: {e}")
-                console.detail(traceback.format_exc().rstrip().replace("\n", "\n    "))
+                report_failure(ctx.dataset, e)
 
     def finish(self, ctx: StageContext, result: StageResult, view=None) -> dict:
         self.summaries[ctx.dataset] = finish(ctx, result, view)
@@ -141,7 +141,9 @@ def describe(summary: dict) -> str:
 
 def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None,
         overrides: dict | None = None) -> dict[str, str]:
-    """Run the stages; returns the failures (dataset -> what failed), empty when all went well.
+    """Run the stages; returns the failures (dataset -> what failed), empty when all went well. After a failure in
+    a shared stage the run ends; a dataset that fails a later stage is left out of the stages after it, and the
+    others go on (but not without the model: ``LLMUnavailable`` ends the run).
     ``datasets`` are those of the per-dataset stages; the shared stages always take all, and all their
     cases (``limit`` is for the stages after them). An LLM the
     stages opened (a vLLM server) is closed at the end, also on an error."""
@@ -155,6 +157,7 @@ def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int |
 
 def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None,
          overrides: dict | None) -> dict[str, str]:
+    failed: dict[str, str] = {}
     for name in stages:
         if name in registry.SHARED:
             shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in registry.DATASETS})
@@ -164,12 +167,28 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
                 return shared.failed
             continue
         console.say(f"{name}")
+        module = registry.stage(name)
         for dataset in datasets:
-            ctx = context(dataset, name, config, limit, overrides)
-            check_days(ctx)
-            module = registry.stage(name)
-            console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
-    return {}
+            if dataset in failed:
+                continue
+            try:
+                ctx = context(dataset, name, config, limit, overrides)
+                check_days(ctx)
+                console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
+            except LLMUnavailable:
+                raise
+            except Exception as e:
+                failed[dataset] = f"{name}: {type(e).__name__}: {e}"
+                report_failure(dataset, e)
+    if failed:
+        console.say("FAILED: " + "; ".join(f"{d} ({why})" for d, why in failed.items()))
+    return failed
+
+
+def report_failure(dataset: str, e: Exception) -> None:
+    """To be called where ``e`` is handled."""
+    console.line(dataset, f"FAILED: {type(e).__name__}: {e}")
+    console.detail(traceback.format_exc().rstrip().replace("\n", "\n    "))
 
 
 def check_days(ctx: StageContext) -> None:

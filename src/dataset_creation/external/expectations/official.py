@@ -119,8 +119,9 @@ def fetch(months: set[str], say) -> dict:
         r, status = get(session, f"https://web.archive.org/web/{next_month(month).replace('-', '')}28id_/"
                         + STEO_URL.format(issue=issue_of(month)), throttle, tries=3)
         if r is None or r.content[:2] != b"PK":
-            say(f"steo {issue_of(month)}: not read ({status})")
-            counts["failed"] += 1
+            absent = status == "gone"   # the archive answered and has no such issue: running again would not help
+            say(f"steo {issue_of(month)}: " + ("not in the archive" if absent else f"not read ({status})"))
+            counts["absent" if absent else "failed"] += 1
             continue
         path.write_bytes(r.content)
         counts["steo"] += 1

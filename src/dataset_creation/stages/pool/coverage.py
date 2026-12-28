@@ -50,7 +50,7 @@ from dataset_creation.pipeline.paths import POOL_ROOT, in_build
 from dataset_creation.schema import DATE_RULE, Case, Doc
 from dataset_creation.windows import Days
 from utils import console
-from utils.io import iter_jsonl, read_json, write_json
+from utils.io import read_json, write_json
 
 CACHE_DIR = POOL_ROOT / "own_in_forecast_news"
 SKIP_ROLES = ("outcome",)   # reports the answer: not material to select before it
@@ -166,8 +166,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     local = set(forecast_news.local_days()) if selects else None
     copies = {}
     if selects:
-        everyone = [Case.from_dict(r) for r in iter_jsonl(ctx.input_file())]
-        copies = own_copies(ctx.dataset, everyone, docs, cfg)
+        copies = own_copies(ctx.dataset, cases, docs, cfg)
     recalls = []
     for case in cases:
         if not case.t1:

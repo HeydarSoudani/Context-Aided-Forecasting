@@ -2,7 +2,7 @@
 the code that asks it, so that a step and its wording are read together:
 
     stages/<stage>/prompts/<step>/        (reference: judge; causes: cause_extraction,
-                                          cause_selection, development_proposal; relevance: judge)
+                                          cause_selection, development_proposal, event_link; relevance: judge)
 
 Every system.txt has the same parts in the same order: the task in one sentence, ``== Grades ==`` or
 ``== Definitions ==``, ``== Rules ==``, ``== Output ==``, ``== Examples ==``. There are two kinds of step:
@@ -10,7 +10,7 @@ Every system.txt has the same parts in the same order: the task in one sentence,
   a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and must quote it: code
                       checks the quote (``quoted``)
   a statement step    works on the statements a passage judge gave (causes: cause_selection,
-                      development_proposal); cause_selection names the ids of those it used
+                      development_proposal, event_link); cause_selection names the ids of those it used
 
 and one order of the reply's keys: what is judged (the ids of a statement step), the reason, then the grade or
 the decisions, then the quote and the value. The judge of stage reference is older and puts the quote before the

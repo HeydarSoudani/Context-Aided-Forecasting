@@ -30,8 +30,7 @@ src/
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
-├── dataset_creation/        build_dataset.py (the CLI), annotate.py (the page for stage human), market_matches.py
-│                            (which market is about which question) and the README
+├── dataset_creation/        build_dataset.py, the one command, and its README
 └── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
@@ -53,7 +52,7 @@ source scripts/_activate.sh         # venv + src/ on PYTHONPATH (+ Snellius modu
 cp .env.example .env                # paths and OPENROUTER_API_KEY
 ```
 
-`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`):
+`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The two tools you start by hand sit beside the code they use and need `_activate.sh` (or `PYTHONPATH=src`): `python -m dataset_creation.stages.human` (the page people answer on) and `python -m dataset_creation.stages.source.match_markets` (which market is about which question). The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`):
 
 - `CAF_RAW_ROOT` defaults to `data_raw/`.
 - `CAF_BUILD_ROOT` defaults to `data_build/`.

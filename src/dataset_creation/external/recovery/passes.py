@@ -18,7 +18,7 @@ from typing import Callable, Iterator
 
 from utils import console
 from utils import web
-from utils.io import append_jsonl, iter_jsonl
+from utils.io import append_jsonl, iter_appended
 
 
 class Budget:
@@ -110,7 +110,7 @@ class Store:
 
     def _rows(self, name: str) -> Iterator[dict]:
         path = self.folder / name
-        return iter_jsonl(path) if path.is_file() else iter(())
+        return iter_appended(path) if path.is_file() else iter(())
 
     def articles(self) -> dict[str, dict]:
         """id -> its last articles.jsonl row."""

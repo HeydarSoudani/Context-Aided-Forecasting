@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from utils.io import append_jsonl, iter_jsonl
+from utils.io import append_jsonl, iter_appended
 from utils.paths import ANNOTATION_ROOT
 
 QUESTIONS = yaml.safe_load((Path(__file__).parent / "questions.yaml").read_text(encoding="utf-8"))
@@ -48,7 +48,7 @@ def people() -> list[str]:
 def read(name: str) -> dict[tuple[str, str], dict]:
     """(item, q) -> the last answer of a person."""
     path = ANNOTATION_ROOT / f"{name}.jsonl"
-    return {(r["item"], r["q"]): r for r in iter_jsonl(path)} if path.is_file() else {}
+    return {(r["item"], r["q"]): r for r in iter_appended(path)} if path.is_file() else {}
 
 
 def read_all() -> dict[str, dict[tuple[str, str], dict]]:

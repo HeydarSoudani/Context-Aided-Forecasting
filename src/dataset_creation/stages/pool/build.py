@@ -21,12 +21,13 @@ A row of pool.jsonl:
 Parts, in this order: each dataset's documents with text (``0_source/<dataset>/documents.jsonl``; documents
 without text are counted, not written), then the forecast-news selection (``select.py``).
 Duplicates (same normalised URL, else same normalised text of at least 50 words): a forecast-news
-article that duplicates an earlier document is dropped, and its selections point to the kept copy;
-documents of the datasets that duplicate each other (in one dataset or across two) are all kept, since
+article that duplicates an earlier document is dropped, and its selections point to the kept copy: of several, to
+the case's own (``target``), so that a copy of its outcome document is known as one. A dataset's document without
+a date is no copy to point to: the article stays, with its date. Documents of the datasets that duplicate each other (in one dataset or across two) are all kept, since
 the cases refer to each, and counted.
 
 ``build`` rewrites all three files from scratch; ``is_current`` says whether the inputs changed since.
-Search over the pool (an index) is built later, by the stages that retrieve.
+The stages after this one read single documents of it through ``shared/pool/store.py``.
 
 Version and freeze. ``version`` is a hash of every row's id, date, url, title and content. The stages
 after pool, except human, record the version they worked on in their funnel (``pipeline/funnel.py``). Once one
@@ -40,6 +41,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dataset_creation import registry
+from dataset_creation.external import forecast_news
 from dataset_creation.external.lookup import text_key, url_key
 from dataset_creation.pipeline.funnel import uses_pool
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, in_build, stage_root
@@ -114,7 +116,8 @@ def check_selection(config: Path, days: Days, require_full: bool = True) -> tupl
     opts = selection.options(config)
     windows = selection.case_windows(config, days)
     months = selection.months_needed(windows)
-    states = {m: selection.month_state(windows, m, opts) for m in months}
+    local = forecast_news.local_days()
+    states = {m: selection.month_state(windows, m, opts, local) for m in months}
     bad = {m: s for m, s in states.items() if s != "done"}
     if bad and require_full:
         raise RuntimeError(
@@ -127,14 +130,30 @@ def check_selection(config: Path, days: Days, require_full: bool = True) -> tupl
     return [m for m in months if states[m] == "done"], not bad
 
 
+def own_documents() -> dict[str, dict[str, str]]:
+    """case_id -> the documents of the case: doc_id -> role."""
+    return {c["case_id"]: {r["doc_id"]: r["role"] for r in c["docs"]}
+            for dataset in registry.DATASETS for c in iter_jsonl(DatasetPaths(dataset).stage_file("source"))}
+
+
+def target(article: tuple[str, str | None], copies: list[tuple[str, str | None]], own: dict[str, str]) -> tuple[str, str | None]:
+    """(id, date) of the document a selected article stands for in a case. ``copies``: the earlier documents it
+    duplicates; ``own``: the case's documents. The case's outcome document comes first, also without a date (no
+    stage reads it then); else a dated copy, the case's own before others; else the article itself."""
+    outcome = next((c for c in copies if own.get(c[0]) == "outcome"), None)
+    dated = [c for c in copies if c[1]]
+    return outcome or next((c for c in dated if c[0] in own), None) or (dated[0] if dated else article)
+
+
 def build(external: list[str], config: Path, days: Days, require_full_selection: bool = True) -> dict:
     """Write pool.jsonl, selected.jsonl and manifest.json from scratch; returns the manifest."""
     months, complete = check_selection(config, days, require_full_selection) if "forecast_news" in external else ([], True)
     sig = inputs(external)   # before reading, so a file changed meanwhile makes the next run rebuild
     digest = hashlib.sha1()
     top: dict[str, list] = {}   # case_id -> heap of its TOP best (score, doc_id, date, title)
-    seen: dict[str, tuple[str, str | None]] = {}   # url / text key -> (kept id, its date)
+    seen: dict[str, list[tuple[str, str | None]]] = {}   # url / text key -> the documents kept that have it: (id, date)
     ids: set[str] = set()
+    own = own_documents()
     parts: dict[str, dict] = {}
     selected: dict[str, list] = {}
     dup = {"within_dataset_kept": 0, "cross_dataset_kept": 0, "forecast_news_dropped_url": 0, "forecast_news_dropped_text": 0,
@@ -170,11 +189,11 @@ def build(external: list[str], config: Path, days: Days, require_full_selection:
                     part(dataset)["skipped_no_text"] += 1
                     continue
                 ks = keys(row)
-                earlier = {seen[f"{kind}:{k}"][0].split("/", 1)[0] for kind, k in ks if f"{kind}:{k}" in seen}
+                earlier = {seen[f"{kind}:{k}"][0][0].split("/", 1)[0] for kind, k in ks if f"{kind}:{k}" in seen}
                 if earlier:
                     dup["within_dataset_kept" if dataset in earlier else "cross_dataset_kept"] += 1
                 for kind, k in ks:
-                    seen.setdefault(f"{kind}:{k}", (row["id"], row["date"]))
+                    seen.setdefault(f"{kind}:{k}", []).append((row["id"], row["date"]))
                 ids.add(row["id"])
                 count(dataset, row)
                 yield hashed(row)
@@ -185,29 +204,26 @@ def build(external: list[str], config: Path, days: Days, require_full_selection:
         for month in months:
             for raw in iter_jsonl(selection.month_file(month)):
                 row = {k: raw[k] for k in KEYS}
-                kept = None
+                article = (row["id"], row["date"])
                 if row["id"] in ids:
-                    kept, why = (row["id"], row["date"]), "id"
+                    copies, why = [article], "id"
                 else:
-                    for kind, k in keys(row):
-                        if f"{kind}:{k}" in seen:
-                            kept, why = seen[f"{kind}:{k}"], kind
-                            break
+                    found = [(kind, c) for kind, k in keys(row) for c in seen.get(f"{kind}:{k}", [])]
+                    copies, why = [c for _, c in found], next((kind for kind, c in found if c[1]), None)
                 for case_id, _, score in raw.get("selected_by", []):
-                    target = kept or (row["id"], row["date"])
-                    selected.setdefault(case_id, []).append(
-                        [target[0], target[1], score] + ([row["id"]] if target[0] != row["id"] else []))
+                    doc_id, day = target(article, copies, own.get(case_id, {}))
+                    selected.setdefault(case_id, []).append([doc_id, day, score] + ([row["id"]] if doc_id != row["id"] else []))
                     best = top.setdefault(case_id, [])
-                    item = (score, target[0], target[1], row["title"])
+                    item = (score, doc_id, day or "", row["title"])
                     if len(best) < TOP:
                         heapq.heappush(best, item)
                     elif item > best[0]:
                         heapq.heapreplace(best, item)
-                if kept:
+                if why:   # a dated copy is in the pool
                     dup[f"forecast_news_dropped_{why}"] += 1
                     continue
                 for kind, k in keys(row):
-                    seen.setdefault(f"{kind}:{k}", (row["id"], row["date"]))
+                    seen.setdefault(f"{kind}:{k}", []).append((row["id"], row["date"]))
                 ids.add(row["id"])
                 count("forecast_news", row)
                 fn["background" if raw.get("background") else "selected"] += 1
@@ -222,7 +238,7 @@ def build(external: list[str], config: Path, days: Days, require_full_selection:
     n = write_jsonl(POOL_FILE, rows())
     per_case = {c: sorted({d[0]: d for d in docs}.values(), key=lambda d: (d[1] or "", d[0])) for c, docs in selected.items()}
     write_jsonl(SELECTED_FILE, ({"case_id": c, "docs": docs,
-                                 "top": [[i, d, s, t] for s, i, d, t in sorted(top.get(c, []), reverse=True)]}
+                                 "top": [[i, d or None, s, t] for s, i, d, t in sorted(top.get(c, []), reverse=True)]}
                                 for c, docs in sorted(per_case.items())))
     pairs = sum(len(d) for d in per_case.values())
     distinct = len({d[0] for docs in per_case.values() for d in docs})

@@ -3,7 +3,7 @@
   1. sample   the items to check, drawn once and then kept                                         (sample.py)
   2. write    human.jsonl, llm.jsonl; from the answers so far: report.md, disagreements.jsonl       (report.py)
 
-People answer on a local page: experiments/dataset_creation/annotate.py (ui.py, page.html). Every question and
+People answer on a local page: python -m dataset_creation.stages.human (__main__.py, ui.py, page.html). Every question and
 answer is worded in questions.yaml, the instructions are guideline.html. After they have answered, run the stage
 again: it keeps the sample and writes the report.
 

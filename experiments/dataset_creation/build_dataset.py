@@ -47,7 +47,10 @@ def main() -> None:
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     console.configure(args.quiet)
-    stages = runner.resolve_stages(args.stage)
+    try:
+        stages = runner.resolve_stages(args.stage)
+    except ValueError as e:
+        ap.error(f"--stage: {e}")
     if min(args.days_before, args.days_after) < 1:
         ap.error("--days-before and --days-after must be 1 or more")
     days = windows.Days(args.days_before, args.days_after)
@@ -62,8 +65,8 @@ def main() -> None:
         shared = [s for s in stages if s in registry.SHARED]
         if shared:
             ap.error(f"stage {' and '.join(shared)} always take{'s' if len(shared) == 1 else ''} every case: --limit is for the stages after pool")
-        if stages == ["human"]:
-            ap.error("--limit is not for stage human: use --human-cases, --human-pairs and --human-articles")
+        if "human" in stages:   # its first sample would be drawn from these few cases, and kept
+            ap.error("--limit is not for stage human, nor for a range with it: run the stages before it first. How much people check: --human-cases, --human-pairs and --human-articles")
         if args.limit < 0:
             ap.error(f"--limit {args.limit}: must be 0 or more")
     if args.llm_workers < 0:
@@ -130,4 +133,4 @@ if __name__ == "__main__":
 
 #   python experiments/dataset_creation/build_dataset.py --stage human --human-pairs 40 --human-articles 10   # draws the sample; larger numbers add to it
 #   python experiments/dataset_creation/build_dataset.py --stage human                                         # keeps the sample, writes the report
-#   python experiments/dataset_creation/annotate.py                                                          # the page people answer on
+#   python -m dataset_creation.stages.human                                                      # the page people answer on

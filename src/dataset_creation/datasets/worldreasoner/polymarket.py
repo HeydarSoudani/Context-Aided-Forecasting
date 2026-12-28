@@ -16,14 +16,15 @@ group of yes/no markets, one per outcome, and the outcome's price is that of its
 """
 
 import json
+import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from dataset_creation.datasets.worldreasoner import OUT
 from dataset_creation.external.expectations.polymarket import DAY, GAMMA, Client, stamp
 from dataset_creation.schema import Case
 from utils import console
-from utils.io import append_jsonl, iter_jsonl
+from utils.io import append_jsonl, iter_appended
 from utils.normalize import day, decode_json
 
 MARKET_FIELDS = ("question", "description", "outcomes", "startDate", "endDate", "closedTime", "slug", "clobTokenIds")
@@ -54,7 +55,7 @@ def _event_row(event: dict) -> dict:
 def markets() -> dict[str, dict]:
     """question id -> the market as fetched."""
     path = OUT / "markets.jsonl"
-    return {r["question_id"]: r for r in iter_jsonl(path)} if path.is_file() else {}
+    return {r["question_id"]: r for r in iter_appended(path)} if path.is_file() else {}
 
 
 def fetch(question_ids: list[str], interval: float = 0.5) -> dict:
@@ -129,7 +130,7 @@ def prices() -> dict[str, dict[str, list]]:
     path = OUT / "prices.jsonl"
     out: dict[str, dict[str, list]] = defaultdict(dict)
     if path.is_file():
-        for r in iter_jsonl(path):
+        for r in iter_appended(path):
             out[r["question_id"]][r["option"]] = r["prices"]
     return dict(out)
 
@@ -145,7 +146,7 @@ def _span(market: dict) -> tuple[int, int] | None:
 def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
     """The daily prices of the outcomes not fetched yet, over each market's life (start to close).
     Returns counts; ``failed``: the API did not answer (worth another run)."""
-    have = {(r["question_id"], r["token_id"]) for r in iter_jsonl(OUT / "prices.jsonl")} \
+    have = {(r["question_id"], r["token_id"]) for r in iter_appended(OUT / "prices.jsonl")} \
         if (OUT / "prices.jsonl").is_file() else set()
     fetched, client, counts = markets(), Client(interval, timeout=40), defaultdict(int)
 
@@ -177,7 +178,6 @@ def fetch_prices(question_ids: list[str], interval: float = 0.3) -> dict:
 
 def _date_key(option: str, start: str | None):
     """An option "February 28" as a date (the year from the market's start; past it, the next year), else None."""
-    from datetime import datetime
     year = int(start[:4]) if start else 2000
     for fmt in ("%B %d, %Y", "%b %d, %Y", "%B %d", "%b %d"):
         try:
@@ -194,7 +194,6 @@ def _date_key(option: str, start: str | None):
 
 def _number_key(option: str):
     """An option "75%" / "$100" / "1.5" as a number, else None (one number in the text, nothing else but units)."""
-    import re
     found = re.fullmatch(r"\s*[<>≥≤]?\s*[$€£]?\s*([-+]?\d+(?:\.\d+)?)\s*(%|[kKmMbB])?\s*\+?\s*", option)
     return float(found.group(1)) if found else None
 
@@ -255,7 +254,6 @@ def resolution(prices: dict[str, list], options: list[str], start: str | None) -
 def settled(series: list) -> str | None:
     """The last day before an option's price settled: the day before the first day from which it stays
     at or above 0.95 (a winner's price settles at 1 once the outcome is known). None if it never does."""
-    from datetime import date, timedelta
     points = [(d, float(p)) for d, p in series if p is not None]
     for i, (d, _) in enumerate(points):
         if all(p >= 0.95 for _, p in points[i:]):

@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from generator import is_item_error
 from utils import console
-from utils.io import iter_jsonl
+from utils.io import append_row, iter_appended, open_to_append
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -65,6 +65,10 @@ def auto_workers(gen) -> tuple[int, str]:
     return per_copy * server.dp, f"{per_copy} per copy x {server.dp} ({note})"
 
 
+class LLMUnavailable(RuntimeError):
+    """The model does not open, or no longer answers. It ends the run: the other datasets would ask the same one."""
+
+
 class LLMCalls:
     def __init__(self, ctx, llm_cfg: dict, say=console.detail):
         self.cfg, self.say = llm_cfg, say
@@ -77,7 +81,7 @@ class LLMCalls:
         self._out = None   # the cache file, opened at the first answer and kept open
         self.cache: dict[str, dict] = {}
         if self.file.is_file():
-            for row in iter_jsonl(self.file):
+            for row in iter_appended(self.file):
                 self.cache[row["key"]] = row["answer"]
         self.counts = {"cached": 0, "called": 0, "failed": 0}
         self.errors: dict[str, int] = {}
@@ -96,7 +100,10 @@ class LLMCalls:
             import generator
             with self._lock:
                 if self._gen is None:
-                    gen = generator.shared(self.cfg, say=self.say)
+                    try:
+                        gen = generator.shared(self.cfg, say=self.say)
+                    except Exception as e:
+                        raise LLMUnavailable(f"the model {self.model} did not open: {type(e).__name__}: {e}") from e
                     self._meter = gen.token_meter.snapshot()
                     self._gen = gen
         return self._gen
@@ -109,11 +116,8 @@ class LLMCalls:
         with self._lock:
             self.cache[key] = answer
             if self._out is None:
-                self.file.parent.mkdir(parents=True, exist_ok=True)
-                self._out = open(self.file, "a", encoding="utf-8")
-            self._out.write(json.dumps({"key": key, "step": step, "model": self.model, "answer": answer},
-                                       ensure_ascii=False) + "\n")
-            self._out.flush()   # an interrupted run keeps what it paid for
+                self._out = open_to_append(self.file)
+            append_row(self._out, {"key": key, "step": step, "model": self.model, "answer": answer})   # an interrupted run keeps what it paid for
 
     def one(self, step: str, messages: list[dict], schema: type[T]) -> T | None:
         key = self.key(step, messages, schema)
@@ -147,7 +151,7 @@ class LLMCalls:
             ) -> list[T | None]:
         """One call per item, ``workers`` at once, with a progress bar; answers in the order of items.
         ``on_done(i, answer)`` is called after each, one at a time; what it returns is shown on the bar
-        after the counts of the calls. Raises RuntimeError when the calls keep failing (module docstring)."""
+        after the counts of the calls. Raises LLMUnavailable when the calls keep failing (module docstring)."""
         if not items:
             return []
         out: list[T | None] = [None] * len(items)
@@ -196,7 +200,7 @@ class LLMCalls:
             self._count_tokens()
         failed, called = (self.counts[k] - before[k] for k in ("failed", "called"))
         if stop.is_set() or (self._service_failed >= STOP_ALL and not called):
-            raise RuntimeError(f"{step}: stopped, the LLM calls keep failing ({failed} failed, {called} answered; the last: "
+            raise LLMUnavailable(f"{step}: stopped, the LLM calls keep failing ({failed} failed, {called} answered; the last: "
                                f"{self._last_error}). The answers so far are in {self.file}: run again to go on from there")
         return out
 

@@ -263,7 +263,7 @@ def write(state: State) -> StageResult:
             if any(of_one.values()):
                 lines += section(d, measure(of_one, populations), code, APART.get(d, ""))
     else:
-        lines += ["No answers yet: run `python experiments/dataset_creation/annotate.py`.", ""]
+        lines += ["No answers yet: run `python -m dataset_creation.stages.human`.", ""]
     path = stage_root("human") / "report.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")

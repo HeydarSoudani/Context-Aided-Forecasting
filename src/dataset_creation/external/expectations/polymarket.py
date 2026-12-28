@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
-from utils.io import append_jsonl, iter_jsonl
+from utils.io import append_jsonl, iter_appended
 from utils.normalize import day, decode_json
 from utils.web import USER_AGENT, Throttle, fetch as get
 
@@ -104,14 +104,14 @@ def stamp(d: str) -> int:
 @lru_cache(maxsize=1)
 def events() -> dict[str, dict]:
     path = OUT / "events.jsonl"
-    return {r["id"]: r for r in iter_jsonl(path)} if path.is_file() else {}
+    return {r["id"]: r for r in iter_appended(path)} if path.is_file() else {}
 
 
 @lru_cache(maxsize=1)
 def prices() -> dict[tuple[str, str], list]:
     """(event id, label) -> [[day, price], ...]"""
     path = OUT / "prices.jsonl"
-    return {(r["event"], r["label"]): r["prices"] for r in iter_jsonl(path)} if path.is_file() else {}
+    return {(r["event"], r["label"]): r["prices"] for r in iter_appended(path)} if path.is_file() else {}
 
 
 def index(first: str, last: str, say, workers: int = 3) -> list[dict]:

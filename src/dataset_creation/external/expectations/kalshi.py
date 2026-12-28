@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
-from utils.io import append_jsonl, iter_jsonl, write_jsonl
+from utils.io import append_jsonl, iter_appended, iter_jsonl, write_jsonl
 from utils.web import USER_AGENT, Throttle, fetch as get
 
 API = "https://api.elections.kalshi.com/trade-api/v2"
@@ -71,7 +71,7 @@ def events() -> dict[tuple[str, str], dict]:
 @lru_cache(maxsize=1)
 def _quotes() -> dict[str, list]:
     path = OUT / "quotes.jsonl"
-    return {r["ticker"]: r["prices"] for r in iter_jsonl(path)} if path.is_file() else {}
+    return {r["ticker"]: r["prices"] for r in iter_appended(path)} if path.is_file() else {}
 
 
 def ladder_days(event: dict, last: str) -> list[tuple[str, dict[float, float]]]:

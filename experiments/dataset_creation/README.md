@@ -31,10 +31,10 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | for the stages after `pool`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `pool` always take every case and refuse `--limit` |
+| `--limit N` | for the stages after `pool`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `pool` always take every case and refuse `--limit`; so does `human`, also in a range: its first sample would be drawn from those few cases |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE` and `DAYS_AFTER` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE`, `DAYS_AFTER`, `HUMAN_CASES`, `HUMAN_PAIRS` and `HUMAN_ARTICLES` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
 ### The LLMs (`src/generator/`)
 
@@ -72,7 +72,7 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | judges every document of the case from before T0 against each target (a cause or a development), blind and without a search; sets G_c | yes, required | done |
 | `corpus` (5) | one dataset | the corpus D_c of each case: exactly the documents `relevance` judged for it | no | done |
-| `human` (6) | one dataset | people check a sample of what the LLM steps decided, on a local page (`annotate.py`); reports how far they agree with the LLM and with each other. Changes no label | no | done |
+| `human` (6) | one dataset | people check a sample of what the LLM steps decided, on a local page (`python -m dataset_creation.stages.human`); reports how far they agree with the LLM and with each other. Changes no label | no | done |
 
 `source` and `pool` run on all datasets at once because they share the forecast-news download and the merged pool. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
 
@@ -104,10 +104,6 @@ What a dataset annotated is used as **leads** (`src/dataset_creation/shared/lead
 - **Relevance** judges the same documents in the same way: leads neither choose documents nor reach the judge. Afterwards its funnel compares the labels with the annotations (`against_annotations`): gold documents by the role the dataset gives them, gold distractors, and the grade of an event's own articles. An annotation used as input is no independent check; stage `human` is.
 - **Results without the annotations**: leave out the developments with origin `annotated`. Only two things cannot be undone that way, and the funnels count them: which documents `reference` read first (`leads.not_read_without`) and the causes put over the limit (`moved_out`).
 
-```bash
-PYTHONPATH=src python -m dataset_creation.shared.leads                                                               # how many leads there are; no LLM
-```
-
 Every stage package is built the same way:
 
 | File | Content |
@@ -128,7 +124,7 @@ Each step runs over every dataset before the next begins, and skips what is alre
 | 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `download` of `stages/source/load.py` and of `datasets/<name>/source.py` |
 | 2 | load | each release as it is, in our format | `stages/source/load.py`; `load` of `datasets/<name>/source.py` |
 | 3 | forecast-news | the days of the external corpus the cases need, once for all datasets | `stages/source/external.py`, `external/forecast_news.py` |
-| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM; the others have nothing to complete) | `stages/source/complete.py`, `datasets/<name>/complete.py`, `external/recovery/` |
+| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM); Dr-CiK: a date for every document, nothing fetched; OpenForesight has nothing to complete | `stages/source/complete.py`, `datasets/<name>/complete.py`, `external/recovery/` |
 | 5 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/source/external.py`, `external/expectations/` |
 | 6 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate; a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
 | 7 | write | cases, documents, removed cases, sample, funnel | `stages/source/report.py` |
@@ -140,13 +136,13 @@ A run prints one block per step, one line per dataset, and a closing table:
 21:47:25   openforesight  nothing to complete
 21:47:26   reform         588/679 documents named by URL have text (outcome 42/60); 187 left out (skipped_host:fred.stlouisfed.org)
 21:47:27   worldreasoner  10,024/10,977 articles with text (supporting 892/973), 88 Polymarket questions worded
-21:47:27   drcik          nothing to complete
+21:47:27   drcik          10,342 documents dated: ...
 ```
 
 - **Internet.** Steps 1, 3, 4 and 5 need it. The services are checked one by one: without huggingface.co step 3 fetches nothing, without the Wayback Machine step 4 runs only its forecast-news lookup. Each says so, and the stage still writes what it has. If the forecast-news download fails, the stage goes on with the days present and reports the missing ones.
 - **Time budget and resuming.** Step 4 saves every result as it comes and has one time budget for all datasets: `source.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `source.reserve_minutes` (30), so steps 5 to 7 always run and the files are written. The datasets use it in their order. When it runs out, the line says `NOT finished` and the funnel has `complete.finished: false`: run the stage again to continue. An article already being fetched is finished first, so the step can end a few minutes after the budget.
 - **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
-- **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error.
+- **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error. The stages after `pool` do the same per stage; only a model that does not open or no longer answers ends the run at once.
 - **While it runs.** `build_dataset.py --status` reads the files on disk and shows how far steps 3 and 4 are.
 
 ### The steps of `pool`
@@ -227,10 +223,10 @@ Between the steps a case travels as a `Work` record (`stages/reference/work.py`)
 
 **Market matches.** `experiments/configs/market_matches/<dataset>.yaml` says which Polymarket event is about which question and how its outcomes give the question's options. A match is used once someone set `confirmed: true` (`false`: a wrong match, never proposed again; `null`: not looked at). `reference.unconfirmed_matches: true` uses the unconfirmed ones too, for a trial. The y of the case only rejects events that ended otherwise; whether the market was wrong plays no part in the matching. A day has a favourite only when it is certain: prices of excluding outcomes that add up to more than 1.5 are placeholders of a market nobody trades yet, and outcomes without a price yet must not be able to hide a higher one (`stages/reference/markets.py`).
 
-```
-python experiments/dataset_creation/market_matches.py propose --dataset openforesight   # look for matches (internet)
-python experiments/dataset_creation/market_matches.py review --dataset openforesight    # print them
-python experiments/dataset_creation/market_matches.py fetch                             # what is missing (also step 5 of source)
+```bash
+python -m dataset_creation.stages.source.match_markets propose --dataset openforesight   # look for matches (internet)
+python -m dataset_creation.stages.source.match_markets review --dataset openforesight    # print them
+python -m dataset_creation.stages.source.match_markets fetch                             # what is missing (also step 5 of source)
 ```
 
 
@@ -292,7 +288,7 @@ A case is searched in its own `docs` only: a document of another case has no lab
 
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage human --human-pairs 40 --human-articles 10   # 1. draw the sample
-python experiments/dataset_creation/annotate.py                                                           # 2. people answer, in the browser
+python -m dataset_creation.stages.human                                                              # 2. people answer, in the browser
 python experiments/dataset_creation/build_dataset.py --stage human                                        # 3. write data_build/6_human/report.md
 ```
 
@@ -365,7 +361,7 @@ The pool is what the stages `reference`, `causes` and `relevance` read. It is no
 | `part` | the dataset, or `forecast_news` |
 | `available_by_design` | undated, but the dataset declares it available at forecast time (Dr-CiK) |
 
-It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`.
+It holds every dataset's documents that have text (those without are counted in the funnel), then the selected forecast-news articles. A forecast-news article that duplicates an earlier document (same URL without tracking parameters, else same normalised text) is dropped and its selections point to the kept copy: of several, to the case's own. One that duplicates only undated documents stays, with its own date. Two datasets' copies of one article are both kept. An undated document never enters a pre-T0 pool, unless it is `available_by_design`.
 
 Next to it, `selected.jsonl` lists per case the forecast-news documents selected for it, `docs: [[doc_id, date, score], ...]` (with a fourth element, the forecast-news id, when the article was a duplicate and `doc_id` is the copy kept), and `top`, its 10 best with their title. `manifest.json` holds the version, the counts per part, the duplicates, the overlap of the selections (case-document pairs over distinct documents) and the inputs. Stage `pool` rebuilds all three whenever an input changed (unless the pool is frozen), then writes each case's coverage to `coverage.jsonl` (`{case_id, dataset, coverage}`, every dataset in one file).
 

@@ -7,5 +7,6 @@
     samples.py     what a stage leaves to read by hand: sample.jsonl, or a file per case
     paths.py       the stage folders of data_build/
     llm_calls.py   the LLM calls of a stage, cached
+    state.py       what the stages per dataset have in common: the state their steps hand on, the last step
     prompts.py     the prompts of those calls, kept beside the code that asks them; the check of a quote
 """

@@ -165,8 +165,8 @@ def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
     dates = [d.date for d in days]
     runs = _stretches(dates, {d.date for d in days if d.wrong})
     run = next(r for r in runs if r[0] <= t0 <= r[1])
-    events = [{**e, "occurred": e["occurred"][:10]} for e in (case.intermediate or {}).get("events") or []
-              if e.get("is_key_event") and day_ok(e.get("occurred")) and e["occurred"][:10] <= case.t1]
+    events = [e for e in (case.intermediate or {}).get("events") or []
+              if e.get("is_key_event") and e.get("occurred") and e["occurred"] <= case.t1]
     pre = [e for e in events if e["occurred"] <= t0]
     post = [e for e in events if e["occurred"] > t0]
     y = case.meta["reference"]["y"]
@@ -187,7 +187,3 @@ def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
             "key_event_docs_pre": sum(len(e.get("doc_ids") or []) for e in pre),
             "key_event_docs_post": sum(len(e.get("doc_ids") or []) for e in post),
             "y_price_rise_near_key_events": rises}
-
-
-def day_ok(d) -> bool:
-    return isinstance(d, str) and len(d) >= 10 and d[:4].isdigit()

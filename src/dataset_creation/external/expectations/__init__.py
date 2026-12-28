@@ -11,7 +11,7 @@ it back for the rules of stage reference. Nothing here is generated, and no case
                     proposed by ``propose``, confirmed by hand
     survival.py     P(value at least x) from a ladder of "above x" markets
 
-    python experiments/dataset_creation/market_matches.py --help    # fetch the records; propose and review matches
+    python -m dataset_creation.stages.source.match_markets --help    # fetch the records; propose and review matches
 """
 
 from utils.paths import RAW_ROOT

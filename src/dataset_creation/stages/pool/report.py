@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from dataset_creation import registry
+from dataset_creation.external import forecast_news
 from dataset_creation.shared.pool import store
 from dataset_creation.stages.pool import build, select
 from dataset_creation.windows import Days
@@ -56,7 +57,8 @@ def status(config: Path, overrides: dict) -> None:
         print(f"  {e}")
         return
     months = select.months_needed(windows)
-    states = [select.month_state(windows, m, opts) for m in months]
+    local = forecast_news.local_days()
+    states = [select.month_state(windows, m, opts, local) for m in months]
     print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
           + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
     current = build.is_current(external, days, cfg.get("require_full_selection", True))

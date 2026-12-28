@@ -1,9 +1,12 @@
-"""JSON / JSONL reading and writing. Writes are atomic (temp file, then rename)."""
+"""JSON / JSONL reading and writing. Writes are atomic (temp file, then rename), but for the files that grow a row
+at a time (``append_jsonl``): a run that is killed can leave half a row in those. ``iter_appended`` reads them."""
 
 import json
 import os
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, BinaryIO, Iterable, Iterator
+
+from utils import console
 
 
 def iter_jsonl(path: Path) -> Iterator[dict]:
@@ -11,6 +14,26 @@ def iter_jsonl(path: Path) -> Iterator[dict]:
         for line in f:
             if line.strip():
                 yield json.loads(line)
+
+
+_BROKEN: set[tuple[Path, int]] = set()   # the broken rows already named in a warning
+
+
+def iter_appended(path: Path) -> Iterator[dict]:
+    """The rows of a file written by ``append_jsonl``. One that was cut off is left out, with a warning: what it
+    held is done again, as if it had never been written."""
+    with open(path, "rb") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:   # also bytes that are no text: cut within a letter
+                if (path, n) not in _BROKEN:
+                    _BROKEN.add((path, n))
+                    console.say(f"    WARNING: {path}: line {n} is broken (a run was stopped while writing it?) and left out")
+                continue
+            yield row
 
 
 def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
@@ -25,10 +48,25 @@ def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
     return n
 
 
-def append_jsonl(path: Path, row: dict) -> None:
+def open_to_append(path: Path) -> BinaryIO:
+    """The file, open at its end, on a new line also when its last row was cut off."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    f = open(path, "ab+")
+    if f.seek(0, os.SEEK_END):
+        f.seek(-1, os.SEEK_END)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+    return f
+
+
+def append_row(f: BinaryIO, row: dict) -> None:
+    f.write((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
+    f.flush()
+
+
+def append_jsonl(path: Path, row: dict) -> None:
+    with open_to_append(path) as f:
+        append_row(f, row)
 
 
 def read_json(path: Path) -> Any:

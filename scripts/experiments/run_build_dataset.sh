@@ -29,7 +29,8 @@
 #                                    once grow with them (--llm-workers 0 = auto)
 #   the same stages without BACKEND (rules only): 1 h, 8 CPUs, 32 GB
 #   corpus, human    2 h    8 CPUs  16 GB
-# A run that includes source and pool (STAGE=all, source:pool) gets the larger of each.
+# A run that includes source and pool (STAGE=all, source:pool) gets the larger of each. With BACKEND=vllm a range
+# from source or pool into the LLM stages is not submitted: run source and pool first, without a GPU.
 #
 # Progress: script_logging/build_<stage>_<jobid>.out (the vLLM server's log: script_logging/vllm_<jobid>.log).
 # How far everything is, at any time, from a login node:
@@ -51,7 +52,7 @@ MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (t
 DAYS_BEFORE=${DAYS_BEFORE-}                # every stage: --days-before (the same); the stages after pool: not more than the pool was built with
 DAYS_AFTER=${DAYS_AFTER-}                  # every stage: --days-after (the same)
 HUMAN_CASES=${HUMAN_CASES-}                # stage human: --human-cases, --human-pairs, --human-articles (the same). The page people answer on
-HUMAN_PAIRS=${HUMAN_PAIRS-}                #   (annotate.py) is for your own computer, not for the cluster
+HUMAN_PAIRS=${HUMAN_PAIRS-}                #   (python -m dataset_creation.stages.human) is for your own computer, not for the cluster
 HUMAN_ARTICLES=${HUMAN_ARTICLES-}
 
 # ── resources by stage ────────────────────────────────────────────────────────
@@ -61,7 +62,7 @@ case "$STAGE" in
     pool)                       D_TIME=04:00:00 D_CPUS=32 D_MEM=84G ;;
     all|source:*|:*)            D_TIME=30:00:00 D_CPUS=32 D_MEM=84G ;;
     pool:*)                     D_TIME=16:00:00 D_CPUS=32 D_MEM=84G ;;
-    corpus|human)               D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
+    corpus|human|corpus:*)      D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
@@ -70,14 +71,19 @@ if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or a
 ORDER=(source pool reference causes relevance corpus human)
 FROM=${STAGE%%:*} TO=${STAGE##*:}
 if [[ "$STAGE" == all ]]; then FROM="" TO=""; fi
-INSIDE=0 NEEDS_LLM=0
+INSIDE=0 NEEDS_LLM=0 HAS_SHARED=0 HAS_LLM=0
 for s in "${ORDER[@]}"; do
     if [[ "$s" == "${FROM:-source}" ]]; then INSIDE=1; fi
     if [[ "$INSIDE" == 1 && ( "$s" == causes || "$s" == relevance ) ]]; then NEEDS_LLM=1; fi
+    if [[ "$INSIDE" == 1 && ( "$s" == source || "$s" == pool ) ]]; then HAS_SHARED=1; fi
+    if [[ "$INSIDE" == 1 && ( "$s" == reference || "$s" == causes || "$s" == relevance ) ]]; then HAS_LLM=1; fi
     if [[ "$s" == "${TO:-human}" ]]; then INSIDE=0; fi
 done
 if [[ -z "$BACKEND" && "$NEEDS_LLM" == 1 ]]; then
     echo "STAGE=$STAGE needs BACKEND (vllm or api): the stages causes and relevance do not run without an LLM" >&2; exit 1
+fi
+if [[ -z "${SLURM_JOB_ID:-}" && "$BACKEND" == vllm && "$HAS_SHARED" == 1 && "$HAS_LLM" == 1 ]]; then
+    echo "STAGE=$STAGE with BACKEND=vllm would hold a GPU while source and pool run: run STAGE=source and STAGE=pool first, then the stages after them" >&2; exit 1
 fi
 if [[ "$LLM_STAGE" == 1 && "$BACKEND" == vllm ]]; then D_PARTITION=gpu_h100 D_GPUS=1; else D_PARTITION=staging D_GPUS=0; fi
 PARTITION=${PARTITION-$D_PARTITION}

@@ -1,4 +1,4 @@
-"""What the stages per dataset have in common (reference, causes, relevance).
+"""What the stages per dataset have in common (reference, causes, relevance, corpus, human).
 
     StageState    the run of one dataset, as the steps of a stage hand it on (``runner.run_steps``); each
                   stage adds its own fields (stages/<stage>/work.py)

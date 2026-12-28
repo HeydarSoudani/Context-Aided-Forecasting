@@ -9,7 +9,8 @@
 # PYTHONPATH (the project is not pip-installed; `pip install -e .` works too).
 # ──────────────────────────────────────────────────────────────────────────────
 
-_CAF_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# zsh has no BASH_SOURCE; there $0 is the sourced file
+_CAF_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 export CAF_VENV="${CAF_VENV:-${_CAF_REPO_ROOT}/.venv}"
 
 # ── Snellius modules (skipped on a laptop) ────────────────────────────────────
