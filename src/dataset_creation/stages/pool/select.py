@@ -291,13 +291,18 @@ def _quiet() -> None:
     progress.QUIET = True   # several months at once: their own lines would interleave
 
 
+def plan(config: Path, days: Days) -> tuple[dict, list[CaseWindow], list[str], list[str]]:
+    """(options, windows, the months the cases need, those of them that are not done)."""
+    opts, windows = options(config), case_windows(config, days)
+    months, local = months_needed(windows), forecast_news.local_days()
+    return opts, windows, months, [m for m in months if month_state(windows, m, opts, local) != "done"]
+
+
 def run(config: Path, days: Days, workers: int = WORKERS) -> tuple[dict, str]:
     """Select every month that is not done; returns (metrics, the line to print)."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
 
-    opts, windows = options(config), case_windows(config, days)
-    months, local = months_needed(windows), forecast_news.local_days()
-    todo = [m for m in months if month_state(windows, m, opts, local) != "done"]
+    opts, windows, months, todo = plan(config, days)
     cpus = int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)
     workers = max(1, min(workers, len(todo), cpus))
     if len(todo) == 1 or (todo and workers == 1):

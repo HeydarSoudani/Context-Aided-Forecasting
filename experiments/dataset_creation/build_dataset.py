@@ -62,18 +62,23 @@ def main() -> None:
         shared = [s for s in stages if s in registry.SHARED]
         if shared:
             ap.error(f"stage {' and '.join(shared)} always take{'s' if len(shared) == 1 else ''} every case: --limit is for the stages after pool")
+        if stages == ["human"]:
+            ap.error("--limit is not for stage human: use --human-cases, --human-pairs and --human-articles")
         if args.limit < 0:
             ap.error(f"--limit {args.limit}: must be 0 or more")
     if args.llm_workers < 0:
         ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
     if args.max_causes < 1 or args.max_developments < 0:
         ap.error("--max-causes must be 1 or more, --max-developments 0 or more")
+    if min(args.human_cases or 0, args.human_pairs or 0, args.human_articles or 0) < 0:
+        ap.error("--human-cases, --human-pairs and --human-articles must be 0 or more")
     backend = None if args.llm_backend == "none" else args.llm_backend
     # the run's llm.model, llm.backend and llm.workers: the config does not set them
     llm = {"backend": backend, "model": args.llm_model or DEFAULT_LLM_MODEL.get(backend), "workers": args.llm_workers}
     # the values of the other flags: the config does not set them either
     overrides = {"llm": llm, **days.overrides()}
     overrides["causes"] |= {"max_causes": args.max_causes, "max_developments": args.max_developments}
+    overrides["human"] = {"cases": args.human_cases, "pairs": args.human_pairs, "articles": args.human_articles}
     if runner.run(stages, datasets, args.config, limit=args.limit, overrides=overrides):
         sys.exit(1)
 
@@ -90,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
     ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
-    ap.add_argument("--limit", type=int, default=None, help="for the stages after pool: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
+    ap.add_argument("--limit", type=int, default=None, help="for the stages after pool, except human: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
     ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
     ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="read the documents of so many days before: T1 (stage reference, which takes no T0 before that) or T0 (stage relevance: one LLM call per document and target; what it judges is the corpus of the case). Stages source and pool take twice as many before T1")
     ap.add_argument("--days-after", type=int, default=windows.AFTER, help="stage causes: read the selected articles of up to so many days after the outcome was known")
@@ -99,6 +104,10 @@ def build_parser() -> argparse.ArgumentParser:
     # ── Causes ──────────────────────────────────────────────────────────────
     ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
+    # ── Human ───────────────────────────────────────────────────────────────
+    ap.add_argument("--human-cases", type=int, default=None, help="stage human: people check so many cases per dataset (first run: all with a cause). For the three: a larger number later adds to the sample; without one the sample stays as it is")
+    ap.add_argument("--human-pairs", type=int, default=None, help="stage human: ... so many pairs of a target and a document from before T0 per dataset, as many of each grade (first run: 40)")
+    ap.add_argument("--human-articles", type=int, default=None, help="stage human: ... so many documents from after the outcome per dataset, as many of each grade (first run: 10)")
     return ap
 
 
@@ -118,3 +127,7 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --limit 0 --quiet
+
+#   python experiments/dataset_creation/build_dataset.py --stage human --human-pairs 40 --human-articles 10   # draws the sample; larger numbers add to it
+#   python experiments/dataset_creation/build_dataset.py --stage human                                         # keeps the sample, writes the report
+#   python experiments/dataset_creation/annotate.py                                                          # the page people answer on

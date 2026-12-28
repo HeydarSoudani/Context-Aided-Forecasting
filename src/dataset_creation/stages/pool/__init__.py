@@ -20,8 +20,8 @@ dataset). It writes no cases: it changes none, so the stages after it read the c
 source (``registry.NO_CASES``). The stage always takes every case (no ``--limit``).
 
 The selection never uses y, y_hat or causes, and the pool is frozen before stages reference,
-causes and relevance: it has a ``version`` (manifest.json); the later stages record the version they
-used, and once one has, step 2 refuses to rebuild unless ``pool.rebuild`` is set (build.py).
+causes and relevance: it has a ``version`` (manifest.json); the later stages, except human, record the version
+they used, and once one has, the stage stops before step 1 when anything would change, unless ``pool.rebuild`` is set (build.py).
 A case's selection is tied to its question and window: when stage source changes the cases, step 1
 selects the affected months again and step 2 rebuilds (while the pool is not frozen).
 
@@ -69,10 +69,16 @@ def run_all(run) -> None:
             console.line("all datasets", f"FAILED: {type(e).__name__}: {e}")
             return False
 
+    def select_it() -> str:
+        # a pool that may not be rebuilt stops here, before months are selected for it
+        if not cfg.get("rebuild") and (select.plan(run.config, days)[-1] or not build.is_current(external, days, full)):
+            build.check_not_frozen()
+        return select.run(run.config, days, cfg.get("workers", select.WORKERS))[1]
+
     steps.start("select")
     if "forecast_news" not in external:
         console.line("all datasets", "no external corpus in the config: nothing to select")
-    elif not shared("select", lambda: select.run(run.config, days, cfg.get("workers", select.WORKERS))[1]):
+    elif not shared("select", select_it):
         return
 
     steps.start("build")

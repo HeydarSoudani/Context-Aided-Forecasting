@@ -157,6 +157,8 @@ def _index_file() -> Path:
     path = INDEX_DIR / f"{version()}.jsonl"
     if not path.is_file():
         _build_index(path)
+        for old in set(INDEX_DIR.glob("*.jsonl")) - {path}:   # of a pool that is no more
+            old.unlink(missing_ok=True)
     return path
 
 

@@ -50,5 +50,6 @@ def write(state: State) -> StageResult:
         "result": {"cases_with_corpus": len(infos), "documents": len(state.about),
                    "documents_of_several_cases": sum(n > 1 for n in used_by.values()),
                    "documents_per_case": quartiles([i["documents"] for i in infos]),
+                   "only_gold_is_y_hat": sum(bool(c.reference) and set(c.gold_doc_ids) == {c.reference.doc_id} for c in state.eligible if c.task2_excluded is None),
                    "gold_per_case": quartiles([i["gold"] for i in infos])},
         "to_read": samples.to_read(ctx.cfg, state.eligible, "on_the_way_to_task2")}), llm=False)

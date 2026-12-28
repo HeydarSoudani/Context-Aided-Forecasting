@@ -29,7 +29,7 @@ the cases refer to each, and counted.
 Search over the pool (an index) is built later, by the stages that retrieve.
 
 Version and freeze. ``version`` is a hash of every row's id, date, url, title and content. The stages
-after pool record the version they worked on in their funnel (``pipeline/funnel.py``). Once one
+after pool, except human, record the version they worked on in their funnel (``pipeline/funnel.py``). Once one
 has, the pool is frozen: a build refuses to replace it, even when an input changed, unless
 ``pool.rebuild`` is set (and then those stages are stale and have to run again).
 """
@@ -41,6 +41,7 @@ from pathlib import Path
 
 from dataset_creation import registry
 from dataset_creation.corpora.lookup import text_key, url_key
+from dataset_creation.pipeline.funnel import uses_pool
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.schema import Doc
 from dataset_creation.stages.pool import select as selection
@@ -87,7 +88,7 @@ def users() -> dict[str, dict[str, str]]:
     """The stages after pool that worked on the pool: stage -> dataset -> the version they recorded
     (a --limit run records it too: its rows are part of the build)."""
     out: dict[str, dict[str, str]] = {}
-    for stage in STAGES[STAGES.index("pool") + 1:]:
+    for stage in filter(uses_pool, STAGES):
         for f in sorted(stage_root(stage).glob("*/funnel.json")):
             v = read_json(f)["run"].get("pool_version")
             if v:

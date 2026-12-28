@@ -2,8 +2,7 @@
 the code that asks it, so that a step and its wording are read together:
 
     stages/<stage>/prompts/<step>/        (reference: judge; causes: cause_extraction,
-                                          cause_selection, development_proposal; relevance: judge;
-                                          filter: the leak judge)
+                                          cause_selection, development_proposal; relevance: judge)
 
 Every system.txt has the same parts in the same order: the task in one sentence, ``== Grades ==`` or
 ``== Definitions ==``, ``== Rules ==``, ``== Output ==``, ``== Examples ==``. There are two kinds of step:

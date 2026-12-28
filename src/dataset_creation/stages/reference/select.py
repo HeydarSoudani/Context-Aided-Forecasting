@@ -30,7 +30,7 @@ Reasons when there is none:
                                 another one than the rules', has more than half of the judge's statements
   expectation_right_throughout  the prevailing expectation was y on every day
   name_unclear                  it was another name than y only on days its name may be y's
-No thresholds: how strong the expectation was and the documents around T0 are recorded for stage filter.
+No thresholds: how strong the expectation was and the documents around T0 are recorded.
 
 The measure of the judge (``versus``): for every case the rules found and the judge read, whether the
 rules give a T0 or not, the days on which the judge's statements give the rules' expectation.

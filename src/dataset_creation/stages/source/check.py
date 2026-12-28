@@ -1,4 +1,4 @@
-"""Stage source, step 5, check: the validity checks, rule-based, no LLM.
+"""Stage source, step 6, check: the validity checks, rule-based, no LLM.
 
 Each check returns a removal reason or None. A case that fails one is valid for
 neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.

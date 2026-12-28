@@ -55,9 +55,7 @@ class StageContext:
         for name in (source, *later):
             if not self.paths.stage_file(name).is_file():
                 raise FileNotFoundError(f"{self.paths.stage_file(name)} missing: run stage {name!r} first")
-        old = [name for name in later if funnel.outdated(self.paths, name)]
-        if old:
-            console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
+        self.warn_outdated(later)
         cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(source))]
         for name in later:
             apply = registry.stage(name).apply
@@ -71,6 +69,12 @@ class StageContext:
         done = {row["case_id"] for row in iter_jsonl(own)} if own.is_file() else set()
         cases, self.progress = take(cases, done, self.limit)
         return cases
+
+    def warn_outdated(self, stages: Iterable[str]) -> None:
+        """Names those of ``stages`` that worked on files that have changed since."""
+        old = [name for name in stages if funnel.outdated(self.paths, name)]
+        if old:
+            console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
 
     def read_documents(self) -> dict[str, Doc]:
         """doc_id -> the document, of the dataset's own documents (stage source)."""

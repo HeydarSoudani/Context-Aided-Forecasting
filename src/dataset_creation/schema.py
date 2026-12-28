@@ -11,7 +11,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     causes     causes, with their developments
     relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
     corpus     meta["corpus"]: the counts of its corpus, which is pre_t0_doc_ids
-    filter     meta["difficulty"]
+    human      nothing: it only measures
 
 Every case is a Task-1 case. ``task2_excluded`` names the stage and reason that took
 it out of Task 2 ("reference/no_deviation"); unset means it is still on the way.

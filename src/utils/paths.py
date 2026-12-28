@@ -6,7 +6,7 @@ environment wins; else the project-root ``.env``; else the default):
 
     CAF_RAW_ROOT     downloads and fetched text; only stage source writes (default: <repo>/data_raw)
     CAF_BUILD_ROOT   the output of every stage, one folder per stage    (default: <repo>/data_build)
-    CAF_DATA_ROOT    the released datasets (task1/, task2/)             (default: <repo>/data)
+    CAF_ANNOTATION_ROOT  the answers of people, one file per person (default: <repo>/annotations; tracked by git)
     CAF_CORPUS_ROOT  external corpora, e.g. forecast-news               (default: <raw root>/corpora)
 """
 
@@ -36,6 +36,6 @@ def _root(var: str, default: Path) -> Path:
 
 RAW_ROOT = _root("CAF_RAW_ROOT", REPO_ROOT / "data_raw")
 BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
-DATA_ROOT = _root("CAF_DATA_ROOT", REPO_ROOT / "data")
+ANNOTATION_ROOT = _root("CAF_ANNOTATION_ROOT", REPO_ROOT / "annotations")
 CORPUS_ROOT = _root("CAF_CORPUS_ROOT", RAW_ROOT / "corpora")
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"

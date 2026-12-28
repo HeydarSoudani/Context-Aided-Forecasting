@@ -1,0 +1,76 @@
+# The questions of the annotation page and their answers: the only place of their wording (stages/human/).
+#
+#   ask      the question
+#   help     one or two lines under it
+#   options  the answers: value (stored), label (the button), hint (beside it); every question also has "can't tell"
+#   final    true: the answer cannot be changed, because a later part shows something that would influence it (the outcome)
+#
+# {expected}, {t0}, {known}: filled in from the case. The values are used by report.py: change the words, not the values.
+# The grades of pair.grade and article.grade are those of the two LLM judges (prompts/judge of stage relevance,
+# prompts/cause_extraction of stage causes): keep them the same.
+
+pair.grade:
+  ask: How well does the document report the statement?
+  help: Use only the document, not your own knowledge. The words may differ, but it must be the same event or condition, not a similar one with another subject, place or time.
+  final: true
+  options:
+    - {value: "0", label: Unrelated, hint: It has nothing to do with the statement.}
+    - {value: "1", label: Related, hint: "It is related to the statement, but does not report it."}
+    - {value: "2", label: Partly, hint: "It reports only a part of it, something more general, or that it may happen."}
+    - {value: "3", label: Reports it, hint: "It reports the statement, even if only in one sentence."}
+
+pair.leak:
+  ask: Does the document already reveal the outcome?
+  help: The document should be from before the outcome. An expectation or a guess does not reveal it.
+  options:
+    - {value: "no", label: "No"}
+    - {value: "yes", label: "Yes", hint: It says how it ended.}
+
+article.grade:
+  ask: How clearly does the document state a cause of the outcome?
+  help: A cause came before the outcome and helped bring it about. The outcome in other words, or a part of it, is not a cause.
+  options:
+    - {value: "0", label: Not about it, hint: The document is not about the outcome.}
+    - {value: "1", label: No cause, hint: "It is about the outcome, but gives no cause."}
+    - {value: "2", label: Possible cause, hint: "It gives a possible cause, but does not link it to the outcome."}
+    - {value: "3", label: States a cause, hint: It says what causes or caused the outcome.}
+
+case.expected:
+  ask: "Does the text say that this was expected: {expected}?"
+  help: Judge the marked words, with the text around them. For a market, the most likely answer is what was expected.
+  options:
+    - {value: "yes", label: "Yes", hint: It was expected or forecast.}
+    - {value: possible, label: Only as a possibility, hint: "It could happen, but the text does not say that it was expected."}
+    - {value: "no", label: "No", hint: The text says something else.}
+
+case.open:
+  ask: "Was the outcome still open on {t0}?"
+  help: "Open: it had not happened yet, and was not yet decided or announced. We have {known} as the day it became known."
+  options:
+    - {value: "yes", label: "Yes, still open"}
+    - {value: "no", label: "No, it was already known"}
+
+cause.stated:
+  ask: Does the text state this cause?
+  help: Judge only whether the text says it, not whether it is a good cause.
+  options:
+    - {value: "yes", label: "Yes"}
+    - {value: partly, label: Partly, hint: "Something in it is missing from the text, or different."}
+    - {value: "no", label: "No"}
+
+cause.type:
+  ask: How does this cause relate to the outcome?
+  help: "The outcome was not what people expected. A cause came before the outcome and helped bring it about."
+  options:
+    - {value: explains, label: It explains the surprise, hint: "A cause of the outcome, and a reason why it was not the expected answer."}
+    - {value: other_cause, label: "A cause, but not of the surprise", hint: "It helped bring the outcome about, but does not speak against the expected answer."}
+    - {value: outcome, label: Only repeats the outcome, hint: "The outcome in other words, or a part of it."}
+    - {value: no_cause, label: Not a cause, hint: It did not help bring the outcome about.}
+
+development.leads:
+  ask: Could this have led to the cause, or been an early sign of it?
+  help: Judge whether it is plausible, not whether it really happened.
+  options:
+    - {value: "yes", label: "Yes"}
+    - {value: "no", label: "No", hint: "The link is missing, or it is too vague to tell anything."}
+    - {value: repeats, label: Repeats the cause, hint: "The cause in other words, or a part of it."}

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAF annotation</title>
+<style>
+:root { --bg:#f5f6f7; --card:#fff; --ink:#1c2126; --soft:#5d6873; --line:#d9dee3; --main:#1f5f8b; --tint:#e8f1f7; --mark:#ffe9a8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#15181b; --card:#1e2327; --ink:#e6e9ec; --soft:#9aa5af; --line:#353d44; --main:#7db8de; --tint:#233542; --mark:#5c4c17; } }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif }
+button, input, textarea { font:inherit; color:inherit }
+button { cursor:pointer; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px }
+button:hover:not(:disabled) { border-color:var(--main) }
+button:disabled { opacity:.45; cursor:default }
+:focus-visible { outline:2px solid var(--main); outline-offset:2px }
+header { position:sticky; top:0; z-index:2; display:flex; gap:12px; align-items:center; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line) }
+header .where { flex:1; min-width:0 }
+.bar { height:5px; background:var(--line); border-radius:3px; margin-top:4px; overflow:hidden }
+.bar div { height:100%; background:var(--main) }
+.small { font-size:14px; color:var(--soft) }
+main { max-width:1240px; margin:0 auto; padding:20px }
+.narrow { max-width:620px; margin:6vh auto 0 }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:14px }
+h1 { font-size:24px; margin:0 0 8px } h2 { font-size:19px; margin:22px 0 6px }
+.names { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 18px }
+form { display:flex; gap:8px } form input { flex:1; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg) }
+.section { display:block; width:100%; text-align:left; margin-bottom:10px; padding:14px 18px }
+.work { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:18px; align-items:start }
+.ask { position:sticky; top:84px; max-height:calc(100vh - 104px); overflow:auto; margin:0 }
+@media (max-width:920px) { .work { grid-template-columns:1fr } .ask { position:static; max-height:none } }
+.label { font-size:14px; color:var(--soft); margin-top:12px } .label:first-child { margin-top:0 }
+.value { white-space:pre-wrap; overflow-wrap:anywhere }
+.focus { background:var(--tint); border-radius:8px; padding:10px 14px; margin-top:4px; font-size:17px }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65 }
+.title { font-weight:650; margin-bottom:8px }
+mark { background:var(--mark); color:inherit; padding:1px 0 }
+.quote + .quote { border-top:1px solid var(--line); margin-top:14px; padding-top:14px }
+.ask .q { font-weight:650; font-size:18px; overflow-wrap:anywhere }
+.option { display:grid; grid-template-columns:26px 1fr; gap:4px 8px; width:100%; text-align:left; margin-top:8px }
+.option .key { color:var(--soft) } .option .hint { grid-column:2; font-size:14px; color:var(--soft) }
+.option.on { border-color:var(--main); background:var(--tint) }
+textarea { width:100%; margin-top:12px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); resize:vertical }
+.row { display:flex; gap:8px; margin-top:12px } .row button { flex:1 }
+.go { background:var(--main); border-color:var(--main); color:var(--card) }
+.error { color:#c0392b }
+dialog { max-width:760px; width:calc(100% - 32px); max-height:86vh; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:22px 26px }
+dialog::backdrop { background:rgba(0,0,0,.45) }
+dialog table { border-collapse:collapse; width:100%; margin:6px 0 12px } dialog td { border-top:1px solid var(--line); padding:6px 10px 6px 0; vertical-align:top } dialog td:first-child { width:34% }
+.ex { color:var(--soft); margin-bottom:0 }
+.close { position:sticky; top:0; float:right }
+</style>
+</head>
+<body>
+<header hidden id="top">
+  <button id="home">Overview</button>
+  <div class="where"><div id="where"></div><div class="bar"><div id="fill"></div></div></div>
+  <span class="small" id="who"></span>
+  <button id="help">Guideline</button>
+</header>
+<main id="main"></main>
+<dialog id="guide"><button class="close" id="shut">Close</button><!-- guideline.html --></dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let W = null, section = null, at = 0, since = 0, picked = null, busy = false;
+
+function el(tag, cls, text, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;   // never as HTML: the texts are web pages of others
+  e.append(...kids);
+  return e;
+}
+function button(text, cls, click) { const b = el("button", cls, text); b.type = "button"; b.onclick = click; return b; }
+const key = step => step.join("|");
+const done = step => key(step) in W.answers;
+const show = (...kids) => { $("main").replaceChildren(...kids); window.scrollTo(0, 0); };
+
+async function get(url, body) {
+  const r = await fetch(url, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+
+// ── who, and what ───────────────────────────────────────────────────────────
+async function start() {
+  W = section = null; $("top").hidden = true;
+  const people = await get("/api/people");
+  const box = el("div", "card narrow"), names = el("div", "names"), form = el("form"), input = el("input"), error = el("p", "error");
+  box.append(el("h1", "", "Who are you?"));
+  if (people.length) {
+    box.append(el("div", "small", "Choose your name to go on where you stopped."), names);
+    people.forEach(p => names.append(button(p, "", () => enter(p))));
+  }
+  input.placeholder = people.length ? "Or add a new name" : "Your name"; input.maxLength = 40; input.setAttribute("aria-label", "New name");
+  const add = el("button", "go", "Start");
+  form.append(input, add);
+  form.onsubmit = e => { e.preventDefault(); enter(input.value).catch(x => error.textContent = x.message); };
+  box.append(form, el("p", "small", "A first name or a nickname is enough. It is stored with your answers."), error);
+  show(box); input.focus();
+}
+async function enter(name) {
+  const isNew = !(await get("/api/people")).includes(name);
+  W = await get("/api/work?name=" + encodeURIComponent(name));
+  overview();
+  if (isNew && !Object.keys(W.answers).length) $("guide").showModal();
+}
+function overview() {
+  section = null; $("top").hidden = false; $("home").hidden = true;
+  $("where").textContent = "Overview"; $("who").textContent = W.name; $("fill").parentNode.hidden = true;
+  const box = el("div", "narrow");
+  box.append(el("h1", "", "What do you want to do?"), el("p", "small", "Please go from top to bottom: a later part shows more than an earlier one."));
+  const first = W.sections.find(s => s.id === "pair"), graded = !first || first.steps.every(done);   // the other parts show outcomes
+  for (const s of W.sections) {
+    const n = s.steps.filter(done).length, b = button("", "section", () => open(s));
+    b.disabled = !graded && s !== first && s.id !== "tiebreak";
+    const bar = el("div", "bar", null, el("div"));
+    bar.firstChild.style.width = 100 * n / s.steps.length + "%";
+    b.append(el("div", "title", s.title), el("div", "small", b.disabled ? `Opens when "${first.title}" is done: it shows the outcomes.` : n === s.steps.length ? "Done. Open it to look at your answers." : `${n} of ${s.steps.length} questions answered`), bar);
+    box.append(b);
+  }
+  box.append(button("Change person", "", start));
+  show(box);
+}
+function open(s) {
+  section = s;
+  const first = s.steps.findIndex(x => !done(x));
+  at = first < 0 ? 0 : first;
+  render();
+}
+
+// ── one question ────────────────────────────────────────────────────────────
+function field(label, value, focus) { return [el("div", "label", label), el("div", "value" + (focus ? " focus" : ""), value)]; }
+function quote(q) {
+  const box = el("div", "quote");
+  if (q.date) box.append(el("div", "small", "Published " + q.date));
+  if (q.title) box.append(el("div", "title", q.title));
+  box.append(el("div", "text", null, q.before, el("mark", "", q.quote), q.after));
+  return box;
+}
+function content(item, q) {
+  const head = el("div", "card"), out = [head];
+  head.append(...field("Question", item.question));
+  if (item.kind !== "case") {
+    if (item.kind === "article" || q === "leak") head.append(...field("Outcome", item.outcome, true));
+    if (item.kind === "pair") head.append(...field("Statement", item.statement, q === "grade"));
+    out.push(el("div", "card", null, el("div", "small", "Document"), el("div", "title", item.title || "(no title)"), el("div", "text", item.text)));
+    return out;
+  }
+  head.append(...field("Expected answer", item.expected), ...field("Outcome", item.outcome));
+  const cause = item.causes.find(c => q.startsWith(c.id + "."));
+  if (!cause) {
+    if (q === "open") head.append(...field("Day of the forecast", item.t0, true));
+    out.push(el("div", "card", null, el("div", "small", "Where the expected answer is from: " + item.expected_from), quote(item.evidence)));
+    return out;
+  }
+  const development = cause.developments.find(d => q === d.id + ".leads"), n = item.causes.indexOf(cause) + 1;
+  head.append(...field(`Cause ${n} of ${item.causes.length}`, cause.text, !development));
+  if (development) head.append(...field("Development", development.text, true));
+  else out.push(el("div", "card", null, el("div", "small", cause.evidence.length > 1 ? "Where the cause is from. One text that states it is enough." : "Where the cause is from"), ...cause.evidence.map(quote)));
+  return out;
+}
+function render() {
+  const step = section.steps[at], [id, q] = step, item = W.items[id], spec = W.questions[W.asks[id][q]], have = W.answers[key(step)];
+  const locked = spec.final && have, ids = [...new Set(section.steps.map(s => s[0]))], n = section.steps.filter(done).length;
+  picked = have ? have.answer : null; since = Date.now(); busy = false;
+  $("home").hidden = false; $("fill").parentNode.hidden = false;
+  $("where").textContent = `${section.title}: ${ids.indexOf(id) + 1} of ${ids.length}`;
+  $("fill").style.width = 100 * n / section.steps.length + "%";
+  const fill = t => t.replace(/\{(\w+)\}/g, (_, k) => item[k]);
+  const ask = el("div", "card ask");
+  ask.append(el("div", "q", fill(spec.ask)));
+  if (spec.help) ask.append(el("div", "small", fill(spec.help)));
+  const grades = spec.options[0].value === "0", options = [...spec.options, { value: "cant_tell", label: "Can't tell", key: "x" }];
+  options.forEach((o, i) => {
+    o.key = o.key || (grades ? o.value : String(i + 1));
+    const b = button("", "option" + (picked === o.value ? " on" : ""), () => choose(o.value));
+    b.dataset.value = o.value; b.dataset.key = o.key; b.disabled = !!locked;
+    b.append(el("span", "key", o.key), el("span", "", o.label));
+    if (o.hint) b.append(el("span", "hint", o.hint));
+    ask.append(b);
+  });
+  const comment = el("textarea"); comment.id = "comment"; comment.rows = 2; comment.value = have ? have.comment : ""; comment.disabled = !!locked;
+  comment.placeholder = "Comment (optional): write it before you answer"; comment.setAttribute("aria-label", "Comment");
+  ask.append(comment);
+  if (locked) ask.append(el("p", "small", "This answer is final, because a later part shows the outcome."));
+  else if (spec.final) { const ok = button("Confirm (Enter)", "go", confirm); ok.id = "ok"; ok.disabled = true; ask.append(el("div", "row", null, ok), el("p", "small", "You cannot change this one afterwards.")); }
+  const back = button("Back", "", () => leave(() => move(-1))), next = button("Next", "", () => leave(() => move(1)));
+  back.disabled = at === 0; next.disabled = !have;
+  ask.append(el("div", "row", null, back, next));
+  const error = el("p", "error"); error.id = "error"; error.setAttribute("role", "alert"); ask.append(error);
+  const left = el("div"); left.append(...content(item, q));
+  show(el("div", "work", null, left, ask));
+}
+function move(by) {
+  if (at + by >= section.steps.length) return finished();
+  at = Math.max(0, at + by); render();
+}
+function finished() {
+  const missing = section.steps.findIndex(x => !done(x));
+  if (missing >= 0) { at = missing; return render(); }
+  enter(W.name);   // read again: others may have answered since
+}
+function choose(value) {
+  const step = section.steps[at], spec = W.questions[W.asks[step[0]][step[1]]];
+  if (busy || (spec.final && done(step))) return;
+  picked = value;
+  document.querySelectorAll(".option").forEach(b => b.classList.toggle("on", b.dataset.value === value));
+  if (spec.final) $("ok").disabled = false; else save();
+}
+function confirm() { if (picked != null) save(); }
+async function save() { if (await store()) move(1); }
+async function leave(go) {   // a comment changed after the answer is saved with it
+  if (busy) return;
+  const have = W.answers[key(section.steps[at])];
+  if (!have || $("comment").value === have.comment || await store()) go();
+}
+async function store() {
+  if (busy) return false;
+  busy = true;
+  const step = section.steps[at], [item, q] = step, comment = $("comment").value;
+  try {
+    await get("/api/answer", { name: W.name, item, q, answer: picked, comment, seconds: (Date.now() - since) / 1000, section: section.id });
+    W.answers[key(step)] = { answer: picked, comment };
+    return true;
+  } catch (e) { $("error").textContent = "Not saved: " + (e instanceof TypeError ? "the program is not running any more. Start it again, then answer again." : e.message); return false; }
+  finally { busy = false; }
+}
+document.onkeydown = e => {
+  if (!section || $("guide").open || e.metaKey || e.ctrlKey || e.altKey || e.repeat || /TEXTAREA|INPUT/.test(e.target.tagName)) return;
+  const b = document.querySelector(`.option[data-key="${CSS.escape(e.key.toLowerCase())}"]`);
+  if (b) { e.preventDefault(); b.click(); }
+  else if (e.key === "Enter" && $("ok") && !$("ok").disabled) { e.preventDefault(); confirm(); }
+  else if (e.key === "ArrowLeft" && at > 0) leave(() => move(-1));
+  else if (e.key === "ArrowRight" && done(section.steps[at])) leave(() => move(1));
+};
+$("home").onclick = () => leave(() => enter(W.name));
+$("help").onclick = () => $("guide").showModal();
+$("shut").onclick = () => $("guide").close();
+start();
+</script>
+</body>
+</html>

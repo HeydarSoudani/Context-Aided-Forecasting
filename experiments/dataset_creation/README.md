@@ -25,6 +25,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
 | `--days-before` | the documents of so many days (120) before T1 for stage `reference`, and before T0 for `relevance`. See [Which days a stage reads](#which-days-a-stage-reads). `relevance` makes one LLM call per document and target, so this sets the cost |
 | `--days-after` | stage `causes`: the selected articles of up to so many days (30) after the outcome was known. The case's own documents have no upper bound |
+| `--human-cases`, `--human-pairs`, `--human-articles` | stage `human`: how many cases, target-document pairs and post-outcome documents people check, per dataset (first run: all, 40, 10). A larger number later adds to the sample; without a number the sample stays as it is |
 | `--llm-backend` | `api` (default): a hosted model through litellm; `vllm`: the model served on this node's GPUs; `none`: rules only, no LLM is called |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
@@ -71,8 +72,7 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | judges every document of the case from before T0 against each target (a cause or a development), blind and without a search; sets G_c | yes, required | done |
 | `corpus` (5) | one dataset | the corpus D_c of each case: exactly the documents `relevance` judged for it | no | done |
-| `filter` (6) | one dataset | validity and difficulty rules; to be designed once stages 1 to 5 have produced data | yes | stub |
-| `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
+| `human` (6) | one dataset | people check a sample of what the LLM steps decided, on a local page (`annotate.py`); reports how far they agree with the LLM and with each other. Changes no label | no | done |
 
 `source` and `pool` run on all datasets at once because they share the forecast-news download and the merged pool. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
 
@@ -140,7 +140,7 @@ A run prints one block per step, one line per dataset, and a closing table:
 
 It needs no internet. A month's selection is tied to the cases, the options and the downloaded days it used: when stage `source` changes the cases, step 1 selects the affected months again and step 2 rebuilds, as long as the pool is not frozen.
 
-- **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `pool.jsonl`. The stages after `pool` record the version they used in their funnel (`pool_version`). Once a full run of one of them has, the pool is frozen: step 2 refuses to rebuild it, even when an input changed, unless `pool.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the pool's.
+- **Version and freeze.** `manifest.json` has a `version`, a hash of every row of `pool.jsonl`. The stages after `pool`, except `human`, record the version they used in their funnel (`pool_version`). Once one of them has, the pool is frozen: when an input, the cases or the days changed, the stage stops before step 1 and changes nothing, unless `pool.rebuild: true` is set. `--status` shows the version, which stages froze it, and marks a later stage `CHANGED: run again` when its version is no longer the pool's.
 - **Selection recall.** Do the question's words reach the material a case needs? A case's own documents (not its outcome document) were collected for its question by the dataset's authors. Step 3 looks each one up by URL in forecast-news (days `[date - pool.own_lookup_days, date + own_lookup_days]`, cached in `1_pool/own_in_forecast_news/<dataset>.json`) and counts, per role, the ones dated in the case's window (`pre_t1`), those with a copy the selection could reach (`in_forecast_news`: English, long enough, dated in the window) and those it chose for the case (`found`). The funnel sums them in `metrics.selection_recall`. Few of the datasets' documents are in forecast-news (CC-News covers some outlets only), so the counts are small.
 - **The sample** shows, per case, the question, its coverage and its 10 best selected titles with date and BM25 score.
 
@@ -263,13 +263,34 @@ A development without a gold document is dropped. A case without any gold docume
 
 A case is searched in its own `docs` only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and the copies of a judged document are left out. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target had nothing judged: its corpus is empty. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
+### The steps of `human`
+
+| # | Step | What it does | Code (`stages/human/`) |
+|---|---|---|---|
+| 1 | sample | draws the items once and keeps them: pairs of a target and a document from before T0, and documents from after the outcome, in equal numbers per LLM grade; cases at random | `sample.py` |
+| 2 | write | the sample; from the answers so far `report.md` (all datasets; Dr-CiK only in a section of its own, since its causes and gold documents come from the same documents) and `disagreements.jsonl` | `report.py`, `agreement.py` |
+
+```bash
+python experiments/dataset_creation/build_dataset.py --stage human --human-pairs 40 --human-articles 10   # 1. draw the sample
+python experiments/dataset_creation/annotate.py                                                           # 2. people answer, in the browser
+python experiments/dataset_creation/build_dataset.py --stage human                                        # 3. write data_build/6_human/report.md
+```
+
+The page runs on your own computer only (127.0.0.1). It asks for a name first, and anyone can add theirs. Everybody gets the items in the same order, so the answers overlap however far each person gets. It never shows what the LLM answered. All documents from before the outcome are graded first. The other parts show outcomes, so they open only after that: whether those documents reveal the outcome, documents from after it, cases. Questions on which people differ appear in a last part, "Disagreements", for someone else to settle: with two people they stay open.
+
+Someone on another computer needs the repository and the folder `data_build/6_human`, and sends back their file of `annotations/`.
+
+- **Answers**: `annotations/<name>.jsonl`, one line per click (ids and answers, no document text). Tracked by git, unlike `data_build/`.
+- **Wording**: all questions and answers are in `questions.yaml`, the instructions in `guideline.html`. The two grade scales are those of the LLM judges: keep them the same.
+- **A new sample**: delete `data_build/6_human/<dataset>`. An item's id is made of what it shows, so answers to items that are drawn again still count.
+
 ### A case never leaves Task 1
 
 Only `source` removes cases: a record that fails its checks is valid for neither task, and goes to `source/removed.jsonl` with the reason. No later stage drops one. A case that cannot continue to Task 2 gets `task2_excluded = "<stage>/<reason>"` and stays a Task-1 case. The next stage works on the cases where that field is unset.
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_pool`, `2_reference`, `3_causes`, `4_relevance`, `5_corpus`, `6_filter`, `7_export`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged pool in `1_pool/`). Stage `pool` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`.
+`data_build/` has one folder per stage, numbered in run order (`0_source`, `1_pool`, `2_reference`, `3_causes`, `4_relevance`, `5_corpus`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the merged pool in `1_pool/`). Stage `pool` has no dataset folders: it changes no case, so it writes no cases, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases of `source`.
 
 Only `source` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`: `2_reference/<dataset>/reference.jsonl`) and never the case again; the stage after it reads the cases of `source` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: only stage `source` writes there.
 
@@ -346,10 +367,8 @@ data_build/1_pool/own_in_forecast_news/     the forecast-news copies of each dat
 data_build/1_pool/coverage.jsonl            each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
 data_build/2_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
                                             to read), funnel.json, llm_cache.jsonl
-data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 7_export): <stage>.jsonl,
+data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_human): <stage>.jsonl,
                                             sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
-data/<dataset>/task1/                     queries.jsonl, qrels.txt
-data/<dataset>/task2/                     cases.jsonl, qrels_causes.txt (qid target docid rel), qrels.txt
 ```
 
 ## Adding a source dataset

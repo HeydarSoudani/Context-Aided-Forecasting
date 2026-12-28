@@ -16,7 +16,7 @@
 #
 # Partition. Everything that calls no LLM runs on staging: it has internet (stage source needs it) and it
 # is the CPU partition this account can submit to. BACKEND turns on the LLM part of the stages reference,
-# causes, relevance and filter: with vllm they run on gpu_h100 with GPUS GPUs and serve the model there
+# causes and relevance: with vllm they run on gpu_h100 with GPUS GPUs and serve the model there
 # (from DRA_Uncertainty's vLLM venv, CAF_VLLM_PYTHON), with api they call a hosted model from staging.
 # Time, CPUs and memory follow from the stage (override PARTITION, TIME, CPUS, MEM, GPUS the same way):
 #   source   26 h   16 CPUs  32 GB   downloads, and fetches what the releases withhold. The fetching stops
@@ -28,7 +28,7 @@
 #                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
 #                                    once grow with them (--llm-workers 0 = auto)
 #   the same stages without BACKEND (rules only): 1 h, 8 CPUs, 32 GB
-#   corpus, export   2 h    8 CPUs  16 GB
+#   corpus, human    2 h    8 CPUs  16 GB
 # A run that includes source and pool (STAGE=all, source:pool) gets the larger of each.
 #
 # Progress: script_logging/build_<stage>_<jobid>.out (the vLLM server's log: script_logging/vllm_<jobid>.log).
@@ -38,7 +38,7 @@
 SCRIPT=$(realpath "$0")
 [[ -f scripts/_activate.sh ]] || cd "$(dirname "$SCRIPT")/../.." || exit 1
 
-STAGE=${STAGE-source}                      # source | pool | reference | causes | relevance | corpus | filter | export | all | from:to
+STAGE=${STAGE-source}                      # source | pool | reference | causes | relevance | corpus | human | all | from:to
 DATASET=${DATASET-}                        # for the stages after pool: openforesight | reform | worldreasoner | drcik | all
 LIMIT=${LIMIT-}                            # for the stages after pool: empty = all cases left; else the next N not done yet, added to the stage's files
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
@@ -50,6 +50,9 @@ MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty =
 MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (the same)
 DAYS_BEFORE=${DAYS_BEFORE-}                # every stage: --days-before (the same); the stages after pool: not more than the pool was built with
 DAYS_AFTER=${DAYS_AFTER-}                  # every stage: --days-after (the same)
+HUMAN_CASES=${HUMAN_CASES-}                # stage human: --human-cases, --human-pairs, --human-articles (the same). The page people answer on
+HUMAN_PAIRS=${HUMAN_PAIRS-}                #   (annotate.py) is for your own computer, not for the cluster
+HUMAN_ARTICLES=${HUMAN_ARTICLES-}
 
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
@@ -58,20 +61,20 @@ case "$STAGE" in
     pool)                       D_TIME=04:00:00 D_CPUS=32 D_MEM=84G ;;
     all|source:*|:*)            D_TIME=30:00:00 D_CPUS=32 D_MEM=84G ;;
     pool:*)                     D_TIME=16:00:00 D_CPUS=32 D_MEM=84G ;;
-    corpus|export)              D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
+    corpus|human)               D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=01:00:00 D_CPUS=8 D_MEM=32G; fi
 if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
 # does the range STAGE (one stage, all, from:to) include causes or relevance? They do not run without an LLM
-ORDER=(source pool reference causes relevance corpus filter export)
+ORDER=(source pool reference causes relevance corpus human)
 FROM=${STAGE%%:*} TO=${STAGE##*:}
 if [[ "$STAGE" == all ]]; then FROM="" TO=""; fi
 INSIDE=0 NEEDS_LLM=0
 for s in "${ORDER[@]}"; do
     if [[ "$s" == "${FROM:-source}" ]]; then INSIDE=1; fi
     if [[ "$INSIDE" == 1 && ( "$s" == causes || "$s" == relevance ) ]]; then NEEDS_LLM=1; fi
-    if [[ "$s" == "${TO:-export}" ]]; then INSIDE=0; fi
+    if [[ "$s" == "${TO:-human}" ]]; then INSIDE=0; fi
 done
 if [[ -z "$BACKEND" && "$NEEDS_LLM" == 1 ]]; then
     echo "STAGE=$STAGE needs BACKEND (vllm or api): the stages causes and relevance do not run without an LLM" >&2; exit 1
@@ -87,7 +90,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER,HUMAN_CASES=$HUMAN_CASES,HUMAN_PAIRS=$HUMAN_PAIRS,HUMAN_ARTICLES=$HUMAN_ARTICLES" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -109,4 +112,5 @@ python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
     --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
     ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"} \
-    ${DAYS_BEFORE:+--days-before "$DAYS_BEFORE"} ${DAYS_AFTER:+--days-after "$DAYS_AFTER"}
+    ${DAYS_BEFORE:+--days-before "$DAYS_BEFORE"} ${DAYS_AFTER:+--days-after "$DAYS_AFTER"} \
+    ${HUMAN_CASES:+--human-cases "$HUMAN_CASES"} ${HUMAN_PAIRS:+--human-pairs "$HUMAN_PAIRS"} ${HUMAN_ARTICLES:+--human-articles "$HUMAN_ARTICLES"}

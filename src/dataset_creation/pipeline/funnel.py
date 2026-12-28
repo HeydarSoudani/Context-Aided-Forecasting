@@ -6,7 +6,7 @@ An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
            ``progress``, how far a stage after pool is (cases on the way to Task 2: done before the
-           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after pool,
+           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after pool (not human),
            the version of the merged pool it worked on: once one has, the pool is frozen (stage
            pool rebuilds it only when told to), and a stage whose version is no longer the pool's
            is stale too
@@ -85,8 +85,8 @@ def pool_version() -> str | None:
 
 
 def uses_pool(stage: str) -> bool:
-    """The stages after pool work on the merged pool."""
-    return STAGES.index(stage) > STAGES.index("pool")
+    """The stages after pool work on the merged pool; human does not: it keeps a copy of every text it shows."""
+    return STAGES.index(stage) > STAGES.index("pool") and stage != "human"
 
 
 def shared_file(stage: str) -> Path:

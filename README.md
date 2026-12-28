@@ -28,17 +28,17 @@ src/
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
-├── dataset_creation/        build_dataset.py (the CLI) and its README
+├── dataset_creation/        build_dataset.py (the CLI), annotate.py (the page for stage human) and the README
 └── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
 data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_pool/ (the articles
-                             the stages read), 2_reference/<dataset>/, ..., 5_corpus/<dataset>/ (per case its corpus); a --limit run adds its cases there
-data/                        the released datasets (<dataset>/task1/, <dataset>/task2/)
+                             the stages read), 2_reference/<dataset>/, ..., 5_corpus/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
+annotations/                 what people answered, one file per person (stage human; tracked by git)
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
-`data/`, `data_raw/`, `data_build/` and `research/` are not tracked by git.
+`data_raw/`, `data_build/` and `research/` are not tracked by git.
 
 The code has four layers, and each imports only the ones before it: `utils` → `schema`, `registry` → `corpora`, `expectations`, `pipeline` → `stages`. A dataset package only implements the contracts of the stages (`stages/<stage>/contract.py`), and the stages after `pool` read the merged pool only through `corpora/merged.py` and `corpora/pool.py`.
 
@@ -54,7 +54,7 @@ cp .env.example .env                # paths and OPENROUTER_API_KEY
 
 - `CAF_RAW_ROOT` defaults to `data_raw/`.
 - `CAF_BUILD_ROOT` defaults to `data_build/`.
-- `CAF_DATA_ROOT` defaults to `data/`.
+- `CAF_ANNOTATION_ROOT` (the answers of people) defaults to `annotations/`.
 - `CAF_CORPUS_ROOT` (external corpora such as forecast-news) defaults to `data_raw/corpora/`.
 
 A value in the environment wins over `.env`, and `.env` wins over the default.

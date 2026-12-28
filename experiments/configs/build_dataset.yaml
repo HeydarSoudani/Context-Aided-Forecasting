@@ -114,8 +114,10 @@ defaults:
   # ── corpus (stage 5): the documents stage relevance judged, per case (src/dataset_creation/stages/corpus/); no options
   corpus: {}
 
-  # ── filter (stage 6): designed once stages 1-5 have produced data ───────────
-  filter: {}
+  # ── human (stage 6): the sample people check (src/dataset_creation/stages/human/) ──────────
+  human:
+    seed: 0
+    # cases, pairs and articles (per dataset): --human-cases, --human-pairs, --human-articles of build_dataset.py
 
 datasets:
   openforesight:

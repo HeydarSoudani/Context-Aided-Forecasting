@@ -99,8 +99,8 @@ def _price(c: dict) -> float | None:
 
 
 def fetch(needed: set[tuple[str, str]], say) -> dict:
-    """The settled markets of every series, once more when a needed month is missing, and the quotes of
-    the needed (series, month) pairs."""
+    """The settled markets of every series, fetched once (delete markets.jsonl to fetch them again, for months settled since),
+    and the quotes of the needed (series, month) pairs."""
     import requests
 
     session, throttle, counts = requests.Session(), Throttle(0.35), defaultdict(int)

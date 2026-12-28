@@ -27,8 +27,7 @@ STAGE_INFO = {
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
     "corpus": "stage 5: the corpus of each case: the documents stage relevance judged",
-    "filter": "stage 6: validity and difficulty rules (designed once we have data)",
-    "export": "the Task-1 and Task-2 releases",
+    "human": "stage 6: people check a sample of what the LLM decided (the page: annotate.py), and the report",
 }
 STAGES = tuple(STAGE_INFO)
 SHARED = ("source", "pool")   # run over all datasets at once
