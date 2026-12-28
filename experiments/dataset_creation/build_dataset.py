@@ -45,17 +45,18 @@ def main() -> None:
     ap.add_argument("--stage", default="all", help=f"{', '.join(registry.STAGES)}, 'all', or a range 'from:to'")
     ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
-    # ── Reference ───────────────────────────────────────────────────────────
-    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
+    # ── Shared ──────────────────────────────────────────────────────────────
     ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
     ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
+    ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
+    ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
+    # ── Reference ───────────────────────────────────────────────────────────
+    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after corpus (source and corpus take all)")
     # ── Causes ──────────────────────────────────────────────────────────────
     ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
-    # ── Shared ──────────────────────────────────────────────────────────────
-    ap.add_argument("--limit", type=int, default=None, help="for the stages after corpus: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
-    ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
+    
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")

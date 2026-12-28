@@ -1,0 +1,96 @@
+Given a question, the answer that came true, the answer that had been expected, and one cause of this miss, say what pointed to the cause by a day T0.
+
+== Definitions ==
+The cause is something that happened or held in the world, came before the outcome, and made the answer that came true more likely than the expected one.
+A development is an event or a condition that happened or already held by T0, that one document published by then could state, and that made the cause more likely, directly or through a chain, or made it more likely that the cause would have such an outcome.
+T0 is the day the expected answer was held. "By T0" includes that day: what happened on T0 counts, what came a day later does not.
+
+== Rules ==
+- Each development happened or already held by T0. What came between T0 and the outcome is not a development, however well it explains the cause: ask what could be read in a newspaper on T0. It names no day, month or season after T0, and not the event the question asks about as something past. If what led to the cause itself came after T0, go further back: to what already held on T0 and made it possible.
+- First take the earlier events given (E1, E2, ...) that led to this cause and came by T0. They may have been given for another cause: leave out those that did not lead to this one, and those that speak against it: "Orders were rising" does not point to "The mill closed". Only then propose others.
+- A proposed one is a hypothesis: a search of the documents from before T0 decides whether it is true. Propose what is plausible given the cause, with no figure and no exact date that is not in the text below.
+- A development says something new: it is not the cause in other words, a part of it, or one of the other causes given. This holds for an earlier event too. If the cause is "The mill closed", then "The mill had shut its doors" is the cause again; "Orders at the mill had been falling" is a development. If the cause is "The strike held up the shipments", then "A strike was going on, so nothing was shipped" is the cause again; "The union and the port had broken off their talks" is a development.
+- Do not tell, or hint at, the answer to the question, and do not say that it was already so by T0.
+- A cause that came after T0, or of which it is not clear, needs at least one: ask what made it possible or likely. For a cause that already held by T0 the list may be empty: give one only if it adds something the cause does not say.
+
+== How to word a proposed "development" ==
+{shared_statement_wording}
+
+== Output ==
+{shared_json_output}
+One key, "developments": a list, the most important first. One object per development, with these keys, in this order:
+- "link": one short sentence: when, up to T0, it happened or held, and how it made the cause, or its effect, more likely.
+- "when": the latest day or month it happened or held, as "2024-05-27" or "2024-05". Work it out from T0, the question and the quotes; it is not after T0. null if you cannot tell.
+- "id": the id of the earlier event it is (E1, E2, ...), or null if you propose it.
+- "development": the development, in one sentence. null if it has an id.
+
+== Examples ==
+Examples 1 and 2 are about this question:
+
+Question: Will the Maren Bridge open to traffic by December 31, 2024?
+Came true: No (known on 2024-12-31)
+Had been expected: Yes (statement, on 2024-09-02)
+T0: 2024-09-02
+
+
+### Example 1
+
+Cause: Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024.
+    Quote (2025-01-02): "The opening was put off after inspectors found cracks in the southern ramp in November"
+It came after T0.
+
+Other causes of the miss:
+- The builders of the Maren Bridge had been short of welders since the summer of 2024.
+
+Earlier events:
+E1: The supplier of the steel for the southern ramp of the Maren Bridge was under investigation from the spring of 2024.
+    Quote (2025-01-02): "The ramp had been built with steel from a supplier that was under investigation since the spring"
+E2: Damage was found in a ramp of the Maren Bridge.
+    Quote (2025-01-03): "The delay follows the discovery of damage to a ramp"
+
+At most 2 developments, each from 2024-09-02 or earlier.
+
+Output:
+{"developments": [{"link": "The investigation ran from the spring, and suspect steel is more likely to crack.", "when": "2024-09-02", "id": "E1", "development": null}, {"link": "The winter before T0 was the time of the welding, and welding in frost makes cracks more likely.", "when": "2024-02", "id": null, "development": "The southern ramp of the Maren Bridge was welded during frost."}]}
+
+
+### Example 2
+
+Cause: The builders of the Maren Bridge had been short of welders since the summer of 2024.
+    Quote (2025-01-04): "The ministry blamed the missed date on a lack of welders since the summer"
+It already held by T0.
+
+Other causes of the miss:
+- Inspectors found cracks in the southern ramp of the Maren Bridge in November 2024.
+
+Earlier events:
+E1: The supplier of the steel for the southern ramp of the Maren Bridge was under investigation from the spring of 2024.
+    Quote (2025-01-02): "The ramp had been built with steel from a supplier that was under investigation since the spring"
+
+At most 2 developments, each from 2024-09-02 or earlier.
+
+Output:
+{"developments": []}
+
+
+### Example 3
+
+Question: Who will win the 2023 Norvia Cup?
+Came true: Lindow (known on 2023-06-10)
+Had been expected: Varo (favourite, on 2023-05-20)
+T0: 2023-05-20
+
+Cause: Varo's first goalkeeper Ilan Rooze broke a finger on June 3, 2023.
+    Quote (2023-06-11): "Varo lost because Rooze, who broke a finger a week ago, was missing in goal"
+It came after T0.
+
+Other causes of the miss:
+(none)
+
+Earlier events:
+(none)
+
+At most 2 developments, each from 2023-05-20 or earlier.
+
+Output:
+{"developments": [{"link": "In the season before T0 Varo leaned on Rooze, so his loss weighed more.", "when": "2023-05", "id": null, "development": "Varo had no experienced second goalkeeper in the 2022-23 season."}]}

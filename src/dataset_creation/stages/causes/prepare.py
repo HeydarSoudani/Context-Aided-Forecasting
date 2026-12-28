@@ -4,7 +4,7 @@ passages step extract reads.
 The passages of a case are documents it already has, no search: its own (the dataset's, any role) and the
 forecast-news articles stage corpus selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``post_days`` later. The date alone does not make a passage one about
-the outcome (a preview can appear on the same day): step extract asks for the sentence that reports it.
+the outcome (a preview can appear on the same day): step extract gives a 0 to one that does not report it.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
   articles  at most ``max_corpus_docs``, copies (same title and text) read once: ``early_share`` of them from the first
@@ -24,7 +24,7 @@ from dataset_creation.corpora.merged import Candidate, Texts, copy_groups, corpu
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.causes.contract import Hooks
-from dataset_creation.stages.causes.extract import Passage
+from dataset_creation.stages.causes.cause_extraction import Passage
 from dataset_creation.stages.causes.work import State, Work
 from utils import console
 from utils.io import iter_jsonl
@@ -92,7 +92,8 @@ def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["causes"]
     cases = ctx.read_input()
     llm = ctx.cfg["llm"]
-    state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm), LLMCalls(ctx, llm | (cfg.get("finalise_llm") or {})))
+    state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm),
+                  *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {})) for step in ("select", "develop")))
     docs = {d["doc_id"]: Doc(**d) for d in iter_jsonl(ctx.paths.docs_file("source"))}
     own_choice = {c.case_id: hooks.passages(c, docs, int(cfg["max_doc_chars"])) for c in state.eligible}
     selected = selected_for(f"{ctx.dataset}/") if any(v is None for v in own_choice.values()) else {}

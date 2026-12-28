@@ -67,7 +67,7 @@ def case_view(w: Work) -> dict:
                     part of (K1), or why it was dropped
         passages    what step extract read, those with a cause first: the answer, the text
     """
-    order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome_quote_missing", "outcome", "failed", "")
+    order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
     return {
         "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "known": w.known},
         "decision": {"task2_excluded": w.case.task2_excluded, **info(w)},
@@ -95,7 +95,8 @@ def sections(state: State) -> dict:
             "targets_per_case": quartiles([len(case.targets()) for case in kept]),
             "sources_per_cause": quartiles([c.sources for c in causes]),
         },
-        "llm": {"extract": state.extract_calls.report(), "finalise": state.finalise_calls.report()},
+        "llm": {"extract": state.extract_calls.report(), "select": state.select_calls.report(),
+                "develop": state.develop_calls.report()},
         "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_causes"),
     })
 

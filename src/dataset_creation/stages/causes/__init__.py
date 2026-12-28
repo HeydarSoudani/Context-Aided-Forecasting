@@ -14,19 +14,20 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
   1. prepare    the cases with a y_hat, how their miss is worded, and the passages to read: the case's
                 documents from the day the outcome was known on                          (prepare.py)
   2. extract    prompt 1, one call per passage: how far does it say why the outcome came true, 0 to 3? Of a
-                3, the causes, each with its quote, and what it says led to them         (extract.py)
-  3. finalise   prompt 2, one call per case: which of them explain y rather than y_hat, those that say the
-                same put together, and the developments of each                          (finalise.py)
-  4. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
+                3, the causes, each with its quote. It does not see y_hat                (cause_extraction.py)
+  3. select     prompt 2, one call per case: those that say the same put together, and which of them explain
+                y rather than y_hat                                                      (cause_selection.py)
+  4. develop    prompt 3, one call per cause kept: its developments                      (development_proposal.py)
+  5. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
 
-What a dataset can set: contract.py (``datasets/<name>/causes.py``) and prompts/extract/<name>.txt. Between
+What a dataset can set: contract.py (``datasets/<name>/causes.py``) and prompts/cause_extraction/<name>.txt. Between
 the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps: it does not run with
 --llm-backend none. ``--max-causes`` and ``--max-developments`` do not touch prompt 1: its answers stay valid.
 
 Excludes (``task2_excluded = "causes/<reason>"``):
   no_outcome_passage   no passage reports the outcome
   no_stated_cause      the outcome is reported, but no passage gives a reason for it with a valid quote
-  no_valid_cause       reasons are given, and step finalise keeps none
+  no_valid_cause       reasons are given, and step select keeps none
   judge_failed         the case would leave for one of these, but LLM calls on it failed: run again
 A cause without a target stays with its case, as an explanation, and so does a case none of whose causes has
 one (no cause held before T0, and none has a development): ``info.targets`` of its row is 0. To drop such cases
@@ -40,12 +41,12 @@ In funnel.json (``report.sections``): ``steps`` (the counts of each step, with t
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.runner import run_steps
 from dataset_creation.pipeline.state import need_llm
-from dataset_creation.stages.causes import extract, finalise, prepare, report
+from dataset_creation.stages.causes import cause_extraction, cause_selection, development_proposal, prepare, report
 from dataset_creation.stages.causes.contract import Hooks
 from dataset_creation.stages.causes.report import apply  # noqa: F401  (the pipeline's: the case from its row)
 
 
 def run(ctx) -> StageResult:
     need_llm(ctx)
-    return run_steps(ctx, {"prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "extract": extract.run,
-                           "finalise": finalise.run, "write": report.write})
+    return run_steps(ctx, {"prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "extract": cause_extraction.run,
+                           "select": cause_selection.run, "develop": development_proposal.run, "write": report.write})

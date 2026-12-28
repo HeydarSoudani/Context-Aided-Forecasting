@@ -16,7 +16,16 @@ class Statement:
     text: str
     evidence: Evidence
     earlier: "Statement | None" = None   # of a cause: what the passage says led to it
-    became: str = ""                     # step finalise: the id of its cause (K1) or its developments (K1.D1, K2.D1), else why it was dropped
+    became: str = ""                     # the id of its cause (K1; step select) or its developments (K1.D1, K2.D1; step develop), else why it was dropped
+
+    def shown(self) -> str:
+        """As the prompts of steps select and develop show it."""
+        return f'{self.text}\n    Quote ({self.evidence.date or "undated"}): "{self.evidence.quote}"'
+
+
+def as_id(name: str | None) -> str:
+    """An id as it is shown to the model (C1, E1), however it wrote it."""
+    return (name or "").strip().upper()
 
 
 @dataclass
@@ -24,7 +33,7 @@ class Work:
     case: Case
     miss: Miss
     known: str                         # the day the outcome became known
-    passages: list = field(default_factory=list)            # extract.Passage
+    passages: list = field(default_factory=list)            # cause_extraction.Passage
     found: list[Statement] = field(default_factory=list)    # step extract: a cause per quote
     failed: int = 0                    # LLM calls on the case that failed
     done: bool = False                 # it left Task 2: the next steps leave it alone
@@ -33,7 +42,8 @@ class Work:
 @dataclass
 class State(StageState):
     extract_calls: LLMCalls
-    finalise_calls: LLMCalls           # the same model, with the settings ``causes.finalise_llm``
+    select_calls: LLMCalls             # the same model, with the settings ``causes.select_llm``
+    develop_calls: LLMCalls            # ... and ``causes.develop_llm``
     works: list[Work] = field(default_factory=list)
 
     @property

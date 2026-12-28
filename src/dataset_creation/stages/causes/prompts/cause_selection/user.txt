@@ -1,0 +1,9 @@
+Question: $question
+Came true: $happened (known on $known)
+Had been expected: $expected
+T0: $t0
+
+Causes:
+$causes
+
+Group the causes and judge each group. Output only the JSON object.

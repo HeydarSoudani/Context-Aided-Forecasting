@@ -215,9 +215,10 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its de
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
 | 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `post_days` later | `prepare.py` |
-| 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came true, from 0 to 3? Only a 3 gives causes, each with its quote, and what the passage says led to them. Code checks every quote | `extract.py` |
-| 3 | finalise | prompt 2, one call per case: groups the statements that say the same, gives each group a verdict (it explains y rather than ŷ; or it restates the outcome, is an error of measurement, came after the outcome, or does not speak against ŷ), and gives the developments of those that explain. It words no cause: code copies the statement it names | `finalise.py` |
-| 4 | write | the files below | `report.py` |
+| 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
+| 3 | select | prompt 2, one call per case: groups the statements that say the same and gives each group a verdict (it explains y rather than ŷ; or it restates the outcome, is an error of measurement, came after the outcome, or does not speak against ŷ). It words no cause: code copies the statement it names | `cause_selection.py` |
+| 4 | develop | prompt 3, one call per cause kept: its developments, first those the passages name (`stated`), then proposed ones (`hypothesised`) | `development_proposal.py` |
+| 5 | write | the files below | `report.py` |
 
 `--max-causes` (per case, default 3) and `--max-developments` (per cause, default 2) set the limits; changing them asks prompt 1 nothing again.
 
@@ -230,7 +231,7 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `t
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
 | 1 | pool | per target, the documents to judge: the `per_target` best of a BM25 search with its text and the `per_question` best of one with the question alone, dated from T0 - `window_days` to T0 - `buffer_days`. Of a target's, `recent_share` come from the last `recent_days` before T0, as far as there are any. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and count as relevant. The index holds every dated document of the dataset and of forecast-news, so a case's documents do not depend on the other cases of the run; it is made once per corpus version (`1_corpus/search_index/`). Dr-CiK: the case's own documents only | `pool.py`, `corpora/search.py` |
-| 2 | judge | prompt 3, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
+| 2 | judge | prompt 4, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
 A hypothesised development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or a `stated` or `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). The stage makes up to `per_target + per_question` calls per target, so try it with `--limit` first.
@@ -336,7 +337,7 @@ A dataset is one package with one part per stage, each written against that stag
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
 5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
-6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`), and `stages/causes/prompts/extract/<name>.txt`.
+6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`), and `stages/causes/prompts/cause_extraction/<name>.txt`.
 
 ## Dataset notes
 
