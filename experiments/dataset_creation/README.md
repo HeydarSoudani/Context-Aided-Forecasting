@@ -66,7 +66,7 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
 | `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
 | `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with an `--llm-backend` | steps done; rules and judges dataset by dataset |
-| `causes` (3) | one dataset | why y came true rather than ŷ: the causes, each quoted from a document published once the outcome was known, and of each the developments before T0 that pointed to it (stated or hypothesised) | yes, required | done |
+| `causes` (3) | one dataset | why y came true rather than ŷ: the causes, each quoted from a document published once the outcome was known, and of each the developments before T0 that pointed to it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | searches the documents from before T0 for each target (a cause or a development) and judges them blind; sets G_c | yes, required | done |
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
@@ -208,7 +208,7 @@ PYTHONPATH=src python -m dataset_creation.expectations fetch                    
 The stage works on the cases with a ŷ and writes two levels:
 
 - A **cause** happened or held in the world, and a document published once the outcome was known gives it as a reason for y rather than ŷ. It may date from after T0. Every cause has a quote that code finds in the document; an LLM never makes one up.
-- A **development** happened or held by T0 (that day included) and made the cause more likely. `stated`: a document names it. `hypothesised`: an LLM proposed it, so it may be untrue, and it counts only once a document from before T0 reports it.
+- A **development** happened or held by T0 (that day included) and led to the cause or was an early sign of it. An LLM proposes it (`hypothesised`), so it may be untrue, and it counts only once a document from before T0 reports it.
 
 What stage `relevance` looks for before T0 are the **targets** of a case: its causes and their developments. When a cause happened is not asked: a document from before T0 that reports it shows that it was there. A cause or development whose own text names a day after T0 is marked (`after_t0`) and is not a target; one about a plan or a forecast may name a later day (`dates.py`).
 
@@ -217,7 +217,7 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 | 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `post_days` later | `prepare.py` |
 | 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
 | 3 | select | prompt 2, one call per case: puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
-| 4 | develop | prompt 3, one call per cause kept: its developments, first those the passages name (`stated`), then proposed ones (`hypothesised`) | `development_proposal.py` |
+| 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it, already true at T0 | `development_proposal.py` |
 | 5 | write | the files below | `report.py` |
 
 `--max-causes` (default 3) is the limit per passage in prompt 1 and per case in step select; another value asks every passage again. `--max-developments` (per cause, default 2) does not touch prompt 1.

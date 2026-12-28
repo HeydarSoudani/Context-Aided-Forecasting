@@ -43,10 +43,3 @@ def after_t0(text: str, t0: str) -> str:
     start = date.fromisoformat(t0)
     late = [d for d in days_named(_BEFORE.sub(" ", text), start) if d > start]
     return max(late).isoformat() if late and not AHEAD.search(text) else ""
-
-
-def later(when: str | None, t0: str) -> str:
-    """The day or month the model gives a development ("2024-05-27", "2024-05"), when it is after T0; else ""."""
-    m = re.fullmatch(r"(\d{4})-(\d{2})(?:-(\d{2}))?", (when or "").strip())
-    day = m and _day(int(m[1]), int(m[2]), int(m[3] or 1))
-    return day.isoformat() if day and day > date.fromisoformat(t0) else ""

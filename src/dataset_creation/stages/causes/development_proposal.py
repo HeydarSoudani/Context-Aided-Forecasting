@@ -1,22 +1,24 @@
-"""Stage causes, step develop: what pointed to a cause by T0, its developments V_k. One call per cause of step select.
+"""Stage causes, step develop: what led to a cause or was an early sign of it by T0, its developments V_k. One call per case.
 
-The model sees one cause, with its quotes, the other causes of the case (not to be
-repeated), and everything the passages say led to a cause (E1, E2, ...). It gives up to ``max_developments``
-developments: one of E1, E2, ... (``stated``), or one it proposes (``hypothesised``).
+The model sees the question, y and the causes of step select (C1, C2, ...) with
+their quotes. It proposes up to ``max_developments`` developments per cause, each with a reason; all causes in one
+call, so that no two of them get the same development.
+It does not see y_hat: a development is about the cause, and which causes speak against y_hat is said by step select.
+Nor does it see T0: a development is a statement without a date, and the documents show whether it was there by T0.
 
-Code copies a stated development from step extract, which has its quote; it may have led to several causes, and is
-then one of each. A cause has no development twice, the limit holds, one that says what a cause of the case says is
-left out (``repeats``: the share of words that makes two articles copies; a rewording gets through), and one whose text names a day after T0, or that the model itself dates later (``when``), is marked (``after_t0``,
-dates.py): it stays, but is not looked for before T0.
-
-A hypothesised development may be untrue, and no call checks it: it counts only once stage relevance finds a
-document from before T0 that reports it. What can be looked for before T0 are the ``targets`` of a cause
+All are ``hypothesised``: the model proposes them, and no call checks them here. One counts only once stage relevance
+finds a document from before T0 that reports it. What can be looked for before T0 are the ``targets`` of a cause
 (schema.py): the cause itself and its developments.
+
+Code sees to the rest: an id that does not exist is ignored, a case has no development twice, the limit holds, one that says what a cause of the case says
+is left out (``repeats``: the share of words that makes two articles copies; a rewording gets through), and one whose
+text names a day after T0 is marked (``after_t0``, dates.py): it stays, but is not looked for before T0.
 
 No case leaves here: one with nothing to look for stays, and so does one on which a call failed (``failed`` of its
 row; the next run asks again).
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -25,37 +27,37 @@ from dataset_creation.corpora.merged import COPY_SHARE, content_words
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.prompts import plain
 from dataset_creation.schema import Cause, Development
-from dataset_creation.stages.causes.dates import after_t0, later
-from dataset_creation.stages.causes.work import State, Statement, Work, as_id
+from dataset_creation.stages.causes.dates import after_t0
+from dataset_creation.stages.causes.work import State, Work, as_id
 
 PROMPT = prompts.single(Path(__file__).parent / "prompts" / "development_proposal")
 
 
 class Proposal(BaseModel):
-    link: str = ""
-    when: str | None = None
-    id: str | None = None
-    development: str | None = None
+    reason: str = ""
+    development: str
+
+
+class OfCause(BaseModel):
+    id: str
+    developments: list[Proposal] = []
 
 
 class Answer(BaseModel):
-    developments: list[Proposal]
+    causes: list[OfCause]
 
 
-def earlier_of(w: Work) -> dict[str, Statement]:
-    """E1, E2, ...: everything a passage says led to a cause, of whichever cause."""
-    return {f"E{i}": s for i, s in enumerate((s.earlier for s in w.found if s.earlier), 1)}
+def shown(c: Cause) -> str:
+    """A cause with its quotes, the same sentence once."""
+    quotes = {plain(e.quote): e.quote for e in reversed(c.evidence)}
+    return c.text + "".join(f'\n    Quote: "{q}"' for q in reversed(quotes.values()))
 
 
-def messages(w: Work, c: Cause, cfg: dict) -> list[dict]:
-    quotes = {plain(e.quote): f'\n    Quote ({e.date or "undated"}): "{e.quote}"' for e in reversed(c.evidence)}
-    return PROMPT.messages(
-        question=w.miss.question, happened=w.miss.happened, known=w.known, expected=f"{w.miss.expected} ({w.miss.expected_from})", t0=w.case.t0,
-        cause=c.text + "".join(reversed(quotes.values())),
-        held="It came after T0." if c.after_t0 else "It is not known whether it held by T0.",
-        others="\n".join(f"- {o.text}" for o in w.case.causes if o is not c) or "(none)",
-        earlier="\n".join(f"{i}: {s.shown()}" for i, s in earlier_of(w).items()) or "(none)",
-        max_developments=cfg["max_developments"])
+def messages(w: Work, cfg: dict) -> list[dict]:
+    prompt = replace(PROMPT, system=PROMPT.system.replace("{max_developments}", str(int(cfg["max_developments"]))))
+    return prompt.messages(
+        question=w.miss.question, outcome=w.miss.happened,
+        causes="\n".join(f"C{i}: {shown(c)}" for i, c in enumerate(w.case.causes, 1)))
 
 
 def repeats(text: str, w: Work) -> bool:
@@ -65,45 +67,41 @@ def repeats(text: str, w: Work) -> bool:
             or any(words & of and len(words & of) >= COPY_SHARE * min(len(words), len(of)) for of in (content_words(c.text) for c in w.case.causes)))
 
 
-def settle(w: Work, c: Cause, a: Answer, cfg: dict) -> int:
-    """The developments of the cause; returns how many were left out because they repeat a cause."""
-    events = earlier_of(w)
+def settle(w: Work, a: Answer, cfg: dict) -> int:
+    """The developments of the causes; returns how many were left out because they repeat a cause."""
+    causes = {f"C{i}": c for i, c in enumerate(w.case.causes, 1)}
     taken, repeated = set(), 0
-    for p in a.developments:
-        event = events.get(as_id(p.id))
-        text = event.text if event else (p.development or "").strip()
-        if len(c.developments) == int(cfg["max_developments"]):
-            break
-        if not text or plain(text) in taken:
-            continue
-        taken.add(plain(text))
-        if repeats(text, w):
-            repeated += 1
-            if event and not event.became:
-                event.became = "repeats_a_cause"
-            continue
-        name = f"{c.cause_id}.D{len(c.developments) + 1}"
-        if event:
-            event.became = f"{event.became}, {name}" if event.became.startswith("K") else name
-        c.developments.append(Development(
-            name, text, "stated" if event else "hypothesised", p.link.strip(), [event.evidence] if event else [],
-            after_t0=after_t0(text, w.case.t0) or later(p.when, w.case.t0)))
+    for of in a.causes:
+        c = causes.get(as_id(of.id))
+        for p in of.developments if c else []:
+            text = p.development.strip()
+            if len(c.developments) == int(cfg["max_developments"]):
+                break
+            if not text or plain(text) in taken:
+                continue
+            taken.add(plain(text))
+            if repeats(text, w):
+                repeated += 1
+                continue
+            c.developments.append(Development(
+                f"{c.cause_id}.D{len(c.developments) + 1}", text, "hypothesised", p.reason.strip(), after_t0=after_t0(text, w.case.t0)))
     return repeated
 
 
 def run(state: State) -> None:
-    todo = [(w, c) for w in state.todo for c in w.case.causes] if int(state.cfg["max_developments"]) else []
-    answers = state.develop_calls.run("develop", todo, lambda wc: messages(*wc, state.cfg), Answer)
+    todo = state.todo if int(state.cfg["max_developments"]) else []
+    answers = state.develop_calls.run("develop", todo, lambda w: messages(w, state.cfg), Answer)
     repeated = 0
-    for (w, c), a in zip(todo, answers):
+    for w, a in zip(todo, answers):
         if a is None:
             w.failed += 1
         else:
-            repeated += settle(w, c, a, state.cfg)
-    found = [d for _, c in todo for d in c.developments]
+            repeated += settle(w, a, state.cfg)
+    causes = [c for w in todo for c in w.case.causes]
+    found = [d for c in causes for d in c.developments]
     state.steps["develop"] = {
-        "causes": len(todo), "failed": sum(a is None for a in answers), "developments": len(found),
+        "cases": len(todo), "failed": sum(a is None for a in answers), "causes": len(causes), "developments": len(found),
         "left_out_repeats_a_cause": repeated,
         "named_a_day_after_t0": sum(bool(d.after_t0) for d in found),
-        "after_t0_without_development": sum(not c.developments for _, c in todo if c.after_t0),
+        "causes_without_development": sum(not c.developments for c in causes),
         "cases_without_target": sum(not w.case.targets() for w in state.todo)}

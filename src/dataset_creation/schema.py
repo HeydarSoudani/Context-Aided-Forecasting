@@ -102,14 +102,13 @@ class Evidence:
 
 @dataclass
 class Development:
-    """Something that happened or held by T0 (that day included) and made a cause more likely: what a system should find
+    """Something that happened or held by T0 (that day included) and led to a cause or was an early sign of it: what a system should find
     at T0, and what the pre-T0 documents are judged against."""
 
     development_id: str            # "<cause_id>.D1"
     text: str
-    origin: str                    # stated: a document published after the outcome names it as what led to the cause;
-    #                                hypothesised: an LLM proposed it for the cause
-    link: str = ""                 # how it led to the cause, in one sentence
+    origin: str                    # hypothesised: an LLM proposed it for the cause (stated: a document names it; no step gives these now)
+    link: str = ""                 # how it led to the cause or pointed to it, in one sentence
     evidence: list[Evidence] = field(default_factory=list)   # stated: the post-outcome documents that name it
     after_t0: str = ""             # a day after T0 its text names (stages/causes/dates.py): then it is no target
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1

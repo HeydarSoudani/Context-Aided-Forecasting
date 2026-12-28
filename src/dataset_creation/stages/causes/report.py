@@ -53,8 +53,7 @@ def apply(case: Case, row: dict) -> None:
 
 
 def _shown(s: Statement) -> dict:
-    return {"became": s.became or None, "text": s.text, "evidence": asdict(s.evidence),
-            **({"earlier": _shown(s.earlier)} if s.earlier else {})}
+    return {"became": s.became or None, "text": s.text, "evidence": asdict(s.evidence)}
 
 
 def case_view(w: Work) -> dict:

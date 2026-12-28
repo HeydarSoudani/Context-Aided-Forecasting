@@ -2,8 +2,6 @@ Given a question, its outcome, the expected answer, and causes found in document
 1. Merge the causes that are the same.
 2. For each merged cause, decide whether it explains the deviation: why the outcome happened and not the expected answer.
 
-Each cause comes with a quote from the document it was found in.
-
 == Definition ==
 Cause: an event or condition that came before the outcome and helped bring it about.
 

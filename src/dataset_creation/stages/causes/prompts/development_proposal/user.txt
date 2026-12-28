@@ -1,17 +1,7 @@
 Question: $question
-Came true: $happened (known on $known)
-Had been expected: $expected
-T0: $t0
+Outcome: $outcome
 
-Cause: $cause
-$held
+Causes:
+$causes
 
-Other causes of the miss:
-$others
-
-Earlier events:
-$earlier
-
-At most $max_developments developments, each from $t0 or earlier.
-
-Give the developments of this cause. Output only the JSON object.
+Propose the developments of each cause. Output only the JSON object.

@@ -11,7 +11,7 @@ Every system.txt has the same parts in the same order: the task in one sentence,
   a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and must quote it: code
                       checks the quote (``quoted``)
   a statement step    works on the statements a passage judge gave (causes: cause_selection,
-                      development_proposal) and names the ids of those it used
+                      development_proposal); cause_selection names the ids of those it used
 
 and one order of the reply's keys: what is judged (the ids of a statement step), the reason, the quote,
 then the grade or the decisions, then the value. What several prompts say in the same words is written once, in

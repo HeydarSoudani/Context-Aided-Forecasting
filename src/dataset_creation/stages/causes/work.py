@@ -11,20 +11,15 @@ from dataset_creation.stages.causes.contract import Miss
 
 @dataclass
 class Statement:
-    """What one passage gives as a cause, or as what led to one (step extract), with its quote."""
+    """What one passage gives as a cause (step extract), with its quote."""
 
     text: str
     evidence: Evidence
-    earlier: "Statement | None" = None   # of a cause: what the passage says led to it
-    became: str = ""                     # the id of its cause (K1; step select) or its developments (K1.D1, K2.D1; step develop), else why it was dropped
-
-    def shown(self) -> str:
-        """As the prompt of step develop shows it."""
-        return f'{self.text}\n    Quote ({self.evidence.date or "undated"}): "{self.evidence.quote}"'
+    became: str = ""                     # the id of its cause (K1; step select), else why it was dropped
 
 
 def as_id(name: str | None) -> str:
-    """An id as it is shown to the model (C1, E1), however it wrote it."""
+    """An id as it is shown to the model (C1), however it wrote it."""
     return (name or "").strip().upper()
 
 

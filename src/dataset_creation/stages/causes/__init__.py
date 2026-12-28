@@ -3,8 +3,8 @@ it before T0 (their developments V_k).
 
   cause         something that happened or held, and that a document published once the outcome was known
                 gives as a reason for y rather than y_hat. It may have happened after T0
-  development   something that happened or held by T0 (that day included) and made the cause more likely. ``stated``: a
-                document names it; ``hypothesised``: an LLM proposed it
+  development   something that happened or held by T0 (that day included) and led to the cause or was an early sign of it. An LLM
+                proposes it (``hypothesised``); a document from before T0 has to report it
   target        what stage relevance looks for before T0: a cause or a development; never one
                 whose text names a later day (dates.py)
 
@@ -17,7 +17,7 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
                 3, the causes, each with its quote. It does not see y_hat                (cause_extraction.py)
   3. select     prompt 2, one call per case: those that say the same put together, and labelled: do they
                 explain y rather than y_hat? A "no" is kept                              (cause_selection.py)
-  4. develop    prompt 3, one call per cause kept: its developments                      (development_proposal.py)
+  4. develop    prompt 3, one call per case: the developments of each cause              (development_proposal.py)
   5. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
 
 What a dataset can set: contract.py (``datasets/<name>/causes.py``). The prompts are the same for every dataset. Between
