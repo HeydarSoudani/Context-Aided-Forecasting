@@ -17,17 +17,15 @@ from dataclasses import asdict
 from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import Case
+from dataset_creation.schema import NO_LABEL, Case
 from dataset_creation.stages.causes.work import State, Statement, Work
 
 
 def info(w: Work) -> dict:
-    """What the row says beside the causes: how many targets the case has (0: nothing to look for before T0), whether
-    one is stated (the strict subset), the passages by what came of them, the statements that did not become
-    part of a cause by reason, the failed calls."""
+    """What the row says beside the causes: how many targets the case has (0: nothing to look for before T0), the
+    passages by what came of them, the statements that did not become part of a cause by reason, the failed calls."""
     return {
         "targets": len(w.case.targets()),
-        "stated": any(t.origin == "stated" for t in w.case.targets()),
         "passages": len(w.passages),
         "used": dict(Counter(p.used or "not_about_outcome" for p in w.passages).most_common()),
         "dropped": dict(Counter(s.became for s in w.found if s.became and not s.became.startswith("K"))),
@@ -63,7 +61,7 @@ def case_view(w: Work) -> dict:
         decision    the exclusion and ``info``
         causes      the causes of the case, with their developments
         statements  every cause step extract found, with its quote, and what became of it: the cause it is
-                    part of (K1), or why it was dropped
+                    part of (K1), or over_limit
         passages    what step extract read, those with a cause first: the answer, the text
     """
     order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
@@ -85,11 +83,10 @@ def sections(state: State) -> dict:
         "result": {
             "with_causes": len(kept),
             "with_target": sum(bool(case.targets()) for case in kept),
-            "with_stated_target": sum(any(t.origin == "stated" for t in case.targets()) for case in kept),
             "causes": len(causes),
-            "explains_deviation": dict(Counter(c.explains_deviation for c in causes).most_common()),
+            "explains_deviation": dict(Counter(c.explains_deviation or NO_LABEL for c in causes).most_common()),
             "named_a_day_after_t0": sum(bool(c.after_t0) for c in causes),
-            "developments": dict(Counter(d.origin for c in causes for d in c.developments).most_common()),
+            "developments": sum(len(c.developments) for c in causes),
             "targets": dict(Counter(t.origin for t in targets).most_common()),
             "causes_per_case": quartiles([len(case.causes) for case in kept]),
             "targets_per_case": quartiles([len(case.targets()) for case in kept]),

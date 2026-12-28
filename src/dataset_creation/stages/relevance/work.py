@@ -51,15 +51,15 @@ class Work:
         """What was found before T0 of one cause: {"pre_t0": gold | no_gold_passage | no_document (the searches gave
         nothing to judge) | no_target | judge_failed (none found, but calls on it failed), and
 
-          "by"          of gold, the strongest: cause (a document reports the cause itself) | stated | hypothesised
-                        (it reports only a development of that origin)
+          "by"          of gold, the strongest: cause (a document reports the cause itself) | hypothesised (it
+                        reports only a development)
           "best_grade"  of no_gold_passage: the best grade a document got (3: its quote was not in the text)}."""
         origins = {t.target_id: "cause" if t.target_id == cause.cause_id else t.origin for t in cause.targets()}
         if not origins:
             return {"pre_t0": "no_target"}
         found = {origins[i] for i in origins if self.gold(i)}
         if found:
-            return {"pre_t0": "gold", "by": next(o for o in ("cause", "stated", "hypothesised") if o in found)}
+            return {"pre_t0": "gold", "by": next(o for o in ("cause", "hypothesised") if o in found)}
         pairs = [p for p in self.pairs if p.target.target_id in origins]
         if not pairs:
             return {"pre_t0": "no_document"}

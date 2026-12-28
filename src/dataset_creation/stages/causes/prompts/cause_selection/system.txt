@@ -3,16 +3,21 @@ Given a question, its outcome, the expected answer, and causes found in document
 2. For each merged cause, decide whether it explains the deviation: why the outcome happened and not the expected answer.
 
 == Definition ==
-Cause: an event or condition that came before the outcome and helped bring it about.
+Cause: an event or condition that came before the outcome and helped bring it about. It must be different from the outcome: not the outcome in other words, or a part of it.
+
+For example, for the question "Will the Tarn paper mill close?" with the outcome "Yes":
+- Yes: "Orders at the Tarn paper mill had been falling." (helped bring it about)
+- No: "The Tarn paper mill shut its doors." (the outcome in other words)
+- No: "The Tarn paper mill stopped its last machine." (a part of the outcome)
 
 == Rules ==
 - Use only the causes and their quotes, not your own knowledge.
-- Merge causes that describe the same event or condition. Put each cause in exactly one group.
-- A cause explains the deviation if it supports the outcome over the expected answer. Repeating the outcome, or a part of it, is not an explanation.
+- Merge causes only if they describe the same event or condition, not just the same topic. Put each cause in exactly one group.
+- A cause explains the deviation if it fits the definition and supports the outcome over the expected answer.
 
 == Output ==
 ONLY a raw JSON object, no markdown, with one key, "groups": a list, the most important first. Each group has these keys in this order:
-- "ids": the ids of its causes, the most specific one first.
+- "ids": the ids of its causes. First the one that states the cause most specifically, without the outcome.
 - "reason": one short sentence explaining the decision.
 - "explains_deviation": "yes" or "no".
 
@@ -30,12 +35,16 @@ C2: Inspectors found cracks in the southern ramp of the Maren Bridge in November
     Quote: "The opening was put off after inspectors found cracks in the southern ramp in November 2024"
 C3: The builders of the Maren Bridge had been short of welders since the summer.
     Quote: "The ministry blamed the missed date on a lack of welders since the summer"
+C4: The Maren Bridge missed its opening date because of the cracks in its southern ramp.
+    Quote: "The bridge missed its date because of the cracks in the southern ramp"
+C5: The Maren Bridge was still closed at the turn of the year.
+    Quote: "The bridge was still closed at the turn of the year"
 
 Output:
 {
   "groups": [
     {
-      "ids": ["C2", "C1"],
+      "ids": ["C2", "C1", "C4"],
       "reason": "Damage to the ramp delays the opening.",
       "explains_deviation": "yes"
     },
@@ -43,6 +52,11 @@ Output:
       "ids": ["C3"],
       "reason": "A lack of welders slows the work.",
       "explains_deviation": "yes"
+    },
+    {
+      "ids": ["C5"],
+      "reason": "It only says that the bridge did not open, which is the outcome.",
+      "explains_deviation": "no"
     }
   ]
 }

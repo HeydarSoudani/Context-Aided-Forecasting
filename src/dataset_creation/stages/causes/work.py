@@ -15,7 +15,7 @@ class Statement:
 
     text: str
     evidence: Evidence
-    became: str = ""                     # the id of its cause (K1; step select), else why it was dropped
+    became: str = ""                     # the id of its cause (K1; step select), else over_limit
 
 
 def as_id(name: str | None) -> str:

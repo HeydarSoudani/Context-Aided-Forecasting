@@ -14,8 +14,8 @@ Every system.txt has the same parts in the same order: the task in one sentence,
                       development_proposal); cause_selection names the ids of those it used
 
 and one order of the reply's keys: what is judged (the ids of a statement step), the reason, the quote,
-then the grade or the decisions, then the value. What several prompts say in the same words is written once, in
-shared_prompt_parts.txt, and named in a system.txt as ``{shared_<section>}`` (the judge of stage reference
+then the grade or the decisions, then the value. Wording for several prompts can be written once, in
+shared_prompt_parts.txt (now used by the judge of stage relevance only), and named in a system.txt as ``{shared_<section>}`` (the judge of stage reference
 is older than it and has its own wording: a changed prompt would be asked, and paid, again).
 
 The task is worded once, with a file per variant (a dataset) beside the two:

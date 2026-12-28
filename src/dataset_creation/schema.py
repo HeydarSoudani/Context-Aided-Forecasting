@@ -93,39 +93,40 @@ class Reference:
 
 @dataclass
 class Evidence:
-    """A sentence of a document that says a cause or a development, copied exactly (checked by code)."""
+    """A sentence of a document that says a cause, copied exactly (checked by code)."""
 
     doc_id: str
     quote: str
     date: str | None = None        # the document's availability date
 
 
+NO_LABEL = "no_label"   # in counts: a cause without ``explains_deviation``
+
+
 @dataclass
 class Development:
-    """Something that happened or held by T0 (that day included) and led to a cause or was an early sign of it: what a system should find
-    at T0, and what the pre-T0 documents are judged against."""
+    """Something that came before a cause and led to it or was an early sign of it, as an LLM proposes it. It counts once
+    a document from before T0 reports it (stage relevance)."""
 
     development_id: str            # "<cause_id>.D1"
     text: str
-    origin: str                    # hypothesised: an LLM proposed it for the cause (stated: a document names it; no step gives these now)
+    origin: str                    # hypothesised: an LLM proposed it, no document was read for it
     link: str = ""                 # how it led to the cause or pointed to it, in one sentence
-    evidence: list[Evidence] = field(default_factory=list)   # stated: the post-outcome documents that name it
     after_t0: str = ""             # a day after T0 its text names (stages/causes/dates.py): then it is no target
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs with r(d, v) = 1
 
 
 @dataclass
 class Cause:
-    """Why y came true rather than y_hat, as a document published after the outcome says. It may have
-    happened after T0; what could be found at T0 are the ``targets`` of the case."""
+    """Why y came true, as a document published after the outcome says. It may have happened after T0; what could be found at T0 are the ``targets`` of the case."""
 
     cause_id: str                  # "K1", the most important first
     text: str                      # one sentence, not a restatement of the outcome
     evidence: list[Evidence] = field(default_factory=list)
     sources: int = 0               # documents that state it, the same sentence in several counted once
-    explains_deviation: str = ""   # yes | no: a cause of y that does not speak against y_hat; kept, to be told apart
+    explains_deviation: str = ""   # yes | no (it does not speak against y_hat; kept, to be told apart) | "" (the model left it out)
     after_t0: str = ""             # a day after T0 its text names: then it is no target
-    reason: str = ""               # why it speaks for y and against y_hat (the LLM's; only to read)
+    reason: str = ""               # of that label (the LLM's; only to read)
     developments: list[Development] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # pre-T0 docs that report the cause itself
 
@@ -141,12 +142,11 @@ class Target:
 
     target_id: str                 # the id of the cause or the development
     text: str
-    origin: str                    # stated | hypothesised (a cause is always stated)
+    origin: str                    # stated (a cause) | hypothesised (a development)
 
 
 def _cause(d: dict) -> Cause:
-    developments = [Development(**{**v, "evidence": [Evidence(**e) for e in v.get("evidence", [])]})
-                    for v in d.get("developments", [])]
+    developments = [Development(**v) for v in d.get("developments", [])]
     return Cause(**{**d, "evidence": [Evidence(**e) for e in d.get("evidence", [])], "developments": developments})
 
 

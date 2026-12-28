@@ -8,7 +8,7 @@ from collections import Counter
 from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import Case
+from dataset_creation.schema import NO_LABEL, Case
 from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
@@ -28,13 +28,13 @@ def row(w: Work) -> dict:
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row: the gold documents of every target, and without the
-    hypothesised developments that have none."""
+    developments that have none."""
     gold = row["gold"]
     for c in case.causes:
         c.gold_doc_ids = gold.get(c.cause_id, [])
         for d in c.developments:
             d.gold_doc_ids = gold.get(d.development_id, [])
-        c.developments = [d for d in c.developments if d.origin == "stated" or d.gold_doc_ids]
+        c.developments = [d for d in c.developments if d.gold_doc_ids]
     case.task2_excluded = row["task2_excluded"]
     case.pre_t0_doc_ids = row["pool"]
     case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
@@ -66,8 +66,8 @@ def cause_counts(kept: list[Work]) -> dict:
     return {
         "all": len(found),
         "by_evidence": dict(Counter(e["pre_t0"] for _, e in found).most_common()),
-        "explains_deviation": {x: dict(Counter(e["pre_t0"] for c, e in found if c.explains_deviation == x).most_common())
-                               for x in ("yes", "no")},
+        "explains_deviation": {x: dict(Counter(e["pre_t0"] for c, e in found if (c.explains_deviation or NO_LABEL) == x).most_common())
+                               for x in ("yes", "no", NO_LABEL)},
         "gold_reports": dict(Counter(e["by"] for _, e in found if "by" in e).most_common()),
         "best_grade_without_gold": dict(sorted(Counter(str(e["best_grade"]) for _, e in found if "best_grade" in e).items(), reverse=True))}
 

@@ -92,7 +92,7 @@ defaults:
     ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
-  # The causes of y rather than y_hat, and their developments before T0 (src/dataset_creation/stages/causes/)
+  # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
     # the passages step extract reads: the case's own documents and its selected articles (no search), dated
     # from the day the outcome was known
@@ -103,7 +103,7 @@ defaults:
     early_days: 7
     max_doc_chars: 5000    # the excerpt the model reads
     select_llm:            # over `llm`, for step select (one call per case):
-      max_tokens: 3000     #   every group of statements with its verdict
+      max_tokens: 6000     #   every group of statements with its verdict
     develop_llm: {}        # over `llm`, for step develop (one short call per case)
     # max_causes (per case and per passage) and max_developments (per cause): --max-causes, --max-developments of build_dataset.py
 

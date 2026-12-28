@@ -2,8 +2,10 @@
 only the dates in the text itself count.
 
 Read are a day ("May 27, 2024", "27 May", "2024-05-27"; without a year the one nearest to T0) and a month with its
-year ("June 2024": after T0 when its first day is). A statement about a plan or a forecast may name a later date
-and still have held by T0 ("The opening was scheduled for December 2024"): it is left alone (``AHEAD``).
+year ("June 2024": after T0 when its first day is), and only one at which something happened: after "on", "in", "by",
+"since" ... (``_WHEN``). "Legislation had long made July 4 a holiday" names a day and did not happen on it. A statement about a plan or a forecast may name a later date
+and still have held by T0 ("The opening was scheduled for December 2024"): it is left alone (``AHEAD``). "Due to frost"
+is no plan, "was due to open" is; "announced" is one only with a day it is for ("announced a strike for December 10").
 """
 
 import re
@@ -15,9 +17,14 @@ _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _MONTH_DAY = re.compile(rf"\b{_NAME} (\d{{1,2}})(?:st|nd|rd|th)?\b(?:,? (\d{{4}}))?")
 _DAY_MONTH = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)? {_NAME}\b(?:,? (\d{{4}}))?")
 _MONTH = re.compile(rf"\b{_NAME},? (\d{{4}})\b")
+_ANY = (rf"(?:\d{{4}}-\d{{2}}-\d{{2}}|{_NAME} \d{{1,2}}(?:st|nd|rd|th)?\b(?:,? \d{{4}})?|"
+        rf"\d{{1,2}}(?:st|nd|rd|th)? {_NAME}\b(?:,? \d{{4}})?|{_NAME},? \d{{4}})")
+_WHEN = re.compile(rf"\b(?:on|in|by|of|since|during|after|until)(?: (?:early|mid|late|the|\w+day,?))* {_ANY}", re.I)
 _BEFORE = re.compile(r"\b(?:before|prior to)(?: \S+){1,3}")   # "prior to May 27, 2024" says nothing of that day
-AHEAD = re.compile(r"\b(plan\w*|scheduled|announc\w+|expect\w*|forecast\w*|predict\w*|project(?:ed|ions?)|due|agreed|"
-                   r"will|would|deadline|set (?:to|for)|ahead of|upcoming|promis\w+|warn\w+|target\w*)\b", re.I)
+AHEAD = re.compile(r"\b(plan\w*|scheduled|expect\w*|forecast\w*|predict\w*|project(?:ed|ions?)|agreed|"
+                   r"will|would|deadline|set (?:to|for)|ahead of|upcoming|promis\w+|warn\w+|target\w*|"
+                   r"(?:is|are|was|were|be|been) due|due(?! to\b)|"
+                   rf"announc\w+ .*\b(?:for|from|by|until) (?:{_NAME}|\d+))\b", re.I)
 
 
 def _day(year: int, month: int, day: int) -> date | None:
@@ -41,5 +48,6 @@ def days_named(text: str, t0: date) -> list[date]:
 def after_t0(text: str, t0: str) -> str:
     """The latest day after T0 that the statement names as one on which something happened; "" when none."""
     start = date.fromisoformat(t0)
-    late = [d for d in days_named(_BEFORE.sub(" ", text), start) if d > start]
+    when = (m.group(0) for m in _WHEN.finditer(_BEFORE.sub(" ", text)))
+    late = [d for w in when for d in days_named(w, start) if d > start]
     return max(late).isoformat() if late and not AHEAD.search(text) else ""

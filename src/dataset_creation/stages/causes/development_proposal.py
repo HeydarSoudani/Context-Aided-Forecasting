@@ -1,4 +1,4 @@
-"""Stage causes, step develop: what led to a cause or was an early sign of it by T0, its developments V_k. One call per case.
+"""Stage causes, step develop: what came before a cause and led to it or was an early sign of it, its developments V_k. One call per case.
 
 The model sees the question, y and the causes of step select (C1, C2, ...) with
 their quotes. It proposes up to ``max_developments`` developments per cause, each with a reason; all causes in one
@@ -10,9 +10,10 @@ All are ``hypothesised``: the model proposes them, and no call checks them here.
 finds a document from before T0 that reports it. What can be looked for before T0 are the ``targets`` of a cause
 (schema.py): the cause itself and its developments.
 
-Code sees to the rest: an id that does not exist is ignored, a case has no development twice, the limit holds, one that says what a cause of the case says
-is left out (``repeats``: the share of words that makes two articles copies; a rewording gets through), and one whose
-text names a day after T0 is marked (``after_t0``, dates.py): it stays, but is not looked for before T0.
+Code sees to the rest: an id that does not exist is ignored, a case has no development twice, the limit holds, one in
+nearly the words of a cause of the case is left out (``repeats``; a rewording gets through: an early sign, "the Fed had
+signalled that it would raise rates", also has most words of its cause, and must not be lost), and one whose text
+names a day after T0 is marked (``after_t0``, dates.py): it stays, but is not looked for before T0.
 
 No case leaves here: one with nothing to look for stays, and so does one on which a call failed (``failed`` of its
 row; the next run asks again).
@@ -61,10 +62,12 @@ def messages(w: Work, cfg: dict) -> list[dict]:
 
 
 def repeats(text: str, w: Work) -> bool:
-    """Does it say what a cause of the case says, or a statement the passages gave as one?"""
+    """Is it a cause of the case, or a statement the passages gave as one, in nearly the same words? Most words of the
+    longer of the two have to be in the other: a development that holds a short cause whole and says more is none."""
     words = content_words(text)
     return (any(plain(text) == plain(s.text) for s in w.found)
-            or any(words & of and len(words & of) >= COPY_SHARE * min(len(words), len(of)) for of in (content_words(c.text) for c in w.case.causes)))
+            or any(words & of and len(words & of) >= COPY_SHARE * max(len(words), len(of))
+                   for of in (content_words(c.text) for c in w.case.causes)))
 
 
 def settle(w: Work, a: Answer, cfg: dict) -> int:

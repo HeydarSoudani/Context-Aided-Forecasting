@@ -1,7 +1,12 @@
 Given a question, its outcome, and one passage, grade how clearly the passage states a cause of the outcome, from 0 to 3, and extract the causes it states.
 
 == Definition ==
-Cause: an event or condition that came before the outcome and helped bring it about.
+Cause: an event or condition that came before the outcome and helped bring it about. It must be different from the outcome: not the outcome in other words, or a part of it.
+
+For example, for the outcome "The Tarn paper mill closed":
+- Yes: "Orders at the Tarn paper mill had been falling." (helped bring it about)
+- No: "The Tarn paper mill shut its doors." (the outcome in other words)
+- No: "The Tarn paper mill stopped its last machine." (a part of the outcome)
 
 == Grades ==
 0 = The passage is not about the outcome.

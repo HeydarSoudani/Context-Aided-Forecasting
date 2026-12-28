@@ -57,7 +57,7 @@ A run uses a server already running with `llm.api_base` in the config, or with `
 
 **Calls at once** (`--llm-workers`): threads that each wait for one call. `0` is auto: for a server the run started, `max_num_seqs` per copy (fewer, at least 8, when the copy's KV cache, read from the server's log, is under 10,000 tokens for each) times the copies; 16 for an API or a server the run did not start. The number and how it was chosen are in the funnel (`llm.workers`, `llm.workers_chosen`).
 
-Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, settings (temperature, max_tokens, thinking), step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/`. It can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`, step extract of `causes`.
+Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, settings (temperature, max_tokens, thinking), step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/`. It can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
 
 ## Stages
 
@@ -66,7 +66,7 @@ Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, ke
 | `source` | all datasets | downloads the releases and the forecast-news days, fills in what a release withholds, brings everything into one format (`cases.jsonl`, `documents.jsonl`) and removes the invalid cases | no | done |
 | `corpus` (1) | all datasets | selects the forecast-news articles, builds the merged corpus (one JSONL file of whole documents), records each case's coverage | no | done |
 | `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rules on the dataset's own data and then by an LLM judge; sets T0; checks y ≠ ŷ | with an `--llm-backend` | steps done; rules and judges dataset by dataset |
-| `causes` (3) | one dataset | why y came true rather than ŷ: the causes, each quoted from a document published once the outcome was known, and of each the developments before T0 that pointed to it (hypothesised) | yes, required | done |
+| `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | searches the documents from before T0 for each target (a cause or a development) and judges them blind; sets G_c | yes, required | done |
 | `filter` (5) | one dataset | validity and difficulty rules; to be designed once stages 1 to 4 have produced data | yes | stub |
 | `export` | one dataset | writes `data/<dataset>/task1/` and `task2/` (metadata and rebuild scripts, no copyrighted text) | no | stub |
@@ -207,8 +207,8 @@ PYTHONPATH=src python -m dataset_creation.expectations fetch                    
 
 The stage works on the cases with a ŷ and writes two levels:
 
-- A **cause** happened or held in the world, and a document published once the outcome was known gives it as a reason for y rather than ŷ. It may date from after T0. Every cause has a quote that code finds in the document; an LLM never makes one up.
-- A **development** happened or held by T0 (that day included) and led to the cause or was an early sign of it. An LLM proposes it (`hypothesised`), so it may be untrue, and it counts only once a document from before T0 reports it.
+- A **cause** happened or held in the world, and a document published once the outcome was known gives it as a reason for y. Whether it also explains the deviation, y rather than ŷ, is a label. It may date from after T0. Every cause has a quote that code finds in the document; an LLM never makes one up.
+- A **development** came before the cause and led to it or was an early sign of it. An LLM proposes it (`hypothesised`), so it may be untrue, and it counts only once a document from before T0 reports it.
 
 What stage `relevance` looks for before T0 are the **targets** of a case: its causes and their developments. When a cause happened is not asked: a document from before T0 that reports it shows that it was there. A cause or development whose own text names a day after T0 is marked (`after_t0`) and is not a target; one about a plan or a forecast may name a later day (`dates.py`).
 
@@ -216,13 +216,13 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 |---|---|---|---|
 | 1 | prepare | how the miss is worded, and the passages to read: the case's documents from the day the outcome was known to `post_days` later | `prepare.py` |
 | 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
-| 3 | select | prompt 2, one call per case: puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
-| 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it, already true at T0 | `development_proposal.py` |
+| 3 | select | prompt 2, one call per case: puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. One the answer leaves out becomes a cause of its own, last and without a label. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
+| 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it. It sees neither ŷ nor T0 | `development_proposal.py` |
 | 5 | write | the files below | `report.py` |
 
 `--max-causes` (default 3) is the limit per passage in prompt 1 and per case in step select; another value asks every passage again. `--max-developments` (per cause, default 2) does not touch prompt 1.
 
-A case leaves Task 2 as `no_outcome_passage`, `no_stated_cause` or `no_valid_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (every cause names a day after T0 and none has a development) stays: `info.targets` of its row is 0. The strict subset is `info.stated` of stage `relevance`: a gold document for a target that is not hypothesised. The stage does not run with `--llm-backend none`.
+A case leaves Task 2 as `no_outcome_passage` or `no_stated_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (every cause names a day after T0 and none has a development) stays: `info.targets` of its row is 0. The strict subset is `info.stated` of stage `relevance`: a gold document for a cause itself. The stage does not run with `--llm-backend none`.
 
 Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `task2_excluded`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case: the causes, every statement found and what became of it, the passages), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
 
@@ -234,7 +234,7 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `t
 | 2 | judge | prompt 4, one call per target and document, graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees neither y nor ŷ nor, of a development, its cause | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
-A hypothesised development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or a `stated` or `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). The stage makes up to `per_target + per_question` calls per target, so try it with `--limit` first.
+A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). The stage makes up to `per_target + per_question` calls per target, so try it with `--limit` first.
 
 **The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it; a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. Wording that stages share is in `pipeline/shared_prompt_parts.txt`.
 

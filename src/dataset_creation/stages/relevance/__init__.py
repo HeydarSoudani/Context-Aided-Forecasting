@@ -11,9 +11,8 @@ names a day after T0: whether it was there by then is for the documents to show.
   3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)
 
 The search with the question alone is there so that the labels do not only hold what the wording of a target
-finds; each document keeps the searches that found it (``routes``). A hypothesised development without a gold
-document is dropped: nothing says that it is true. A stated one stays, as something no document of the corpus
-reports. G_c is the union of the gold documents of the case's targets; their
+finds; each document keeps the searches that found it (``routes``). A development without a gold document is
+dropped: nothing says that it is true. A cause stays: a document from after the outcome states it. G_c is the union of the gold documents of the case's targets; their
 copies in the corpus are recorded with them (``copies``) and count as relevant in the release. The dataset's own labels
 of its documents are not used.
 
