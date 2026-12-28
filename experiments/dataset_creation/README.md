@@ -32,7 +32,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
 | `--limit N` | for the stages after `pool`: the next N cases of the dataset the stage has not done yet, in the order of `source` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `source` and `pool` always take every case and refuse `--limit`; so does `human`, also in a range: its first sample would be drawn from those few cases |
-| `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it every step also says what it did with each case, and the judge prints each case with its passages as soon as they are read: for `--limit` runs |
+| `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it some steps also print details, such as the months selected or the documents looked up |
 
 The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE`, `DAYS_AFTER`, `HUMAN_CASES`, `HUMAN_PAIRS` and `HUMAN_ARTICLES` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
@@ -91,7 +91,7 @@ The pool is selected before T0 is known. Because T0 is at most B days before T1 
 
 ### The datasets' own annotations (leads)
 
-What a dataset annotated is used as **leads** (`src/dataset_creation/shared/leads.py`): pointers, never proof. A ŷ and a cause still need their quote, a development its gold document. Each dataset turns its annotations into one form in `datasets/<name>/leads.py`; a dataset without that file has none (OpenForesight).
+What a dataset annotated is used as **leads** (`src/dataset_creation/shared/leads.py`): pointers, never proof. A ŷ and a cause still need their quote, a development its gold document. Each dataset turns its annotations into one form in `datasets/<name>/leads.py`; a dataset without that file has none (OpenForesight, Forecast-Dojo).
 
 | Kind of lead | From | Used by |
 |---|---|---|
@@ -124,9 +124,9 @@ Each step runs over every dataset before the next begins, and skips what is alre
 | 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `download` of `stages/source/load.py` and of `datasets/<name>/source.py` |
 | 2 | load | each release as it is, in our format | `stages/source/load.py`; `load` of `datasets/<name>/source.py` |
 | 3 | forecast-news | the days of the external corpus the cases need, once for all datasets | `stages/source/external.py`, `external/forecast_news.py` |
-| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM); Dr-CiK: a date for every document, nothing fetched; OpenForesight has nothing to complete | `stages/source/complete.py`, `datasets/<name>/complete.py`, `external/recovery/` |
+| 4 | complete | what a release withholds, fetched again and verified, then put into the loaded cases and documents (WorldReasoner, ReFoRM); Dr-CiK: a date for every document, nothing fetched; OpenForesight and Forecast-Dojo have nothing to complete | `stages/source/complete.py`, `datasets/<name>/complete.py`, `external/recovery/` |
 | 5 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/source/external.py`, `external/expectations/` |
-| 6 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate; a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
+| 6 | check | removes a case with no question, an answer that does not fit its type, no resolution date, a question date after T1, or a duplicate (same question, answer and T1); a case whose answer the release withholds is kept and marked out of Task 2 (`source/no_answer`) | `stages/source/check.py` |
 | 7 | write | cases, documents, removed cases, sample, funnel | `stages/source/report.py` |
 
 A run prints one block per step, one line per dataset, and a closing table:
@@ -365,7 +365,9 @@ It holds every dataset's documents that have text (those without are counted in 
 
 Next to it, `selected.jsonl` lists per case the forecast-news documents selected for it, `docs: [[doc_id, date, score], ...]` (with a fourth element, the forecast-news id, when the article was a duplicate and `doc_id` is the copy kept), and `top`, its 10 best with their title. `manifest.json` holds the version, the counts per part, the duplicates, the overlap of the selections (case-document pairs over distinct documents) and the inputs. Stage `pool` rebuilds all three whenever an input changed (unless the pool is frozen), then writes each case's coverage to `coverage.jsonl` (`{case_id, dataset, coverage}`, every dataset in one file).
 
-forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the pool. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/pool/select.py`), one month at a time: per case whose window ([T1 - 2B, T1 + A], see [Which days a stage reads](#which-days-a-stage-reads)) overlaps the month, the `pool.per_case_per_month` English articles of the month inside its window that best match its question, background and resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers). With `pool.background: true`, as many random English articles of the same days are added; no case reads them, so it is off. English = fastText lid.176 P ≥ `pool.english_min_prob`; articles under `pool.min_words` words never enter. It never uses y, y_hat or causes, and it is frozen before stages reference, causes and relevance.
+forecast-news (31.9M articles) is too large to keep whole, so only a subset enters the pool. It is chosen **by topic, time and language only** (`src/dataset_creation/stages/pool/select.py`), one month at a time: per case whose window ([T1 - 2B, T1 + A], see [Which days a stage reads](#which-days-a-stage-reads)) overlaps the month, the `pool.per_case_per_month` English articles of the month inside its window that best match its query: the question three times, the background and the first paragraph of the resolution criteria (BM25 built in memory and thrown away; a share of the quota for a month the window only partly covers). With `pool.background: true`, as many random English articles of the same days are added; no case reads them, so it is off. English = fastText lid.176 P ≥ `pool.english_min_prob`; articles under `pool.min_words` words never enter. Which articles a case gets never depends on y, y_hat or causes, and the pool is frozen before stages reference, causes and relevance.
+
+With `pool.skip_never_wrong: true` (on for Forecast-Dojo) a case marked `meta.never_wrong` by its dataset, whose expectation never missed the outcome, gets no articles: it cannot be a Task 2 case. This is the only use of y here, and it only decides which cases get articles.
 
 Set `pool.require_full_selection: false` in the config to build from the months selected so far (a pilot), and `pool.rebuild: true` to rebuild after a change of the code.
 
@@ -395,7 +397,7 @@ A dataset is one package with one part per stage, each written against that stag
 2. If the release withholds something that can be fetched, add `complete.py` with `DEFAULTS`, `fetch`, `apply`, `report` and `summary` (see `datasets/reform/complete.py`; the shared parts are in `external/recovery/`). `FETCHES = False` when it only fills in (`datasets/drcik/complete.py`).
 3. Add `<name>` to `DATASETS` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
-5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open.
+5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_reads`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open; without the prompt file the judge is not asked.
 6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`). The prompts are the same for every dataset.
 
 ## Dataset notes
@@ -442,3 +444,16 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
 - **Step complete dates every document** (`datasets/drcik/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
 - `intermediate.gt_evidence` lists the statements a forecaster has to find.
+
+### forecast_dojo
+
+1,568 resolved Polymarket events (split `train` 1,338, `eval` 230; T1 from 2025-06-09 to 2026-05-01), checked on 2026-12-28. 642 are yes/no questions, 926 have several outcomes.
+
+- **ŷ comes with the release**: the price of every outcome on three or more forecast dates per event, all at least two days before the market closed. The favourite of a date is what was expected, so the rules cover every case and there is no judge prompt. T0 can only be one of these dates.
+- **The favourite was wrong on at least one date in 715 events.** In events with many outcomes a favourite can have a low price (the daily bitcoin price ranges): in 326 of the 715 it had at least 0.5 at T0. Nothing is left out for it; `reference.probability` has the price.
+- **The other 853 events stay in without articles** (`meta.never_wrong`; `pool.skip_never_wrong` in the config). They cannot be Task 2 cases, and stage `reference` ends them as `expectation_right_throughout`. To use them for Task 1 with articles, set the option to `false` and run `source` and `pool` again.
+- **There are no documents**, also none that reports the outcome. Stage `causes` depends on what stage `pool` selects from forecast-news.
+- **T1 is the day the market closed**, which can be before the deadline in the question and then tells the outcome. It is not in the question or its criteria.
+- **Questions asked again and again** (383 of the 715) have the same `meta.series`: the title without dates and numbers. Average per series, or take a few of each.
+- **16 events are also cases of `worldreasoner`** (`meta.also_in`; the list is in the config). None has the title of an `openforesight` question.
+- `meta.category` is the release's own category (crypto, sports, geopolitics, ...).

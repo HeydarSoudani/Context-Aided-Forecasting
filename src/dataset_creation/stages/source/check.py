@@ -9,7 +9,8 @@ neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.
     list for time_series;
   - a parseable resolution date T1;
   - the dataset's question date not after T1;
-  - duplicate questions (same normalised text and answer) kept once.
+  - duplicate questions (same normalised text, answer and T1) kept once. With another T1 it is another question under
+    the same title (Forecast-Dojo: "Will Nvidia beat quarterly earnings?", asked every quarter).
 
 A missing answer does not remove a case: a release may withhold the outcome of its
 test cases while still giving their documents. Such a case is kept and taken out of
@@ -77,9 +78,9 @@ def start_not_after_resolution(case: Case) -> str | None:
 CHECKS: list[Check] = [has_question, answer_fits_type, has_resolution_date, start_not_after_resolution]
 
 
-def _key(case: Case) -> tuple[str, str]:
+def _key(case: Case) -> tuple[str, str, str | None]:
     norm = lambda s: re.sub(r"\W+", " ", s.lower()).strip()
-    return norm(case.question), norm(case.answer)
+    return norm(case.question), norm(case.answer), day(case.t1)
 
 
 def split_valid(cases: list[Case]) -> tuple[list[Case], list[tuple[Case, str]]]:

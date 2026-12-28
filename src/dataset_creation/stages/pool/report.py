@@ -31,6 +31,7 @@ def coverage(summary: dict) -> str:
     return (f"{m['cases_with_coverage']:,}/{summary['cases']['out']:,} cases with documents in their window"
             + (f" (median {total['median']:g}, own {m['coverage_own']['median']:g}, "
                f"selected {m['coverage_selected']['median']:g})" if total else "")
+            + (f"; {m['cases_never_wrong_skipped']:,} never wrong, no articles selected" if m["cases_never_wrong_skipped"] else "")
             + f"; {m['documents_without_text']:,} documents without text left out"
             + (f"; {missing['cases_with_missing']:,} cases miss forecast-news days" if missing else "")
             + (f"; own documents in forecast-news selected for their case: {recall_text}" if recall_text else ""))
@@ -54,13 +55,13 @@ def status(config: Path, overrides: dict) -> None:
     try:
         opts, windows = select.options(config), select.case_windows(config, days)
     except FileNotFoundError as e:
-        print(f"  {e}")
-        return
-    months = select.months_needed(windows)
-    local = forecast_news.local_days()
-    states = [select.month_state(windows, m, opts, local) for m in months]
-    print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
-          + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
+        print(f"  1 select    {e}")
+    else:
+        months = select.months_needed(windows)
+        local = forecast_news.local_days()
+        states = [select.month_state(windows, m, opts, local) for m in months]
+        print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
+              + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
     current = build.is_current(external, days, cfg.get("require_full_selection", True))
     m = store.manifest()
     documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"

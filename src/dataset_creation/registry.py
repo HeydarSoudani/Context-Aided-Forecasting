@@ -13,7 +13,7 @@ A dataset is a package of ``datasets/``: the modules of each stage it takes part
 import importlib
 from types import ModuleType
 
-DATASETS = ("openforesight", "reform", "worldreasoner", "drcik")
+DATASETS = ("openforesight", "reform", "worldreasoner", "drcik", "forecast_dojo")
 
 # The stages in run order, each with what it does: the one list of them (the command line's help and
 # ``--status`` print it). The order also numbers the stage folders of data_build/ (pipeline/paths.py).

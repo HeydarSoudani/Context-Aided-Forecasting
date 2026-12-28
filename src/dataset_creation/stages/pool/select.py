@@ -3,13 +3,13 @@ time and language only.
 
 One month at a time; the months not done yet run in a pool of ``pool.workers`` processes:
 
-  1. Cases: every case of a dataset with ``pool.select: true`` (data_build/0_source/<dataset>/cases.jsonl)
-     whose window (``Days.pool`` of windows.py: T1 - 2 x days_before to T1 + days_after) overlaps the month.
+  1. Cases: every case of a dataset with ``pool.select: true`` (data_build/0_source/<dataset>/cases.jsonl),
+     without those ``pool.skip_never_wrong`` leaves out (``selects`` of windows.py), whose window (``Days.pool`` of windows.py: T1 - 2 x days_before to T1 + days_after) overlaps the month.
   2. Articles: the month's downloaded articles with at least ``min_words`` words whose language
      fastText (lid.176) identifies as English with P >= ``english_min_prob``.
   3. Topic: a BM25 model of these articles (title + first ``score_words`` words) is built in
-     memory and thrown away; each case's query (question + background + resolution criteria;
-     never y, y_hat or causes) keeps its ``per_case_per_month`` best articles dated inside its
+     memory and thrown away; each case's query (``query_of``: the question three times, the background and
+     the first paragraph of the resolution criteria; never y, y_hat or causes) keeps its ``per_case_per_month`` best articles dated inside its
      window (a share of it when the window covers part of the month). Only articles with a
      positive score count.
   4. Background (``background: true``): as many random English articles of the same days as
@@ -32,6 +32,7 @@ import logging
 import math
 import os
 import random
+import re
 import time
 from calendar import monthrange
 from dataclasses import dataclass
@@ -43,7 +44,7 @@ import yaml
 from dataset_creation.external import forecast_news
 from dataset_creation.pipeline.paths import POOL_ROOT, DatasetPaths
 from dataset_creation.schema import DATE_RULE
-from dataset_creation.windows import Days
+from dataset_creation.windows import Days, selects
 from utils import console
 from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
@@ -60,6 +61,8 @@ DEFAULT_OPTIONS = {
     "seed": 0,
 }
 WORKERS = 4   # months selected at once (pool.workers)
+QUESTION_WEIGHT = 3   # times the question is in the query (BM25 counts a repeated word again)
+_TAG = re.compile(r"</?[a-zA-Z][^<>]*>")   # an HTML tag; not the "<5%" of a threshold
 
 
 @dataclass(frozen=True)
@@ -77,12 +80,21 @@ def options(config: Path) -> dict:
     return {k: pool.get(k, v) for k, v in DEFAULT_OPTIONS.items()}
 
 
+def first_paragraph(text: str) -> str:
+    """The first line with words. OpenForesight's criteria are an HTML list: its first item, without the tags."""
+    lines = (" ".join(_TAG.sub(" ", line).split()) for line in (text or "").splitlines())
+    return next((line for line in lines if re.search(r"\w", line)), "")
+
+
 def query_of(case: dict) -> str:
-    return "\n".join(case.get(k) or "" for k in ("question", "background", "resolution_criteria")).strip()
+    """What BM25 looks for. The question counts most: long criteria (what a market does in every special case) would
+    outweigh its few words, and find articles on their wording instead of its subject. Their first paragraph says what is asked."""
+    parts = [case.get("question")] * QUESTION_WEIGHT + [case.get("background"), first_paragraph(case.get("resolution_criteria"))]
+    return "\n".join(p.strip() for p in parts if p and p.strip())
 
 
 def case_windows(config: Path, days: Days) -> list[CaseWindow]:
-    """The window of every case that selects articles (datasets with ``pool.select: true``)."""
+    """The window of every case that selects articles (``selects`` of windows.py)."""
     from dataset_creation import registry
     from utils.yaml_config import load_config
 
@@ -95,7 +107,7 @@ def case_windows(config: Path, days: Days) -> list[CaseWindow]:
         if not path.is_file():
             raise FileNotFoundError(f"{path} missing: run stage source first")
         for case in iter_jsonl(path):
-            if not case.get("t1"):
+            if not case.get("t1") or not selects(cfg, case.get("meta") or {}):
                 continue
             out.append(CaseWindow(case["case_id"], query_of(case), *days.pool(case["t1"])))
     return out
@@ -298,8 +310,8 @@ def plan(config: Path, days: Days) -> tuple[dict, list[CaseWindow], list[str], l
     return opts, windows, months, [m for m in months if month_state(windows, m, opts, local) != "done"]
 
 
-def run(config: Path, days: Days, workers: int = WORKERS) -> tuple[dict, str]:
-    """Select every month that is not done; returns (metrics, the line to print)."""
+def run(config: Path, days: Days, workers: int = WORKERS) -> str:
+    """Select every month that is not done; returns the line to print."""
     from concurrent.futures import ProcessPoolExecutor, as_completed
 
     opts, windows, months, todo = plan(config, days)
@@ -322,8 +334,6 @@ def run(config: Path, days: Days, workers: int = WORKERS) -> tuple[dict, str]:
                 bar.update()
         bar.close()
     stats = [read_json(stats_file(m)) for m in months]
-    metrics = {"months": len(months), "selected_now": len(todo), "cases": len(windows),
-               "selected": sum(s["selected"] for s in stats), "background": sum(s["background"] for s in stats)}
-    return metrics, (f"{len(months)} months for {len(windows):,} cases: {len(todo)} selected now, "
-                     f"{len(months) - len(todo)} already done; {metrics['selected']:,} selected + "
-                     f"{metrics['background']:,} background articles (before duplicates)")
+    return (f"{len(months)} months for {len(windows):,} cases: {len(todo)} selected now, "
+            f"{len(months) - len(todo)} already done; {sum(s['selected'] for s in stats):,} selected + "
+            f"{sum(s['background'] for s in stats):,} background articles (before duplicates)")

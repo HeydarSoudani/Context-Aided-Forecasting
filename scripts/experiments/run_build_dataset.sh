@@ -40,7 +40,7 @@ SCRIPT=$(realpath "$0")
 [[ -f scripts/_activate.sh ]] || cd "$(dirname "$SCRIPT")/../.." || exit 1
 
 STAGE=${STAGE-source}                      # source | pool | reference | causes | relevance | corpus | human | all | from:to
-DATASET=${DATASET-}                        # for the stages after pool: openforesight | reform | worldreasoner | drcik | all
+DATASET=${DATASET-}                        # for the stages after pool: openforesight | reform | worldreasoner | drcik | forecast_dojo | all
 LIMIT=${LIMIT-}                            # for the stages after pool: empty = all cases left; else the next N not done yet, added to the stage's files
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file

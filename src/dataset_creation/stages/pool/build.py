@@ -136,6 +136,20 @@ def own_documents() -> dict[str, dict[str, str]]:
             for dataset in registry.DATASETS for c in iter_jsonl(DatasetPaths(dataset).stage_file("source"))}
 
 
+def keep_best(best: list[tuple], item: tuple) -> None:
+    """Put (score, doc_id, ...) in the heap of a case's TOP best documents. Two copies of an article stand for one
+    document: it is in there once, with its better score."""
+    same = next((i for i, other in enumerate(best) if other[1] == item[1]), None)
+    if same is not None:
+        if item > best[same]:
+            best[same] = item
+            heapq.heapify(best)
+    elif len(best) < TOP:
+        heapq.heappush(best, item)
+    elif item > best[0]:
+        heapq.heapreplace(best, item)
+
+
 def target(article: tuple[str, str | None], copies: list[tuple[str, str | None]], own: dict[str, str]) -> tuple[str, str | None]:
     """(id, date) of the document a selected article stands for in a case. ``copies``: the earlier documents it
     duplicates; ``own``: the case's documents. The case's outcome document comes first, also without a date (no
@@ -213,12 +227,7 @@ def build(external: list[str], config: Path, days: Days, require_full_selection:
                 for case_id, _, score in raw.get("selected_by", []):
                     doc_id, day = target(article, copies, own.get(case_id, {}))
                     selected.setdefault(case_id, []).append([doc_id, day, score] + ([row["id"]] if doc_id != row["id"] else []))
-                    best = top.setdefault(case_id, [])
-                    item = (score, doc_id, day or "", row["title"])
-                    if len(best) < TOP:
-                        heapq.heappush(best, item)
-                    elif item > best[0]:
-                        heapq.heapreplace(best, item)
+                    keep_best(top.setdefault(case_id, []), (score, doc_id, day or "", row["title"]))
                 if why:   # a dated copy is in the pool
                     dup[f"forecast_news_dropped_{why}"] += 1
                     continue
@@ -236,7 +245,8 @@ def build(external: list[str], config: Path, days: Days, require_full_selection:
             part("forecast_news").update(fn)
 
     n = write_jsonl(POOL_FILE, rows())
-    per_case = {c: sorted({d[0]: d for d in docs}.values(), key=lambda d: (d[1] or "", d[0])) for c, docs in selected.items()}
+    # a document selected through two copies: its better score (the last one put in the dict)
+    per_case = {c: sorted({d[0]: d for d in sorted(docs, key=lambda d: d[2])}.values(), key=lambda d: (d[1] or "", d[0])) for c, docs in selected.items()}
     write_jsonl(SELECTED_FILE, ({"case_id": c, "docs": docs,
                                  "top": [[i, d or None, s, t] for s, i, d, t in sorted(top.get(c, []), reverse=True)]}
                                 for c, docs in sorted(per_case.items())))

@@ -19,7 +19,8 @@ coverage}), funnel.json ({dataset: entry}) and sample.jsonl (``report.sample_siz
 dataset). It writes no cases: it changes none, so the stages after it read the cases of stage
 source (``registry.NO_CASES``). The stage always takes every case (no ``--limit``).
 
-The selection never uses y, y_hat or causes, and the pool is frozen before stages reference,
+Which articles are selected never depends on y, y_hat or causes (y only decides which cases get any, with
+``skip_never_wrong``: ``selects`` of windows.py), and the pool is frozen before stages reference,
 causes and relevance: it has a ``version`` (manifest.json); the later stages, except human, record the version
 they used, and once one has, the stage stops before step 1 when anything would change, unless ``pool.rebuild`` is set (build.py).
 A case's selection is tied to its question and window: when stage source changes the cases, step 1
@@ -73,7 +74,7 @@ def run_all(run) -> None:
         # a pool that may not be rebuilt stops here, before months are selected for it
         if not cfg.get("rebuild") and (select.plan(run.config, days)[-1] or not build.is_current(external, days, full)):
             build.check_not_frozen()
-        return select.run(run.config, days, cfg.get("workers", select.WORKERS))[1]
+        return select.run(run.config, days, cfg.get("workers", select.WORKERS))
 
     steps.start("select")
     if "forecast_news" not in external:

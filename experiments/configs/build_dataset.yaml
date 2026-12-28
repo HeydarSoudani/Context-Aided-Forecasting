@@ -48,6 +48,8 @@ defaults:
   pool:
     external: [forecast_news]   # external corpora added after the datasets' own documents
     select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
+    skip_never_wrong: false     # true: a case whose dataset says the expectation never missed the outcome
+                                #   (meta.never_wrong) gets no articles: it cannot be a Task 2 case
     require_full_selection: true   # false: build from the months selected so far (pilot)
     rebuild: false              # true: rebuild pool.jsonl even if no input changed
     workers: 4                  # months of forecast-news selected at once (memory: up to ~15 GB each)
@@ -172,3 +174,12 @@ datasets:
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
       own_roles: [distractor]   # the in-world forecasts are in its distractor documents
       max_own_docs: 40
+
+  forecast_dojo:
+    splits: [train, eval]    # the release's own: 1,338 and 230 events
+    pool:
+      skip_never_wrong: true   # 853 of the 1,568 events: articles only for the 715 whose favourite was wrong on a date
+    # the events that are also cases of worldreasoner, by Polymarket's event id (looked up on 2026-12-28 for its 88
+    # Polymarket questions). They stay in and are marked (meta.also_in): leave them out of one of the two when the datasets are put together
+    also_in_worldreasoner: ["32435", "33495", "39670", "45599", "53697", "56661", "60686", "78423",
+                            "80239", "80706", "87083", "89657", "89662", "100199", "117692", "177721"]

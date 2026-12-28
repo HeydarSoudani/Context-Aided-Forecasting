@@ -76,7 +76,7 @@ The stages, the files they write and the current status are described in [experi
 
 ## Source datasets
 
-Stage `source` brings all four into one format. Counts are from the run of 2026-12-20.
+Stage `source` brings all five into one format. Counts are from the run of 2026-12-20 (`forecast_dojo`: 2026-12-28).
 
 | Dataset | Source | Cases | Documents | What it lacks |
 |---|---|---|---|---|
@@ -84,5 +84,6 @@ Stage `source` brings all four into one format. Counts are from the run of 2026-
 | `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `source` where the page can still be found) |
 | `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/drcik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
+| `forecast_dojo` | HF `liqinye/Forecast-Dojo` (CC BY 4.0), resolved Polymarket events | 1,568 | none | documents, also the one that reports the outcome (all from forecast-news) |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

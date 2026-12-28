@@ -43,6 +43,15 @@ class Days:
         return shift(t1, -2 * self.before), shift(t1, self.after)
 
 
+def selects(pool: dict, meta: dict) -> bool:
+    """Does stage pool select forecast-news articles for a case? ``pool``: its section of the config; ``meta``: the case's.
+
+    ``skip_never_wrong`` leaves out the cases whose dataset says that the expectation never missed the outcome
+    (``meta.never_wrong``): they cannot be Task 2 cases. This looks at the outcome, but only to say which cases get
+    articles; which articles a case gets never depends on it."""
+    return bool(pool.get("select", True)) and not (pool.get("skip_never_wrong") and meta.get("never_wrong"))
+
+
 def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
     """The first and the last day of the documents stage relevance judges for a case (both count): the corpus of the case."""
     return shift(t0, -int(days_before)), shift(t0, -int(buffer_days))

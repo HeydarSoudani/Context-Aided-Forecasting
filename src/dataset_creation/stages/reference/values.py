@@ -260,6 +260,8 @@ def normalize(value: str, answer_type: str, options: list[str]) -> str | None:
     if answer_type in OPTION_TYPES:
         if not options:
             return None
+        if value in options:   # the names below drop signs: "<5%" and ">5%" are one name
+            return value
         keys = {name_key(o): o for o in options}
         k = name_key(value)
         if k in keys:

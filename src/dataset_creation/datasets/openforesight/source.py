@@ -10,13 +10,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from dataset_creation.datasets.common import short_hash
+from dataset_creation.datasets.common import download_splits, short_hash
 from dataset_creation.datasets.openforesight import HF_REPO, RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.normalize import day
 
+def split_name(split: str) -> str:
+    return f"data/{split}-00000-of-00001.parquet"
+
+
 def split_file(split: str) -> Path:
-    return RAW / "data" / f"{split}-00000-of-00001.parquet"
+    return RAW / split_name(split)
 
 
 def splits(cfg: dict) -> list[str]:
@@ -28,12 +32,7 @@ def splits(cfg: dict) -> list[str]:
 
 
 def download(cfg: dict) -> str:
-    from huggingface_hub import hf_hub_download
-
-    todo = [s for s in splits(cfg) if not split_file(s).is_file()]
-    for split in todo:
-        hf_hub_download(HF_REPO, f"data/{split}-00000-of-00001.parquet", repo_type="dataset", local_dir=RAW)
-    return f"downloaded {len(todo)} splits from {HF_REPO}" if todo else f"release present ({len(splits(cfg))} splits)"
+    return download_splits(HF_REPO, RAW, [split_name(s) for s in splits(cfg)])
 
 
 def _s(v) -> str:

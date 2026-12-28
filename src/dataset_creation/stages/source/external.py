@@ -25,7 +25,7 @@ from dataset_creation.external import forecast_news, language
 from dataset_creation.external.expectations import fetch
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Hooks
-from dataset_creation.windows import Days
+from dataset_creation.windows import Days, selects
 
 
 def days_of(cases: list[Case], cfg: dict) -> list[str]:
@@ -33,12 +33,12 @@ def days_of(cases: list[Case], cfg: dict) -> list[str]:
     pool = cfg["pool"]
     if "forecast_news" not in (pool.get("external") or []) or not pool.get("select", True):
         return []
-    return forecast_news.days_needed(map(Days.of(pool).pool, {c.t1 for c in cases if c.t1}))
+    return forecast_news.days_needed(map(Days.of(pool).pool, {c.t1 for c in cases if c.t1 and selects(pool, c.meta)}))
 
 
 def window(cfg: dict) -> dict:
     """What decides a dataset's days (recorded with the stage's config)."""
-    return {k: cfg["pool"].get(k) for k in ("external", "select", "days_before", "days_after")}
+    return {k: cfg["pool"].get(k) for k in ("external", "select", "skip_never_wrong", "days_before", "days_after")}
 
 
 def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:

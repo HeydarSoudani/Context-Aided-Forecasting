@@ -9,7 +9,7 @@ Per case, a row of data_build/1_pool/coverage.jsonl, {case_id, dataset, coverage
   total            the distinct documents of both
   after_t1         both, dated in (T1, T1 + days_after]
   missing_days     days of the window forecast-news should have and our download lacks (they are
-                   not in the repository); null for a dataset that selects nothing
+                   not in the repository); null for a case that selects nothing
   own_recall       per role of its own documents: pre_t1, in_forecast_news, found (``recall``, below)
   top              its best selected documents: [doc_id, date, score, title], best first
 T0 is not known yet, so the counts are an upper bound of a pre-T0 pool.
@@ -48,7 +48,7 @@ from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, quartiles
 from dataset_creation.pipeline.paths import POOL_ROOT, in_build
 from dataset_creation.schema import DATE_RULE, Case, Doc
-from dataset_creation.windows import Days
+from dataset_creation.windows import Days, selects as case_selects
 from utils import console
 from utils.io import read_json, write_json
 
@@ -173,8 +173,9 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
             case.meta["coverage"] = None
             continue
         row = selected.get(case.case_id) or {}
-        cov = coverage(case, docs, row.get("docs", []), Days.of(cfg), local)
-        if selects:
+        own_selection = selects and case_selects(cfg, case.meta)
+        cov = coverage(case, docs, row.get("docs", []), Days.of(cfg), local if own_selection else None)
+        if own_selection:
             chosen = {i for e in row.get("docs", []) for i in (e[0], *e[3:])}
             cov["own_recall"] = recall(case, docs, copies, chosen, cov["window"][0], cfg)
             recalls.append(cov["own_recall"])
@@ -183,6 +184,7 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
     rows = [{"case_id": c.case_id, "dataset": ctx.dataset, "coverage": c.meta["coverage"]} for c in cases]
 
     cov = [c.meta["coverage"] for c in cases if c.meta["coverage"]]
+    missing = [c["missing_days"] for c in cov if c["missing_days"] is not None]
     metrics = {
         "pool": {k: manifest.get(k) for k in ("version", "days", "documents", "parts", "duplicates", "cases_with_selection",
                                                  "selection_overlap")}
@@ -191,13 +193,13 @@ def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, lis
         "documents_without_text": manifest["parts"].get(ctx.dataset, {}).get("skipped_no_text", 0),
         "cases_with_coverage": sum(c["total"] > 0 for c in cov),
         "cases_with_selection": sum(c["selected"] > 0 for c in cov),
+        "cases_never_wrong_skipped": sum(not case_selects(cfg, c.meta) for c in cases) if selects else None,
         "coverage_own": quartiles([c["own"] for c in cov]),
         "coverage_selected": quartiles([c["selected"] for c in cov]),
         "coverage_total": quartiles([c["total"] for c in cov]),
         "after_t1": quartiles([c["after_t1"] for c in cov]),
         "missing_days": (None if not selects else
-                         {"cases_with_missing": sum(c["missing_days"] > 0 for c in cov),
-                          "per_case": quartiles([c["missing_days"] for c in cov])}),
+                         {"cases_with_missing": sum(n > 0 for n in missing), "per_case": quartiles(missing)}),
         # how much of the cases' own documents (in forecast-news, reachable) the topic selection chose
         "selection_recall": recall_totals(recalls) if selects else None,
         "own_in_forecast_news": {"documents_with_copy": len(copies)} if selects else None,
