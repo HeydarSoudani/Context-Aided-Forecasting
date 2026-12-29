@@ -28,6 +28,7 @@ venv/
 
 # Not ours to redistribute: papers and the student's thesis drafts
 /research
+/tests
 
 # Logs
 script_logging/
