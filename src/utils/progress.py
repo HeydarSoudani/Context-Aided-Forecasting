@@ -255,6 +255,13 @@ class StepBar:
             say(f"{self.desc} {self.n}/{self.total} [{elapsed_eta(elapsed, self.n, self.total)}, "
                 f"{_rate(elapsed, self.n)}]" + (f" {self.note}" if self.note else ""))
 
+    def show_note(self, note: str) -> None:
+        """Sets the note and redraws the bar now, between two updates. Thread-safe."""
+        with self._lock:
+            self.note = note
+            if self.live:
+                self.bar.set_postfix_str(note)
+
     def close(self) -> None:
         self.bar.close()
         if not self.live and not QUIET:

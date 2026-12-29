@@ -7,7 +7,8 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 
     questions  case_id .. intermediate, meta; the documents
     reference  reference, t0, deviation, meta["reference"]
-    articles   nothing: a case's coverage is in 2_articles/coverage.jsonl, and later stages do not get it
+    articles   task2_excluded of a case the news cannot serve (excluded.jsonl); the text of documents named by URL only
+               (2_articles/<dataset>/documents.jsonl); a case's coverage is in 2_articles/coverage.jsonl, and later stages do not get it
     causes     causes, with their developments
     relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
     corpus     meta["corpus"]: the counts of its corpus, which is pre_t0_doc_ids

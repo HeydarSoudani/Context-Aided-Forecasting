@@ -55,7 +55,7 @@ compares what they say, day by day, with what the rules say (``select.versus``):
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
 
-The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
+The step runs only with --judge. The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
 its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The question and
 the answer form are the case's (``Work.asked``), written once at the top of that file.
 """
@@ -262,6 +262,9 @@ def run(state: State) -> None:
     todo = [w for w in state.todo if w.found.status != IMPOSSIBLE]
     n_open = sum(w.found.status == OPEN for w in todo)
     counts = state.steps["judge"] = {"read": "yes", "cases": {"open_after_rules": n_open}}
+    if not state.cfg.get("judge"):
+        counts["read"] = "no: rules only (--judge)"
+        return
     if ctx.dataset not in PROMPTS:
         counts["read"] = f"no: this dataset has no judge prompt ({HERE.name}/{ctx.dataset}.txt)"
         return

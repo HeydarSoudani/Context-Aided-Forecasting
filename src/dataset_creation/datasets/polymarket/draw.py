@@ -7,7 +7,17 @@ all runs so far are taken into account: ten runs of 5 give the same questions as
 A category without a fitting event left is passed over.
 
 Wrong is what stage reference will say (``missed``): there is a day that can be T0, up to which a clear favourite (more likely
-than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``).
+than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``). On that day its
+price must be at least ``MIN_FAVOURITE``: that a favourite at 0.53 does not come true is no surprise. Three more rules on that day:
+  - people still traded: the favourite has a price on ``ACTIVE_DAYS`` of the last ``ACTIVE_OF`` days up to it. An old price
+    nobody acted on is not what people expected;
+  - the favourite has a name (not "Other"), as the outcome that won (events.py);
+  - the two are not next to each other on a scale (``outcomes.neighbours``): that is nearly right, no miss to explain.
+
+Whether the miss can be explained, and whether two questions are about the same event, a person decides afterwards
+(shared/question_checks.py). A question they leave out keeps its turn: a category with many of those does not get more.
+
+A question drawn before that the rules of today leave out (``fits``) stays in drawn.jsonl, but is no case and does not count.
 
 y decides which events are drawn. It is not used for anything after that.
 """
@@ -18,25 +28,54 @@ from collections import Counter
 
 from dataset_creation.datasets.common import series_key
 from dataset_creation.datasets.polymarket import RAW
-from dataset_creation.datasets.polymarket.events import TAGS
+from dataset_creation.datasets.polymarket.events import TAGS, answer_of, funnel, skipped
+from dataset_creation.datasets.polymarket.outcomes import named, neighbours
 from dataset_creation.external.expectations.polymarket import Client, event_prices
 from dataset_creation.stages.reference import markets
+from utils import console
 from utils.io import append_jsonl, iter_appended
+from utils.normalize import shift
 
-MIN_PRICE_DAYS = 7   # days with a price, up to the last one that can be T0
+ACTIVE_DAYS, ACTIVE_OF = 7, 10   # days with a price of the favourite, of the last days up to T0
+MIN_FAVOURITE = 0.7   # the price of the wrong favourite on the day that is T0
 #: The order between categories with as many questions: those whose events the news explains first.
-ORDER = ("geopolitics", "politics", "finance", "tech", "culture", "science", "world", "other", "crypto", "sports")
-assert set(ORDER) == {*TAGS, "other"}
+ORDER = ("geopolitics", "politics", "finance", "tech", "culture", "science", "world", "other", "crypto")
+assert set(ORDER) == {*TAGS, "other"} - {"sports"}   # sports: never drawn (events.SKIP)
 
 
-def drawn() -> list[dict]:
-    """The events drawn so far, in order."""
+#: The reasons an event is not drawn that come after those of step select (``markets.missed``), in the order of the rules.
+REASONS = ("no_price_of_the_outcome", "market_opened_too_late", "no_valid_t0", "no_prevailing_view", "expectation_right_throughout",
+           "wrong_too_briefly", "t0_too_early", "weak_favourite", "not_traded_before_t0", "favourite_not_named", "nearly_right")
+
+
+def why_not(event: dict, prices: dict[str, list], favourite: str, price: float, t0: str) -> str | None:
+    """The rules on the wrong favourite of T0; None: it passes."""
+    if price < MIN_FAVOURITE:
+        return "weak_favourite"
+    if sum(shift(t0, -ACTIVE_OF) < d <= t0 for d, _ in prices[favourite]) < ACTIVE_DAYS:
+        return "not_traded_before_t0"
+    if not named(favourite):
+        return "favourite_not_named"
+    if neighbours(answer_of(event), favourite, [o["label"] for o in event["outcomes"]]):
+        return "nearly_right"
+    return None
+
+
+def fits(row: dict) -> bool:
+    """Would a drawn event pass the rules on its kind, its outcomes and the favourite today?"""
+    event, seen = row["event"], row["seen"]
+    return (skipped(event) is None and named(answer_of(event))
+            and why_not(event, row["prices"], seen["favourite"], seen["price"], seen["day"]) is None)
+
+
+def _rows() -> list[dict]:
     path = RAW / "drawn.jsonl"
     return list(iter_appended(path)) if path.is_file() else []
 
 
-def answer_of(event: dict) -> str:
-    return next(o["label"] for o in event["outcomes"] if o["won"])
+def drawn() -> list[dict]:
+    """The events drawn so far that fit, in order."""
+    return [r for r in _rows() if fits(r)]
 
 
 def missed(event: dict, prices: dict[str, list], cfg: dict) -> tuple[bool, dict]:
@@ -46,9 +85,10 @@ def missed(event: dict, prices: dict[str, list], cfg: dict) -> tuple[bool, dict]
     if answer not in prices:
         return False, {"why": "no_price_of_the_outcome"}
     top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"])
-    if len(days) < MIN_PRICE_DAYS:
-        return False, {"why": "few_days_with_prices"}
     if top is None:
+        return False, {"why": why}
+    why = why_not(event, prices, top.value, top.support, top.date)
+    if why:
         return False, {"why": why}
     return True, {"days": len(days), "wrong_days": sum(d.wrong for d in days), "favourite": top.value,
                   "price": top.support, "day": top.date}
@@ -74,11 +114,12 @@ class Prices:
         return self.known[event["id"]]
 
 
-def draw(events: list[dict], limit: int, taken: set[str], cfg: dict, say) -> dict:
+def draw(events: list[dict], limit: int, taken: set[str], cfg: dict) -> dict:
     """Adds ``limit`` events to drawn.jsonl; returns the counts. ``taken``: the Polymarket ids (of events and markets)
     that are cases of another dataset, or matched to one."""
-    rows = drawn()
-    have = {r["event"]["id"] for r in rows}
+    every = _rows()
+    rows = [r for r in every if fits(r)]
+    have = {r["event"]["id"] for r in every}
     asked = {(r["event"]["title"].lower(), r["event"]["closed"]) for r in rows}
     n_category = Counter(r["event"]["category"] for r in rows)
     n_series = Counter(series_key(r["event"]["title"]) for r in rows)
@@ -87,7 +128,7 @@ def draw(events: list[dict], limit: int, taken: set[str], cfg: dict, say) -> dic
     for e in sorted(events, key=lambda e: hashlib.sha1(e["id"].encode()).hexdigest()):   # random, but the same in every run
         if e["id"] not in have | elsewhere:
             waiting[e["category"]].append(e)
-    prices, seen, skipped, looked = Prices(), {}, Counter(), 0
+    prices, seen, looked = Prices(), {}, 0
 
     def next_of(name: str) -> dict | None:
         """The first event of the category on which the crowd was wrong; fetches the prices of those before it."""
@@ -97,14 +138,12 @@ def draw(events: list[dict], limit: int, taken: set[str], cfg: dict, say) -> dic
                 own = prices.of(e)
                 seen[e["id"]] = (False, {"why": "prices_not_read"}) if own is None else missed(e, own, cfg)
                 looked += 1
-                if looked % 25 == 0:
-                    say(f"prices of {looked} events looked at, {added}/{limit} questions drawn")
-                if not seen[e["id"]][0]:
-                    skipped[seen[e["id"]][1]["why"]] += 1
+                bar.show_note(f"{looked} events looked at")   # a question can take many events
             if seen[e["id"]][0] and (e["title"].lower(), e["closed"]) not in asked:
                 return e
         return None
 
+    bar = console.step_bar(limit, "questions drawn", unit="question")
     added, left = 0, set(ORDER)   # the categories that may have a fitting event
     while added < limit and left:
         name = min(left, key=lambda c: (n_category[c], ORDER.index(c)))
@@ -119,6 +158,14 @@ def draw(events: list[dict], limit: int, taken: set[str], cfg: dict, say) -> dic
         n_category[name] += 1
         n_series[series_key(event["title"])] += 1
         added += 1
-    return {"asked_for": limit, "new": added, "total": len(rows) + added, "in_another_dataset": len(elsewhere),
-            "looked_at": looked, "prices_fetched": prices.fetched, "prices_not_read": prices.failed, "not_drawn": dict(skipped.most_common()),
+        bar.update()
+    bar.close()
+    # of every event whose prices are known, those of the runs before too: how many pass the rules, not how many were asked for
+    known = [e for e in events if e["id"] in prices.known and e["id"] not in elsewhere]
+    results = [seen[e["id"]] if e["id"] in seen else missed(e, prices.known[e["id"]], cfg) for e in known]
+    not_passed = Counter(s["why"] for good, s in results if not good)
+    return {"asked_for": limit, "new": added, "total": len(rows) + added, "drawn_before_but_left_out": len(every) - len(rows),
+            "in_another_dataset": len(elsewhere),
+            "looked_at": looked, "prices_fetched": prices.fetched, "prices_not_read": prices.failed,
+            "events_with_prices": len(known), "pass": sum(good for good, _ in results), "funnel": funnel(len(known), REASONS, not_passed),
             "categories": {c: n_category[c] for c in ORDER if n_category[c]}}

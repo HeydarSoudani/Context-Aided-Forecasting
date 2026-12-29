@@ -6,12 +6,12 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
 
   1. prepare   the cases (those done and, with --limit N, the next N; both parts work on the same ones), y in the form
                y_hat is compared in, and the day the outcome became known           (prepare.py)
-  2. search    no LLM: articles in which the judge may find what was expected       (search.py)
+  2. search    with --judge, no LLM: articles in which the judge may find what was expected; downloads their days   (search.py)
   3. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open                    (prepare.py)
-  4. judge     one task for every dataset: an LLM reads one passage at a time and grades (0 to 3)
+  4. judge     with --judge. One task for every dataset: an LLM reads one passage at a time and grades (0 to 3)
                how far it gives an answer to the case's question; of a 3, which value, and whether as
-               expected or as a fact. The passages are prepared always, read only with an --llm-backend; an open case becomes found or stays open.
+               expected or as a fact. The passages are prepared, and read with an --llm-backend; an open case becomes found or stays open.
                It reads the cases the rules found too: their statements are only recorded, the rules
                keep the y_hat                                                       (judge.py)
   5. select    T0 and y_hat from the dated expectations; a market must have been wrong for some days in a row (select.py)
@@ -21,6 +21,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                file per case, to read: the decision, the timeline, the passages the judge reads and
                its answers), funnel.json                                            (report.py)
 
+By default only the rules decide, from dated records (prices, published forecasts, annotations): no news, no internet, no LLM.
 The core are the questions that are markets themselves (Polymarket, Forecast-Dojo): there the rules decide everything. The judge
 adds a few cases of other kinds.
 
@@ -28,8 +29,8 @@ The rules are the dataset's, and of the judge its question, its passages and the
 (datasets/<name>/reference.py; the wording: prompts/judge/<name>.txt); what it provides, and the defaults:
 contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by the
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
-candidates.py (the documents a judge reads); what is written about a case, and the funnel: report.py. With
---llm-backend none nothing calls an LLM and the cases the rules leave open are reported as ``open``;
+candidates.py (the documents a judge reads); what is written about a case, and the funnel: report.py. Without
+--judge, or with --llm-backend none, nothing calls an LLM and the cases the rules leave open are reported as ``open``;
 such a run is refused once the judge has read cases of the dataset (it would write them back as open).
 
 Excludes (``task2_excluded = "reference/<reason>"``):
@@ -66,10 +67,10 @@ from dataset_creation.stages.reference.report import apply  # noqa: F401  (the p
 
 def run(ctx) -> StageResult:
     before = funnel.read(ctx.paths, ctx.stage) or {}
-    if not ctx.cfg["llm"].get("backend") and "llm" in before:
+    if not (ctx.cfg["reference"].get("judge") and ctx.cfg["llm"].get("backend")) and "llm" in before:
         folder = ctx.paths.stage_dir(ctx.stage)
-        raise RuntimeError(f"--llm-backend none: the judge has read cases of {ctx.dataset} ({folder}), and a run without it "
-                           "would write them back as open. Run with a backend (their answers are in the cache), or delete "
+        raise RuntimeError(f"rules only: the judge has read cases of {ctx.dataset} ({folder}), and a run without it "
+                           "would write them back as open. Run with --judge and an --llm-backend (their answers are in the cache), or delete "
                            f"{folder} to start over")
     return run_steps(ctx, {
         "prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "search": search.run, "rules": prepare.rules,

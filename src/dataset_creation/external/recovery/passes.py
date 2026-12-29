@@ -22,7 +22,7 @@ from utils.io import append_jsonl, iter_appended
 
 
 class Budget:
-    """The time step complete may take, for all datasets together (None = no limit)."""
+    """The time a step that fetches (step.py) may take, for all datasets together (None = no limit)."""
 
     def __init__(self, hours: float | None):
         self.hours = hours

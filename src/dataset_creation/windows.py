@@ -2,15 +2,14 @@
 of build_dataset.py), each counted from a day of the case. ``known`` is the day the outcome became known (stage
 reference), T0 the day of the forecast.
 
-    questions   known - 2 x before  ..  T1 + after        the forecast-news days to download, before T0 is known
-    reference   known - before      ..  shortly before known    where y_hat is looked for; T0 is not before it
+    reference   known - before      ..  shortly before known    where the judge looks for y_hat (--judge); T0 is not before it
     articles    T0 - before         ..  T0 - buffer_days  the corpus of the case: every article of these days
                 known               ..  known + after     what stage causes reads, chosen by topic
     causes      known               ..  known + after     (annotated events: T0 - before .. T0)
     relevance   T0 - before         ..  T0 - buffer_days  the same days as the corpus
 
-T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``), so the download
-reaches ``before`` days back from every T0. The pool records its two numbers (manifest.json, ``days``); ``check``
+T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``). Each stage downloads the
+forecast-news days it reads: articles those of the cases with a T0, reference those of its judge. The pool records its two numbers (manifest.json, ``days``); ``check``
 compares those of a later stage with them.
 """
 
@@ -42,10 +41,6 @@ class Days:
         """The sections of the config that need them: the command line sets them, the config file does not."""
         both = self.as_dict()
         return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
-
-    def download(self, known: str, t1: str) -> tuple[str, str]:
-        """The first and the last forecast-news day a case can need, whatever its T0 will be."""
-        return shift(min(known, t1), -2 * self.before), shift(t1, self.after)
 
     def after_outcome(self, known: str) -> tuple[str, str]:
         """The days stage causes reads."""

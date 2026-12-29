@@ -1,7 +1,7 @@
-"""Stage articles, step 3, coverage: what the pool holds for each case.
+"""Stage articles, step coverage: what the pool holds for each case.
 
 Per case, a row of data_build/2_articles/coverage.jsonl, {case_id, dataset, coverage}, where coverage is (null for a case that
-left Task 2 before):
+left Task 2, before or here):
   before          the first and the last day of its corpus
   own             its own documents of these days (or available by design)
   articles        the articles of these days
@@ -36,8 +36,9 @@ def coverage(case: Case, pool: Pool, days_before: int, buffer: int, local_days: 
             "after_outcome": len(chosen), "top": [[i, day, score, pool.index[i].title] for i, day, score in best]}
 
 
-def run(ctx: StageContext, cases: list[Case], manifest: dict) -> tuple[list[dict], StageResult, list[Case]]:
-    """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample)."""
+def run(ctx: StageContext, cases: list[Case], manifest: dict, before: dict | None = None) -> tuple[list[dict], StageResult, list[Case]]:
+    """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample).
+    ``before``: the metrics of the steps before, for the funnel."""
     eligible, local = ctx.eligible(cases), set(forecast_news.local_days())
     with open_pool(ctx, eligible) as pool:
         for case in eligible:
@@ -46,6 +47,7 @@ def run(ctx: StageContext, cases: list[Case], manifest: dict) -> tuple[list[dict
     cov = [c.meta["coverage"] for c in eligible]
     missing = [c["missing_days"] for c in cov if c["missing_days"] is not None]
     metrics = {
+        **{k: v for k, v in (before or {}).items() if v is not None},
         "pool": {k: manifest[k] for k in ("version", "days", "documents", "parts", "copies", "months")} | {"file": in_build(store.POOL_FILE)},
         "documents_without_text": manifest["parts"][ctx.dataset]["skipped_no_text"],
         "cases_with_documents": sum(c["own"] + c["articles"] > 0 for c in cov),

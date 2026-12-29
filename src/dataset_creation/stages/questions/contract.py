@@ -9,21 +9,13 @@
                                                      market a case is about, so that it is not drawn again
                   unusable(case, cfg) -> str | None  optional, step check: why a case clearly cannot be used for Task 2
     A dataset that is drawn, not taken whole (polymarket), has in questions.py, in the place of ``download``:
-                  retrieve(cfg, say) -> (events, counts)         what is there, and passes the rules
-                  draw(events, limit, taken, cfg, say) -> dict   adds ``limit`` of them to those drawn; the counts.
+                  retrieve(cfg) -> (events, counts)              what is there, and passes the rules
+                  draw(events, limit, taken, cfg) -> dict        adds ``limit`` of them to those drawn; the counts.
                                                      ``load`` gives the cases of all drawn so far
-    complete.py   optional, step 4: what the release withholds, fetched again and verified
-        DEFAULTS                                     its options (``datasets.<name>.questions.complete`` of
-                                                     the config goes over them); ``enabled`` is one
-        FETCHES = False                              optional: nothing is fetched, only ``apply`` runs
-        WAYBACK = False                              optional: it fetches, but not from the Wayback Machine
-        fetch(cases, docs, opts, budget, online) -> dict   everything that needs our forecast-news download
-                                                     or the network; resumable; its metrics, with ``finished``
-        apply(cases, docs)                           what was recovered so far, into the loaded cases
-        report(cases, docs, opts) -> dict            how far the recovery is
-        summary(metrics) -> str                      the line to print
+    complete.py   optional, step 3: what the release withholds of its questions (wording, prices), fetched again. Its parts:
+                  external/recovery/step.py. The text of documents: texts.py, for stage articles (stages/articles/contract.py)
 
-Helpers of these steps sit beside them (worldreasoner: polymarket.py, spans.py; reform: filings.py).
+Helpers of these steps sit beside them (worldreasoner: polymarket.py).
 ``cfg`` is the dataset's resolved config. Step expectations asks the dataset's reference module what
 to fetch (``expectations_needed``, stages/reference/contract.py).
 """
@@ -32,8 +24,7 @@ from types import ModuleType
 from typing import Callable
 
 from dataset_creation import registry
-
-COMPLETE = ("DEFAULTS", "fetch", "apply", "report", "summary")
+from dataset_creation.external.recovery import step
 
 
 def _required(dataset: str, name: str) -> Callable:
@@ -69,8 +60,4 @@ def unusable(dataset: str) -> Callable | None:
 
 def complete(dataset: str) -> ModuleType | None:
     """The dataset's ``complete`` module; None when its release is complete."""
-    module = registry.module(dataset, "complete")
-    missing = [n for n in COMPLETE if module is not None and not hasattr(module, n)]
-    if missing:
-        raise ImportError(f"datasets/{dataset}/complete.py lacks {', '.join(missing)}")
-    return module
+    return step.module_of(dataset, "complete")

@@ -1,0 +1,6 @@
+Question: $question
+How it is settled: $criteria
+Expected: $y_hat
+Outcome: $y
+
+Output only the JSON object.

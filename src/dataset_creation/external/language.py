@@ -1,7 +1,7 @@
 """Language identification with fastText's lid.176 model (fasttext-predict; model CC BY-SA 3.0).
 
-The compressed model (lid.176.ftz, under 1 MB) is fetched once to ``CAF_CORPUS_ROOT/models/``
-by stage questions, together with the forecast-news days (compute nodes have no internet).
+The compressed model (lid.176.ftz, under 1 MB) is fetched once to ``data_raw/corpora/models/``
+together with the forecast-news days (``forecast_news.fetch``; compute nodes have no internet).
 """
 
 import re

@@ -1,4 +1,4 @@
-"""The closed events of Polymarket that can be a question: the list (``retrieve``) and the rules on it (``reject``).
+"""The closed events of Polymarket that can be a question: the list (``retrieve``) and the rules on it (``reject``, ``skipped``).
 
 The rules need only the list, no prices, so they are cheap:
   - one market with two outcomes, or outcomes that exclude each other (Polymarket's ``negRisk``); not a ladder of
@@ -6,7 +6,13 @@ The rules need only the list, no prices, so they are cheap:
   - exactly one outcome won (a market can also end 50-50);
   - open for more than a week, so that there was an expectation to be wrong;
   - at least ``MIN_VOLUME`` dollars traded, so that the price means something;
-  - closed inside the period.
+  - closed inside the period;
+  - the outcome that won has a name: not "Other" or "None" (outcomes.py). There is nothing specific to explain in those;
+  - not of a kind whose outcome the news before it hardly explains (``SKIP``): sports, counts of posts, margins and
+    turnout of elections, price levels. By tag, and by title for the events without the tag. Binary questions stay.
+
+The last three are applied when the list is read, so changing them does not list the days again. The kinds of ``SKIP`` are a cheap first
+pass: whether a miss can be explained is asked of every drawn question (shared/question_checks.py).
 
 Polymarket lists events by their deadline, not by the day they closed. An event can close long before its deadline
 ("Khamenei out in 2026?" closed on March 1), and those are often the surprises, so the deadlines up to ``REACH``
@@ -15,11 +21,14 @@ days after the period are listed too.
 
 import gzip
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 from dataset_creation.datasets.polymarket import RAW
+from dataset_creation.datasets.polymarket.outcomes import named
 from dataset_creation.external.expectations.polymarket import INDEX_VOLUME, Client, slim
+from utils import console
 from utils.io import write_gzip
 from utils.normalize import decode_json, shift
 
@@ -39,6 +48,19 @@ TAGS = {
     "politics": {"politics", "elections"},
     "culture": {"pop-culture", "culture", "music", "movies", "awards", "celebrities"},
     "world": {"world"},
+}
+
+#: The kinds of event that are no question for us: {reason: (tags, pattern of the title)}. One of the two is enough.
+SKIP = {
+    "sports": (
+        TAGS["sports"] | {"nba", "nba-finals", "nfl", "nhl", "mlb", "ufc", "soccer", "basketball", "football", "baseball", "tennis", "golf",
+                          "cycling", "tour-de-france", "2026-fifa-world-cup", "fifa-world-cup"},
+        r"\b(world cup|nba|nfl|nhl|mlb|ufc|fifa|olympics?|super bowl|summer league|tour de france)\b"),
+    "post_counts": ({"tweets-markets"}, r"# (of )?(\w+ )*(posts|tweets|views)\b"),
+    "election_margins": ({"margin-of-victory", "turnout", "vote-share"}, r"margin of victory|vote share|\bturnout\b|over/under"),
+    "price_levels": (
+        {"crypto-prices", "stock-prices", "hit-price", "up-or-down", "derivatives"},
+        r"\bup or down\b|\bcloses? (week|above|below|at)\b|\bsettle (at|above|below|over|under)\b|\ball[- ]time high\b|\bderivative\b|^nothing ever happens"),
 }
 
 
@@ -82,6 +104,31 @@ def reject(event: dict) -> str | None:
     return None
 
 
+def skipped(event: dict) -> str | None:
+    """The kind of ``SKIP`` an event is of; None when it is of none."""
+    return next((kind for kind, (tags, title) in SKIP.items()
+                 if tags & set(event["tags"]) or re.search(title, event["title"], re.IGNORECASE)), None)
+
+
+#: The reasons an event is no question, in the order the rules are applied: the first that holds is the one counted.
+REASONS = ("incomplete", "open_a_week_or_less", "little_traded", "outcomes_not_exclusive", "outcomes_not_distinct", "no_single_winner",
+           "closed_outside_the_period", *SKIP, "answer_not_named")
+
+
+def answer_of(event: dict) -> str:
+    return next(o["label"] for o in event["outcomes"] if o["won"])
+
+
+def funnel(n: int, reasons: tuple[str, ...], out: dict[str, int]) -> list[dict]:
+    """What is left of ``n`` events after each rule: [{rule, out, left}]. Rules that left nothing out are not listed."""
+    rows = []
+    for reason in [*reasons, *(r for r in out if r not in reasons)]:
+        if out.get(reason):
+            n -= out[reason]
+            rows.append({"rule": reason, "out": out[reason], "left": n})
+    return rows
+
+
 def _file(day_: str):
     return RAW / "events" / f"{day_}.json.gz"
 
@@ -117,7 +164,7 @@ def _list_day(client: Client, day_: str) -> None:
                                         "events": kept}, ensure_ascii=False))
 
 
-def retrieve(period: tuple[str, str], say, workers: int = 4) -> tuple[list[dict], dict]:
+def retrieve(period: tuple[str, str], workers: int = 4) -> tuple[list[dict], dict]:
     """(the events that pass the rules and closed inside ``period``, the counts). A day listed before is not asked
     again, unless it was too recent then (``_done``)."""
     first, last = period
@@ -128,10 +175,12 @@ def retrieve(period: tuple[str, str], say, workers: int = 4) -> tuple[list[dict]
         d = shift(d, 1)
     todo = [d for d in days if not _done(d, today)]
     client = Client(0.1, timeout=60)
-    with ThreadPoolExecutor(workers) as pool:
-        for n, _ in enumerate(pool.map(lambda d: _list_day(client, d), todo), 1):
-            if n % 25 == 0:
-                say(f"events listed for {n}/{len(todo)} days")
+    if todo:
+        with console.step_bar(len(todo), "closed events: deadlines", unit="day") as bar, ThreadPoolExecutor(workers) as pool:
+            def one(d: str) -> None:
+                _list_day(client, d)
+                bar.update()
+            list(pool.map(one, todo))   # list: an error in a worker is raised here
     out, counts, rejected = {}, {"days": len(days), "days_not_read": 0, "listed": 0}, {}
     for d in days:
         found = _read(d)
@@ -142,10 +191,15 @@ def retrieve(period: tuple[str, str], say, workers: int = 4) -> tuple[list[dict]
         for reason, n in found["rejected"].items():
             rejected[reason] = rejected.get(reason, 0) + n
         for event in found["events"]:
-            if first <= event["closed"] <= last:
-                out[event["id"]] = event
+            if not first <= event["closed"] <= last:
+                reason = "closed_outside_the_period"
             else:
-                rejected["closed_outside_the_period"] = rejected.get("closed_outside_the_period", 0) + 1
+                reason = skipped(event) or (None if named(answer_of(event)) else "answer_not_named")
+            if reason:
+                rejected[reason] = rejected.get(reason, 0) + 1
+            else:
+                out[event["id"]] = event
     counts["rejected"] = dict(sorted(rejected.items(), key=lambda kv: -kv[1]))
+    counts["funnel"] = funnel(counts["listed"], REASONS, rejected)
     counts["passed"] = len(out)
     return list(out.values()), counts

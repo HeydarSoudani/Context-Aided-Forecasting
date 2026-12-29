@@ -5,12 +5,10 @@ existing_datasets (every case, each step over every dataset before the next begi
 
   retrieve  1. download        each release into data_raw/<dataset>/                        (load.py)
             2. load            each release as it is, in our format                         (load.py)
-            3. forecast-news   the days step complete looks the datasets' documents up in   (external.py)
-            4. complete        what a release withholds, fetched again and verified         (complete.py)
-            5. expectations    what people expected, from outside records, once             (external.py)
-  filter    6. check           the cases that clearly cannot be used for Task 2 are marked  (check.py)
-            7. forecast-news   the days the other cases need; a case outside the news is marked (external.py)
-            8. write           cases, documents, sample, funnel                             (report.py)
+            3. complete        what a release withholds of its questions: wording, prices   (complete.py)
+            4. expectations    what people expected, from outside records, once             (external.py)
+  filter    5. check           the cases that cannot be used for Task 2 are labelled: broken or unlikely   (check.py)
+            6. write           cases, documents, sample, funnel                             (report.py)
 
 polymarket (``--limit N``: N new questions, beside those of the runs before):
 
@@ -18,17 +16,17 @@ polymarket (``--limit N``: N new questions, beside those of the runs before):
   filter    2. rules           those that cannot be a question for us, by reason            (the same)
             3. draw            N of the others on which the crowd was wrong, in turns over
                                the categories; needs their prices                           (datasets/polymarket/draw.py)
-            4. check, 5. forecast-news, 6. write: as above
+            4. check           ... and those a person left out or has not looked at yet:
+                               can the miss be explained, is it another question's event   (shared/question_checks.py)
+            5. write: as above
 
 Polymarket is the core of Task 2: a market says what was expected, every day. The existing datasets add other kinds of
 questions; it is fine when most of them leave Task 2.
 A run writes the files of its own source only. Run the stages reference and articles after it: the pool has the cases of both.
 
-Every download and fetch of the pipeline is here: run this stage on a node with internet (on
-Snellius the ``staging`` partition). The services are checked one by one (huggingface.co, the
-Wayback Machine): a step whose service does not answer fetches nothing and says so, and the stage
-still writes what it has. Step complete has one time budget for all datasets, which leaves time for
-the steps after it inside a Slurm job (``complete.py``).
+No news and no text of documents is fetched here: which days and which documents are needed is known once a case has a T0 (stage
+articles). The stage needs internet (on Snellius the ``staging`` partition): a service that does not answer is said, and the
+stage still writes what it has. Step complete has one time budget for all datasets (``complete.py``).
 
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. No case is deleted: one that cannot be used for Task 2 is kept with the reason
@@ -42,6 +40,7 @@ from dataclasses import dataclass, field
 
 from dataset_creation import registry
 from dataset_creation.external.expectations import matches
+from dataset_creation.external.recovery import step
 from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.questions import check, complete, contract, external, load, report
@@ -50,9 +49,8 @@ from utils.io import iter_jsonl
 from dataset_creation.stages.questions.report import status  # noqa: F401  (``--status``)
 
 STEPS = {
-    "existing_datasets": ("retrieve: download", "retrieve: load", "retrieve: forecast-news", "retrieve: complete",
-                          "retrieve: expectations", "filter: check", "filter: forecast-news", "write"),
-    "polymarket": ("retrieve: list", "filter: rules", "filter: draw", "filter: check", "filter: forecast-news", "write"),
+    "existing_datasets": ("retrieve: download", "retrieve: load", "retrieve: complete", "retrieve: expectations", "filter: check", "write"),
+    "polymarket": ("retrieve: list", "filter: rules", "filter: draw", "filter: check", "write"),
 }
 
 
@@ -91,32 +89,16 @@ def _load(run, data: dict[str, Loaded]) -> None:
     run.each("load", load_one)
 
 
-def _forecast_news(run, data: dict[str, Loaded], online: web.Online, wanted) -> None:
-    """``wanted(ctx)``: the cases of a dataset to download the days of."""
-    needed = {ctx.dataset: external.days_of(wanted(ctx), ctx.cfg) for ctx in run.active()}
-    fn_metrics, text = external.run_forecast_news(needed, online.hub)
-    for ctx in run.active():
-        data[ctx.dataset].metrics["forecast_news"] = fn_metrics.get(ctx.dataset)
-        data[ctx.dataset].config["forecast_news"] = external.window(ctx.cfg)
-    console.line("all datasets", text)
-
-
-def _filter(run, steps: console.Steps, data: dict[str, Loaded], online: web.Online) -> None:
-    """The two last steps before the files are written, the same for both sources."""
+def _check(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
+    """The last step before the files are written, the same for both sources."""
     steps.start("filter: check")
 
     def check_one(ctx) -> str:
         cases = data[ctx.dataset].cases
-        return check.said(cases, check.run(ctx, cases))
+        reasons = check.run(ctx, cases)
+        data[ctx.dataset].metrics["labels"] = check.labels(cases)
+        return check.said(cases, reasons)
     run.each("check", check_one)
-
-    steps.start("filter: forecast-news", str(online))
-    _forecast_news(run, data, online, lambda ctx: ctx.eligible(data[ctx.dataset].cases))
-
-    def in_news(ctx) -> str:
-        cases = data[ctx.dataset].cases
-        return check.said(cases, check.coverage(ctx, cases))
-    run.each("forecast-news", in_news)
 
 
 def _existing_datasets(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
@@ -127,11 +109,8 @@ def _existing_datasets(run, steps: console.Steps, data: dict[str, Loaded]) -> No
     _load(run, data)
 
     online = web.online()
-    steps.start("retrieve: forecast-news", str(online))
-    _forecast_news(run, data, online, lambda ctx: data[ctx.dataset].cases if data[ctx.dataset].docs else [])
-
-    budget = complete.budget(next(iter(run.contexts.values())).cfg)
-    steps.start("retrieve: complete", " ".join(filter(None, [str(online), f"time budget {budget.hours:g} h" if budget.hours is not None else ""])))
+    budget = step.budget(next(iter(run.contexts.values())).cfg.get("questions") or {})
+    steps.start("retrieve: complete", step.note(online, budget))
 
     def complete_one(ctx) -> str:
         d = data[ctx.dataset]
@@ -146,7 +125,7 @@ def _existing_datasets(run, steps: console.Steps, data: dict[str, Loaded]) -> No
     for ctx in run.active():
         data[ctx.dataset].metrics["expectations"] = found
 
-    _filter(run, steps, data, online)
+    _check(run, steps, data)
 
 
 def taken() -> tuple[set[str], list[str]]:
@@ -167,6 +146,12 @@ def taken() -> tuple[set[str], list[str]]:
     return ids, unknown
 
 
+def _show_funnel(run, counts_of) -> None:
+    """What was left after each rule, as funnel.json has it."""
+    for ctx in run.active():
+        console.table(["rule", "out", "left"], [[r["rule"].replace("_", " "), r["out"], r["left"]] for r in counts_of(ctx)["funnel"]])
+
+
 def _polymarket(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
     listed: dict[str, tuple[list[dict], dict]] = {}
     drawn: dict[str, dict] = {}
@@ -177,7 +162,7 @@ def _polymarket(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
     def list_one(ctx) -> str:
         if unknown:   # a question could be drawn that is also one of theirs
             raise RuntimeError(f"no cases of {', '.join(unknown)} here: run stage questions for the existing datasets first")
-        events, counts = listed[ctx.dataset] = contract.retrieve(ctx.dataset)(ctx.cfg, console.detail)
+        events, counts = listed[ctx.dataset] = contract.retrieve(ctx.dataset)(ctx.cfg)
         if not events:
             raise RuntimeError(f"no event listed ({counts['days_not_read']} of {counts['days']} days not read)")
         return (f"{counts['listed']:,} closed events, with a deadline on one of {counts['days']:,} days"
@@ -185,21 +170,29 @@ def _polymarket(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
     run.each("list", list_one)
 
     steps.start("filter: rules")
-    run.each("rules", lambda ctx: f"{listed[ctx.dataset][1]['passed']:,} can be a question; not: "
-             + ", ".join(f"{n:,} {r}" for r, n in listed[ctx.dataset][1]["rejected"].items()))
+    run.each("rules", lambda ctx: f"{listed[ctx.dataset][1]['passed']:,} of {listed[ctx.dataset][1]['listed']:,} events can be a question")
+    _show_funnel(run, lambda ctx: listed[ctx.dataset][1])
 
     steps.start("filter: draw")
 
     def draw_one(ctx) -> str:
-        d = drawn[ctx.dataset] = contract.draw(ctx.dataset)(listed[ctx.dataset][0], run.limit, ids, ctx.cfg, console.detail)
+        d = drawn[ctx.dataset] = contract.draw(ctx.dataset)(listed[ctx.dataset][0], run.limit, ids, ctx.cfg)
         return (f"{d['new']} new questions, {d['total']} in all (" + ", ".join(f"{n} {c}" for c, n in d["categories"].items()) + ")"
+                + (f"; {d['drawn_before_but_left_out']} drawn before no longer fit the rules" if d["drawn_before_but_left_out"] else "")
                 + (f"; only {d['new']} of {d['asked_for']}: no other event fits" if d["new"] < d["asked_for"] else "")
-                + (f"; prices of {d['prices_not_read']} events NOT read" if d["prices_not_read"] else ""))
+                + (f"; prices of {d['prices_not_read']} events NOT read" if d["prices_not_read"] else "")
+                + f". Of the {d['events_with_prices']:,} events with prices so far {d['pass']:,} pass")
     run.each("draw", draw_one)
+    _show_funnel(run, lambda ctx: drawn[ctx.dataset])
 
     _load(run, data)
     for ctx in run.active():
         data[ctx.dataset].metrics.update(events=listed[ctx.dataset][1], draw=drawn[ctx.dataset])
         data[ctx.dataset].config["period"] = ctx.cfg["period"]
 
-    _filter(run, steps, data, web.online())
+    _check(run, steps, data)
+    for ctx in run.active():
+        d = drawn[ctx.dataset]
+        if d["to_check"]:
+            console.line(ctx.dataset, f"{d['to_check']} questions to check by hand in {d['checks']}: until then they are not used for Task 2. "
+                                      "Then run this again with --limit 0")

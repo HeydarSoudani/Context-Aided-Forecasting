@@ -24,4 +24,4 @@ def check_fetched(dataset: str) -> None:
     silently stay open."""
     if not ROOT.is_dir():
         raise FileNotFoundError(f"{ROOT} missing: the outside records the cases of {dataset} need (market prices, forecasts). "
-                                "Set CAF_RAW_ROOT to the folder stage questions fetched them into, or run stage 'questions'")
+                                "Run stage 'questions' first")

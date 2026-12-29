@@ -41,6 +41,11 @@ POOL_ROOT = stage_root("articles")     # the pool of articles (pool.jsonl) and w
 POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage articles, build.py)
 
 
+def outside_news_file() -> Path:
+    """The cases stage articles took out of Task 2, {case_id, reason}: it writes no row per case."""
+    return stage_root("articles") / "excluded.jsonl"
+
+
 @dataclass(frozen=True)
 class DatasetPaths:
     """The folders of one source dataset: data_build/<n>_<stage>/<dataset>/ for every stage."""
@@ -60,7 +65,8 @@ class DatasetPaths:
         return self.stage_dir(stage) / "funnel.json"
 
     def docs_file(self, stage: str = "questions") -> Path:
-        """The documents a stage wrote (stage questions: the dataset's own documents)."""
+        """The documents a stage wrote (stage questions: the dataset's own; stage articles: those of them whose text it
+        recovered)."""
         return self.stage_dir(stage) / "documents.jsonl"
 
     def sample_file(self, stage: str) -> Path:

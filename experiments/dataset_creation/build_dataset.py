@@ -2,17 +2,18 @@
 
     python experiments/dataset_creation/build_dataset.py --stage questions                                          # the existing datasets
     python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket --llm-backend none
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --llm-backend vllm
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --judge --llm-backend vllm
     python experiments/dataset_creation/build_dataset.py --stage articles
     python experiments/dataset_creation/build_dataset.py --status
 
 --stage takes one stage, 'all', or a range 'from:to' (either end may be empty). --help lists the stages
 in order; the one list of them is dataset_creation/registry.py.
 
-questions retrieves and filters the questions of one source (--source); reference keeps those whose y_hat and T0 are certain;
-articles takes the cases with a T0 of every dataset reference has run for: run it again after reference. questions and articles work on several datasets at once (the forecast-news download
-and the pool of articles are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
+questions retrieves and labels the questions of one source (--source), with the prices and forecasts that say what was expected;
+reference keeps those whose y_hat and T0 are certain, by rule from these dated records (--judge: an LLM also looks for y_hat in the news);
+articles takes the cases with a T0 of every dataset reference has run for, downloads their news and the text of their documents, and builds
+their corpora: run it again after reference. questions and articles need internet and work on several datasets at once, each as a fixed sequence of numbered steps; --dataset is for the later stages.
 data_build/ has one folder per stage, numbered in run order (0_questions, 1_reference, 2_articles, ...).
 --days-before and --days-after say which days of a case every stage reads (dataset_creation/windows.py). The stages
 after articles can read fewer than the pool was built with, never more. Before T0 a case has every
@@ -77,6 +78,8 @@ def main() -> None:
             ap.error("--limit is not for stage human, nor for a range with it: run the stages before it first. How much people check: --human-cases, --human-pairs and --human-articles")
     if (args.limit or 0) < 0:
         ap.error(f"--limit {args.limit}: must be 0 or more")
+    if args.judge and "reference" not in stages:
+        ap.error("--judge is for stage reference")
     if args.llm_workers < 0:
         ap.error(f"--llm-workers {args.llm_workers}: must be 0 (auto) or more")
     if args.max_causes < 1 or args.max_developments < 0:
@@ -88,7 +91,8 @@ def main() -> None:
     llm = {"backend": backend, "model": args.llm_model or DEFAULT_LLM_MODEL.get(backend), "workers": args.llm_workers}
     # the values of the other flags: the config does not set them either
     overrides = {"llm": llm, **days.overrides()}
-    overrides["causes"] |= {"max_causes": args.max_causes, "max_developments": args.max_developments}
+    overrides["reference"] = {**overrides["reference"], "judge": args.judge}
+    overrides["causes"] = {**overrides["causes"], "max_causes": args.max_causes, "max_developments": args.max_developments}
     overrides["human"] = {"cases": args.human_cases, "pairs": args.human_pairs, "articles": args.human_articles}
     if runner.run(stages, datasets, args.config, limit=args.limit, overrides=overrides,
                   source=args.source or "existing_datasets"):
@@ -109,12 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
     ap.add_argument("--limit", type=int, default=None, help="stage questions with --source polymarket: N new questions. The stages per dataset, except human: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
     ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
-    ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="how long before: T0 is at most so many days before the outcome was known (stage reference), and the corpus of a case is every usable article of so many days before T0 (stage articles: about 2,500 a day; stage relevance reads these). Stage questions downloads both, twice as many days")
+    ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="how long before: T0 is at most so many days before the outcome was known (stage reference), and the corpus of a case is every usable article of so many days before T0 (stage articles: about 2,500 a day; stage relevance reads these). Stage articles downloads these days")
     ap.add_argument("--days-after", type=int, default=windows.AFTER, help="stages articles and causes: the articles on the outcome, up to so many days after it was known")
     # ── Questions ───────────────────────────────────────────────────────────
     ap.add_argument("--source", default=None, choices=list(registry.SOURCES), help="stage questions: the existing datasets, whole (default), or Polymarket, --limit N new questions at a time")
     # ── Reference and the stages after it ───────────────────────────────────
     ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages per dataset (questions and articles take several; all: those with cases)")
+    ap.add_argument("--judge", action="store_true", help="stage reference: beside the rules, an LLM looks for y_hat in the news and the case's own documents (it downloads the days it searches; with --llm-backend none it only prepares what the LLM will read). Without it: rules only, no news and no LLM")
     # ── Causes ──────────────────────────────────────────────────────────────
     ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
@@ -133,10 +138,10 @@ if __name__ == "__main__":
 # EXAMPLE USAGE
 # ============================================================================
 
-#   python experiments/dataset_creation/build_dataset.py --stage questions
-#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # then the stages reference and articles again
+#   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
+#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 20   # then the stages reference and articles again
 
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 1
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 1   # rules only; + --judge: an LLM too
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1

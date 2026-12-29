@@ -10,27 +10,28 @@
 #
 #   STAGE=questions bash scripts/experiments/run_build_dataset.sh                       # the existing datasets; needs internet
 #   STAGE=questions SOURCE=polymarket LIMIT=50 bash scripts/experiments/run_build_dataset.sh   # 50 new questions; needs internet
-#   STAGE=reference bash scripts/experiments/run_build_dataset.sh                                      # rules, and the search for the judge; no LLM
-#   STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the judge, on a GPU
-#   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
-#   STAGE=articles bash scripts/experiments/run_build_dataset.sh                       # all datasets reference has run for; again after reference
+#   STAGE=reference bash scripts/experiments/run_build_dataset.sh                                      # rules only: no news, no LLM
+#   STAGE=reference DATASET=worldreasoner JUDGE=1 bash scripts/experiments/run_build_dataset.sh        # downloads and searches the news for the judge; no LLM yet
+#   STAGE=reference DATASET=worldreasoner JUDGE=1 BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the judge, on a GPU
+#   STAGE=reference DATASET=reform JUDGE=1 BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
+#   STAGE=articles bash scripts/experiments/run_build_dataset.sh                       # all datasets reference has run for; again after reference; needs internet
 #
-# Stage reference searches months of forecast-news on the CPUs. Run it without BACKEND first: the search is kept, and the GPU does not wait for it.
+# With JUDGE=1 stage reference downloads and searches months of forecast-news. Run it without BACKEND first: GPU nodes have no internet, and the search is kept.
 #
-# Partition. Everything that calls no LLM runs on staging: it has internet (stage questions needs it) and it
+# Partition. Everything that calls no LLM runs on staging: it has internet (stages questions and articles need it) and it
 # is the CPU partition this account can submit to. BACKEND turns on the LLM part of the stages reference,
 # causes and relevance: with vllm they run on gpu_h100 with GPUS GPUs and serve the model there
 # (from DRA_Uncertainty's vLLM venv, CAF_VLLM_PYTHON), with api they call a hosted model from staging.
 # Time, CPUs and memory follow from the stage (override PARTITION, TIME, CPUS, MEM, GPUS the same way):
-#   questions 26 h  16 CPUs  32 GB   downloads, and fetches what the releases withhold. The fetching stops
-#                                    30 minutes before the job's time limit (or after questions.max_hours of
-#                                    the config), so the stage's files are always written; it is
-#                                    resumable: a run that stopped there is simply run again
-#   articles  6 h   32 CPUs  84 GB   news.workers months of forecast-news in memory at once
+#   questions 10 h   8 CPUs  32 GB   the releases, and the prices and forecasts that say what was expected
+#   articles 26 h   32 CPUs  84 GB   downloads the news, fetches the text the releases withhold (step texts), then news.workers
+#                                    months of forecast-news in memory at once. The fetching stops 6 hours before the job's time
+#                                    limit (articles.reserve_minutes, or after articles.max_hours of the config), so the pool is always
+#                                    built; it is resumable: a run that stopped there is simply run again
 #   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU.
 #                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
 #                                    once grow with them (--llm-workers 0 = auto)
-#   reference without BACKEND: 6 h, 32 CPUs, 84 GB (its search; the markets and Dr-CiK need none of it)
+#   reference without JUDGE: 2 h, 8 CPUs, 16 GB; with JUDGE=1 and no BACKEND: 6 h, 32 CPUs, 84 GB (its download and search)
 #   corpus, human    2 h    8 CPUs  16 GB
 # A run that includes questions and articles (STAGE=all, questions:articles) gets the larger of each. With BACKEND=vllm a range
 # with questions or articles beside an LLM stage is not submitted: they would hold the GPU. Run the stages one at a time.
@@ -49,6 +50,7 @@ LIMIT=${LIMIT-}                            # questions from polymarket: new ques
 QUIET=${QUIET-}                            # 1 = only the step and result lines and the closing table
 CONFIG=${CONFIG-}                          # empty = experiments/configs/build_dataset.yaml; else another config file
 MODEL=${MODEL-}                            # empty = the backend's default model (build_dataset.py); else --llm-model
+JUDGE=${JUDGE-}                            # stage reference: 1 = --judge, an LLM also looks for y_hat in the news (empty = rules only)
 BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-backend none); vllm | api
 WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
 MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty = the default of build_dataset.py)
@@ -62,15 +64,18 @@ HUMAN_ARTICLES=${HUMAN_ARTICLES-}
 # ── resources by stage ────────────────────────────────────────────────────────
 LLM_STAGE=0
 case "$STAGE" in
-    questions)                  D_TIME=26:00:00 D_CPUS=16 D_MEM=32G ;;
-    articles)                   D_TIME=06:00:00 D_CPUS=32 D_MEM=84G ;;
-    all|questions:*|:*)         D_TIME=30:00:00 D_CPUS=32 D_MEM=84G ;;
-    articles:*)                 D_TIME=16:00:00 D_CPUS=32 D_MEM=84G ;;
+    questions)                  D_TIME=10:00:00 D_CPUS=8  D_MEM=32G ;;
+    articles)                   D_TIME=26:00:00 D_CPUS=32 D_MEM=84G ;;
+    all|questions:*|:*)         D_TIME=36:00:00 D_CPUS=32 D_MEM=84G ;;
+    articles:*)                 D_TIME=36:00:00 D_CPUS=32 D_MEM=84G ;;
     corpus|human|corpus:*)      D_TIME=02:00:00 D_CPUS=8  D_MEM=16G ;;
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
-if [[ "$STAGE" == questions && "$SOURCE" == polymarket ]]; then D_TIME=08:00:00 D_CPUS=8; fi   # no step complete
-if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then D_TIME=06:00:00 D_CPUS=32 D_MEM=84G; fi
+if [[ "$STAGE" == questions && "$SOURCE" == polymarket ]]; then D_TIME=08:00:00; fi
+if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then
+    if [[ -n "$JUDGE" ]]; then D_TIME=06:00:00 D_CPUS=32 D_MEM=84G; else D_TIME=02:00:00 D_CPUS=8 D_MEM=16G; fi
+fi
+if [[ "$STAGE" == reference && -n "$BACKEND" && -z "$JUDGE" ]]; then echo "BACKEND for stage reference needs JUDGE=1: without the judge it calls no LLM" >&2; exit 1; fi
 if [[ -n "$MODEL" && -z "$BACKEND" ]]; then echo "MODEL needs BACKEND (vllm or api): an empty BACKEND calls no LLM" >&2; exit 1; fi
 # does the range STAGE (one stage, all, from:to) include causes or relevance? They do not run without an LLM
 ORDER=(questions reference articles causes relevance corpus human)
@@ -101,7 +106,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
     exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}${SOURCE:+_$SOURCE}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,SOURCE=$SOURCE,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER,HUMAN_CASES=$HUMAN_CASES,HUMAN_PAIRS=$HUMAN_PAIRS,HUMAN_ARTICLES=$HUMAN_ARTICLES" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,SOURCE=$SOURCE,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,JUDGE=$JUDGE,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER,HUMAN_CASES=$HUMAN_CASES,HUMAN_PAIRS=$HUMAN_PAIRS,HUMAN_ARTICLES=$HUMAN_ARTICLES" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -121,7 +126,7 @@ echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${DATA
 
 python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
     ${DATASET:+--dataset "$DATASET"} ${SOURCE:+--source "$SOURCE"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
-    --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
+    --llm-backend "${BACKEND:-none}" ${JUDGE:+--judge} ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
     ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"} \
     ${DAYS_BEFORE:+--days-before "$DAYS_BEFORE"} ${DAYS_AFTER:+--days-after "$DAYS_AFTER"} \
     ${HUMAN_CASES:+--human-cases "$HUMAN_CASES"} ${HUMAN_PAIRS:+--human-pairs "$HUMAN_PAIRS"} ${HUMAN_ARTICLES:+--human-articles "$HUMAN_ARTICLES"}

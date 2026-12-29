@@ -100,13 +100,19 @@ class Client:
     def price_history(self, token: str, start: int, end: int) -> tuple[dict[str, float], str]:
         """The daily price of one outcome token from ``start`` to ``end`` (Unix seconds), asked in spans of
         SPAN_DAYS: ({day: price}, status). A status other than ``ok`` is that of the span the API did
-        not give; the days before it are returned."""
+        not give; the days before it are returned.
+
+        Of a market that has closed the API ends every reply with a point that is no price: how it ended (0 or 1), dated the
+        day after the last price of the span, with ``resolution_seconds`` 0. It is left out: in the middle of a market's life
+        it would give the outcome away."""
         points: dict[str, float] = {}
         for first in range(start, end, SPAN_DAYS * DAY):
             got, status = self.ask(PRICES, tokenId=token, start=first, end=min(first + SPAN_DAYS * DAY, end), bucketSeconds=DAY)
             if got is None:
                 return points, status
             for p in got.get("data") or []:
+                if p.get("resolution_seconds") == 0:
+                    continue
                 points[datetime.fromtimestamp(p["timestamp"], timezone.utc).date().isoformat()] = p["price"]
         return points, "ok"
 

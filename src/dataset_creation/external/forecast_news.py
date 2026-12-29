@@ -5,9 +5,9 @@
 which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
-We do not copy the whole corpus. Stage questions downloads the parquet files of the days the cases
-need (``days_needed``: the union of their days, windows.py) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``external/lookup.py``). What of them is usable, and the
+We do not copy the whole corpus: ``fetch`` downloads the parquet files of the days the cases need (windows.py): stage articles
+those of the cases with a T0, stage reference those its judge searches (--judge). They go into ``data_raw/corpora/forecast-news/YYYY/MM/DD/``. The datasets'
+own documents are looked up in them (``external/lookup.py``). What of them is usable, and the
 search among them: ``news_search.py``.
 """
 
@@ -17,7 +17,7 @@ from typing import Iterable, Iterator
 
 from dataset_creation import windows
 from dataset_creation.schema import Doc
-from utils import console
+from utils import console, web
 from utils.paths import CORPUS_ROOT
 
 HF_REPO = "shash42/forecast-news"
@@ -38,10 +38,7 @@ def days_between(start: str, end: str) -> list[str]:
 
 def days_needed(spans: Iterable[tuple[str, str]]) -> list[str]:
     """The union of the given spans (first day, last day)."""
-    days: set[str] = set()
-    for start, end in spans:
-        days.update(days_between(start, end))
-    return sorted(days)
+    return sorted({d for span in set(spans) for d in days_between(*span)})
 
 
 def day_dir(day: str) -> Path:
@@ -97,6 +94,44 @@ def download(days: list[str], workers: int = 8) -> list[str]:
     bar.close()
     now = set(local_days())
     return [d for d in todo if d in now]
+
+
+def fetch(needed: dict[str, Iterable[str]], online: bool | None = None) -> tuple[dict[str, dict], str]:
+    """Download the days that are not there yet, and the language model the search needs. ``needed``: dataset -> its days;
+    ``online``: whether huggingface.co answers (None: asked, and only when something is missing). When the download fails the days
+    present are used. Returns each dataset's metrics and the line to print: both say how many days are missing."""
+    from dataset_creation.external import language
+
+    needed = {k: sorted(set(v)) for k, v in needed.items()}
+    days = sorted(set().union(*needed.values())) if needed else []
+    have, absent = set(local_days()), absent_days()
+    fetched, error = [], ""
+    if days and (not language.MODEL_PATH.is_file() or any(d not in have and d not in absent for d in days)):
+        online = web.reachable("https://huggingface.co/") if online is None else online
+        if online:
+            try:
+                language.download()
+                fetched = download(days)
+            except Exception as e:   # the days present are still usable: say so and go on
+                error = f"{type(e).__name__}: {e}"
+            have, absent = set(local_days()), absent_days()
+    missing = {d for d in days if d not in have and d not in absent}
+    metrics = {dataset: {"days_needed": len(own), "days_present": sum(d in have for d in own),
+                         "days_not_in_repository": sum(d in absent for d in own),
+                         "days_missing": sum(d in missing for d in own)}
+               for dataset, own in needed.items() if own}
+    text = f"{sum(d in have for d in days):,}/{len(days):,} days present"
+    if days:
+        text += f" ({days[0]} .. {days[-1]})"
+    if fetched:
+        text += f"; {len(fetched)} fetched now"
+    if absent & set(days):
+        text += f"; {len(absent & set(days))} not in the repository"
+    if missing:
+        text += f"; {len(missing)} MISSING" + ("" if online else " (huggingface.co is not reachable from here)")
+    if error:
+        text += f"; DOWNLOAD FAILED ({error}): going on with the days present, run the stage again"
+    return metrics, text
 
 
 def doc_of(row: dict, day: str) -> Doc:

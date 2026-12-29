@@ -1,0 +1,51 @@
+Given a question, the outcome people expected, and the outcome that came, decide whether a specific event, decision or development could explain why the expected outcome did not come.
+
+== Definitions ==
+Explainable: someone who follows the subject could name what made the difference: an act of a person or an organisation, an event, or a change in conditions that was building up. News could have reported it or its early signs.
+Not explainable: the difference is chance, the noise of a measurement, or a detail of how the question is settled.
+
+== Rules ==
+- Judge the kind of question and the two outcomes. You do not need to know what the cause was, and you must not make one up.
+- Counts of natural events in a short time (earthquakes, storms) and amounts of rain or degrees are not explainable, unless one known event decides them.
+- A decision that someone took is explainable, also when it came as a surprise.
+- When something happened that people did not expect to happen by a date, it is explainable, unless its time is random.
+- When the two outcomes differ only by a small step of the same quantity, it is not explainable.
+- If in doubt, answer false.
+
+== Output ==
+ONLY a raw JSON object, no markdown, with these keys in this order:
+- "reason": one short sentence.
+- "explainable": true or false.
+
+== Examples ==
+### Example 1
+
+Question: Will the central bank of Norvia change its interest rate in May 2023?
+How it is settled: By the statement of the bank after its meeting in May 2023.
+Expected: No
+Outcome: Yes
+
+Output:
+{"reason": "The bank decided on it, and its reasons, such as prices or the currency, are reported in the news.", "explainable": true}
+
+
+### Example 2
+
+Question: How many days of rain will Port Maren have in June 2023?
+How it is settled: By the days with at least 1 mm of rain at the airport.
+Expected: 5-7
+Outcome: 11-13
+
+Output:
+{"reason": "The number of rainy days in one month is chance; no event or decision explains it.", "explainable": false}
+
+
+### Example 3
+
+Question: Who will win the election for mayor of Port Maren?
+How it is settled: By the official result.
+Expected: Ada Lind
+Outcome: Tom Berg
+
+Output:
+{"reason": "Voters turned to another candidate, which events of the campaign can explain.", "explainable": true}

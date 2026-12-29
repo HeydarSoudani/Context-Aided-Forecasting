@@ -24,7 +24,7 @@ from typing import Iterable
 from dataset_creation import registry
 from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.pipeline.paths import DatasetPaths
+from dataset_creation.pipeline.paths import DatasetPaths, outside_news_file
 from dataset_creation.schema import Case, Doc
 from utils import console
 from utils.io import iter_jsonl, write_jsonl
@@ -65,10 +65,21 @@ class StageContext:
             for c in cases:
                 if c.task2_excluded is None:
                     apply(c, rows[c.case_id])
+            if name == "reference" and registry.STAGES.index(self.stage) > registry.STAGES.index("articles"):
+                self._left_at_articles(cases)
         own = self.paths.stage_file(self.stage)
         done = {row["case_id"] for row in iter_jsonl(own)} if own.is_file() else set()
         cases, self.progress = take(cases, done, self.limit)
         return cases
+
+    @staticmethod
+    def _left_at_articles(cases: list[Case]) -> None:
+        """Stage articles writes no row per case, only the few it took out of Task 2."""
+        path = outside_news_file()
+        out = {r["case_id"]: r["reason"] for r in iter_jsonl(path)} if path.is_file() else {}
+        for c in cases:
+            if c.task2_excluded is None and c.case_id in out:
+                c.task2_excluded = out[c.case_id]
 
     def warn_outdated(self, stages: Iterable[str]) -> None:
         """Names those of ``stages`` that worked on files that have changed since."""
@@ -77,8 +88,13 @@ class StageContext:
             console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
 
     def read_documents(self) -> dict[str, Doc]:
-        """doc_id -> the document, of the dataset's own documents (stage questions)."""
-        return {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("questions"))}
+        """doc_id -> the document, of the dataset's own documents (stage questions). From stage articles on those it recovered
+        the text of have it."""
+        docs = {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("questions"))}
+        recovered = self.paths.docs_file("articles")
+        if registry.STAGES.index(self.stage) >= registry.STAGES.index("articles") and recovered.is_file():
+            docs.update((row["doc_id"], Doc(**row)) for row in iter_jsonl(recovered) if row["doc_id"] in docs)
+        return docs
 
     def write_output(self, cases: list[Case]) -> int:
         """Stage questions: the cases themselves."""

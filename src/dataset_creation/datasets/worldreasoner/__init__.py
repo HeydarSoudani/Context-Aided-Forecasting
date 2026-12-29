@@ -6,12 +6,12 @@ In stage questions:
   download   the gated HF release (needs an HF login with access);
   load       the questions, their events and causal links, and every article of their pools
              (URL, date; no text);
-  complete   what the release withholds: the wording of the 88 Polymarket questions
-             (``polymarket.py``) and the article text, fetched again and verified against the
-             release's hashes (``complete.py``, ``spans.py``).
+  complete   the wording and the daily prices of the 88 Polymarket questions (``complete.py``, ``polymarket.py``).
+In stage articles, for the cases with a T0:
+  texts      the article text, fetched again and verified against the release's hashes (``texts.py``, ``spans.py``).
 
 What the release gives us (checked 2026-12-17):
-  - NO article text: only URLs, dates and hashes. A document has text only once ``complete``
+  - NO article text: only URLs, dates and hashes. A document has text only once ``texts``
     has recovered it (``meta.recovery``: verdict and share of the authors' text recovered).
     ``meta.wayback`` holds the release's own capture verdict.
   - 88 Polymarket questions have no question text, context, criteria or options
@@ -27,4 +27,4 @@ from utils.paths import RAW_ROOT
 
 INFO = {"hf_repo": "cyzus/worldreasoner-v2.1", "license": "CC BY-NC", "paper": "arXiv:2606.11816"}
 RAW = RAW_ROOT / "worldreasoner"
-OUT = RAW / "recovered"   # what ``complete`` recovered: articles.jsonl, log.jsonl, markets.jsonl
+OUT = RAW / "recovered"   # what ``texts`` recovered: articles.jsonl, log.jsonl; and ``complete``: markets.jsonl, prices.jsonl

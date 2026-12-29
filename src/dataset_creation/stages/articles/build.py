@@ -1,9 +1,10 @@
-"""Stage articles, step 2, build: the pool, one JSONL file with one row per document, and what each case has of it.
+"""Stage articles, step build: the pool, one JSONL file with one row per document, and what each case has of it.
 
     data_build/2_articles/pool.jsonl       the documents, whole
     data_build/2_articles/index.jsonl      per document: [id, day, place, length, part, group of copies, title]
     data_build/2_articles/selected.jsonl   per case: {case_id, before: [first day, last day] of its corpus (null: no news),
                                            docs: [[doc_id, day, score], ...] the articles on its outcome}
+    data_build/2_articles/excluded.jsonl   per case that left Task 2 here: {case_id, reason} (``mark_outside``)
     data_build/2_articles/manifest.json    counts per part, copies, what it was made of (``made_of``) and the days
                                            (windows.py), the pool's ``version``, and per dataset (``datasets``) the ``version``
                                            of its part and the ``cases`` it was built for (pipeline/funnel.py ``cases_signature``)
@@ -17,7 +18,7 @@ A row of pool.jsonl:
     part                  the dataset, or "forecast_news"
     available_by_design   undated, but the dataset declares it available at forecast time (Dr-CiK)
 
-What is in it: the own documents with text of the cases on the way to Task 2; every usable article of a day that is before
+What is in it: the own documents with text (also recovered by step texts) of the cases on the way to Task 2; every usable article of a day that is before
 the T0 of any of these cases (the union of their days); the articles on their outcomes (step search). A case is not listed with
 the articles of its corpus: its first and last day say which they are (shared/pool/documents.py, ``Pool.before``).
 
@@ -42,7 +43,7 @@ from dataset_creation.external import forecast_news, news_search
 from dataset_creation.external.lookup import text_key, url_key
 from dataset_creation.external.news_search import CaseWindow, Search
 from dataset_creation.pipeline.funnel import cases_signature, uses_pool
-from dataset_creation.pipeline.paths import POOL_ROOT, STAGES, DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import POOL_ROOT, STAGES, DatasetPaths, outside_news_file, stage_root
 from dataset_creation.schema import DATE_RULE, Case, Doc
 from dataset_creation.shared.pool.store import INDEX_FILE, MANIFEST_FILE, NEWS, POOL_FILE, SELECTED_FILE, index_row
 from dataset_creation.shared.text import same_text, title_key
@@ -51,7 +52,8 @@ from utils import console
 from utils.io import file_signature, iter_jsonl, read_json, replacing, write_json, write_jsonl
 
 SEARCH_DIR = POOL_ROOT / "after_outcome"
-FORMAT = 1   # of the files; another one: built again
+OUTSIDE = "articles/outside_news"   # ``task2_excluded`` of a case forecast-news cannot serve
+FORMAT = 2   # of the files; another one: built again
 
 
 @dataclass
@@ -75,6 +77,26 @@ class Plan:
     def before_days(self, dataset: str) -> set[str]:
         return {d for span in set(self.before(dataset).values()) for d in forecast_news.days_between(*span)}
 
+    def news_days(self, dataset: str) -> set[str]:
+        """The forecast-news days of its cases: before T0, and after the outcome was known. None for a dataset without news."""
+        spans = {self.days.after_outcome(c.meta["reference"]["known"]) for c in self.eligible(dataset)} if self.news[dataset] else set()
+        return self.before_days(dataset) | {d for span in spans for d in forecast_news.days_between(*span)}
+
+    def mark_outside(self) -> dict[str, int]:
+        """Marks the cases forecast-news cannot serve: the repository has no day at all of those of the corpus, or none of those
+        after the outcome was known. A day that was not downloaded yet does not count. Returns dataset -> how many."""
+        absent, out = forecast_news.absent_days(), Counter()
+        for dataset in self.cases:
+            for c in self.eligible(dataset) if self.news[dataset] else ():
+                spans = before_t0(c.t0, self.days.before, self.buffer), self.days.after_outcome(c.meta["reference"]["known"])
+                if any(all(d in absent for d in forecast_news.days_between(*span)) for span in spans):
+                    c.task2_excluded = OUTSIDE
+            out[dataset] = len(self.outside(dataset))
+        return dict(out)
+
+    def outside(self, dataset: str) -> list[str]:
+        return [c.case_id for c in self.cases[dataset] if c.task2_excluded == OUTSIDE]
+
     def after_windows(self) -> list[CaseWindow]:
         return [CaseWindow(c.case_id, news_search.query_of(c), *self.days.after_outcome(c.meta["reference"]["known"]))
                 for d in self.cases if self.news[d] for c in self.eligible(d)]
@@ -86,8 +108,10 @@ def plan(contexts: dict) -> Plan:
     days, buffer = Days.of(cfg["articles"]), int(cfg["relevance"]["buffer_days"])
     if days.before < buffer:
         raise ValueError(f"--days-before {days.before}: must be at least relevance.buffer_days ({buffer})")
-    return Plan({d: ctx.read_input() for d, ctx in contexts.items()}, {d: bool(ctx.cfg["news"].get("use", True)) for d, ctx in contexts.items()},
-                days, buffer, Search(SEARCH_DIR, news_search.options(cfg)), int(cfg["news"].get("workers", news_search.WORKERS)))
+    p = Plan({d: ctx.read_input() for d, ctx in contexts.items()}, {d: bool(ctx.cfg["news"].get("use", True)) for d, ctx in contexts.items()},
+             days, buffer, Search(SEARCH_DIR, news_search.options(cfg)), int(cfg["news"].get("workers", news_search.WORKERS)))
+    p.mark_outside()   # by the days known to be absent; again after the download
+    return p
 
 
 def made_of(p: Plan) -> dict:
@@ -95,6 +119,8 @@ def made_of(p: Plan) -> dict:
     wanted, local = set().union(*(p.before_days(d) for d in p.cases)), forecast_news.local_days()
     return {"format": FORMAT, "options": p.search.opts, "date_rule": DATE_RULE, "buffer_days": p.buffer, "news": p.news,
             "cases": {d: cases_signature(DatasetPaths(d)) for d in p.cases},
+            "texts": {d: file_signature(DatasetPaths(d).docs_file("articles")) for d in p.cases},
+            "outside_news": hashlib.sha1(json.dumps([p.outside(d) for d in p.cases]).encode()).hexdigest()[:12],
             "days": hashlib.sha1(json.dumps([d for d in local if d in wanted]).encode()).hexdigest()[:12],
             "after_outcome": {f.name: file_signature(f) for f in p.search.files(p.after_windows()) if f.is_file()}}
 
@@ -140,9 +166,10 @@ class Copies:
 
 def dataset_rows(dataset: str, cases: list[Case]):
     """The pool rows of the own documents of ``cases``; None for one without text."""
-    wanted = {i for c in cases for i in c.doc_ids()}
+    wanted, recovered = {i for c in cases for i in c.doc_ids()}, DatasetPaths(dataset).docs_file("articles")
+    texts = {r["doc_id"]: r for r in iter_jsonl(recovered)} if recovered.is_file() else {}
     for raw in iter_jsonl(DatasetPaths(dataset).docs_file("questions")):
-        doc = Doc(**raw)
+        doc = Doc(**texts.get(raw["doc_id"], raw))
         if doc.doc_id in wanted:
             yield None if not doc.text.strip() else {
                 "id": doc.doc_id, "title": doc.title, "content": doc.text, "date": doc.available,
@@ -246,6 +273,7 @@ def build(p: Plan) -> dict:
     rows = {c.case_id: {"case_id": c.case_id, "before": spans.get(c.case_id), "docs": sorted(chosen.get(c.case_id, []), key=lambda x: (x[1], x[0]))}
             for d in p.cases for c in p.eligible(d)}
     write_jsonl(SELECTED_FILE, rows.values())
+    write_jsonl(outside_news_file(), ({"case_id": i, "reason": OUTSIDE} for d in p.cases for i in p.outside(d)))
 
     def version_of(dataset: str) -> str:
         h = hashlib.sha1(b"".join(sorted(own_hash[dataset])))

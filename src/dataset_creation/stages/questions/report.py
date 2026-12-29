@@ -9,59 +9,30 @@
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
 dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case.
-Cases left for Task 2 per split. From the other steps: ``forecast_news``, ``complete``.
-``events``, ``draw`` (Polymarket).
+Cases left for Task 2 per split. From the other steps: ``complete``,
+``labels`` (check.py), ``events``, ``draw`` (Polymarket).
 ``release``: where the release comes from and its licence.
 
-Config recorded: the dataset's splits, what decided its forecast-news days, the resolved options
+Config recorded: the dataset's splits, the resolved options
 of step complete (the config over the module's defaults) and the step's time budget.
 """
 
-import re
 from collections import Counter
-from datetime import date
 from statistics import median
 
 from dataset_creation import registry
-from dataset_creation.external import forecast_news
 from dataset_creation.pipeline import runner
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.paths import with_cases
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.questions import complete, contract, external
+from dataset_creation.shared.dates import dates_to_check
+from dataset_creation.stages.questions import complete, contract
 from utils import console
 from utils.io import iter_jsonl
 
 FIELDS = ("question", "answer", "options", "background", "resolution_criteria", "question_start", "t1",
           "docs", "intermediate")
-
-
-MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-FULL_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")[a-z]*\.? (\d{1,2})(?: to \d{1,2})?,? (20\d\d)\b", re.I)
-LATER_DAYS, MOST_LISTED = 7, 100
-
-
-def names_later_date(doc: Doc) -> bool:
-    """Does the text name a full date more than ``LATER_DAYS`` days after the document's own?"""
-    if not doc.available:
-        return False
-    for month, d, year in FULL_DATE.findall(doc.text):
-        try:
-            named = date(int(year), MONTHS.index(month.lower()) + 1, int(d))
-        except ValueError:
-            continue
-        if (named - date.fromisoformat(doc.available)).days > LATER_DAYS:
-            return True
-    return False
-
-
-def dates_to_check(cases: list[Case], docs: list[Doc]) -> dict:
-    """The documents whose text names a later date, the supporting ones first: their date may be wrong, or
-    the text speaks of something planned. To look at by hand; nothing is changed."""
-    supporting = {r.doc_id for c in cases for r in c.docs if r.role == "supporting"}
-    found = sorted((d.doc_id for d in docs if not d.synthetic and names_later_date(d)), key=lambda i: (i not in supporting, i))
-    return {"n": len(found), "supporting": sum(i in supporting for i in found), "first": found[:MOST_LISTED]}
 
 
 def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
@@ -103,34 +74,29 @@ def table(run) -> None:
     rows = []
     for dataset in run.contexts:
         if dataset in run.failed:
-            rows.append([dataset, "FAILED", "", "", "", run.failed[dataset].split(":")[0]])
+            rows.append([dataset, "FAILED", "", "", "", "", "", run.failed[dataset].split(":")[0]])
             continue
         s, m = run.summaries[dataset], run.summaries[dataset]["metrics"]
         done = m.get("complete")
-        rows.append([dataset, s["cases"]["out"], s["task2"]["out"], m["documents"]["n"], m["documents"]["with_text"],
+        rows.append([dataset, s["cases"]["out"], s["task2"]["out"], m["labels"]["broken"], m["labels"]["unlikely"], m["documents"]["n"], m["documents"]["with_text"],
                      "-" if done is None else "off" if not done["enabled"] else "finished" if done["finished"]
                      else "NOT finished"])
-    console.table(["dataset", "cases", "task 2", "documents", "with text", "complete"], rows)
+    console.table(["dataset", "cases", "task 2", "broken", "unlikely", "documents", "with text", "complete"], rows)
 
 
 def status(config, overrides: dict) -> None:
-    """Steps forecast-news and complete from the files on disk (readable while the stage runs elsewhere)."""
-    have, absent, days = set(forecast_news.local_days()), forecast_news.absent_days(), set()
+    """Step complete from the files on disk (readable while the stage runs elsewhere)."""
     lines = []
     for dataset in with_cases():
         ctx = runner.context(dataset, "questions", config, overrides=overrides)
         if not ctx.paths.stage_file("questions").is_file():
             continue
         cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("questions"))]
-        days.update(external.days_of(ctx.eligible(cases), ctx.cfg))
         module = contract.complete(dataset)
         if module is not None:
             docs = list(ctx.read_documents().values())
             lines.append(f"      {dataset:<14} " + module.summary(module.report(cases, docs, complete.options(ctx, module))))
-    missing = len(days - have - absent)
-    print(f"  forecast-news  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the "
-          f"repository" + (f"; {missing} MISSING" if missing else ""))
     if lines:
-        print("  complete       what was recovered so far:")
+        print("  complete  what was recovered so far:")
         print("\n".join(lines))
-    print("  write          per dataset:")
+    print("  write     per dataset:")

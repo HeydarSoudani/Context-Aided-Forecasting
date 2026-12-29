@@ -1,16 +1,19 @@
 """Where data is read and written: the roots. The folders of the dataset-creation stages inside the
 build root are in dataset_creation/pipeline/paths.py.
 
-Four roots, each overridable by an environment variable (a value already in the
-environment wins; else the project-root ``.env``; else the default):
+Downloads and fetched text are always in <repo>/data_raw (external corpora, e.g. forecast-news, in its corpora/): no
+variable changes that, so a run cannot download everything again into another folder. To keep them on another disk, make
+data_raw a symlink.
 
-    CAF_RAW_ROOT     downloads and fetched text; only stage questions writes (default: <repo>/data_raw)
+Two roots can be set by an environment variable (a value already in the environment wins; else the
+project-root ``.env``; else the default):
+
     CAF_BUILD_ROOT   the output of every stage, one folder per stage    (default: <repo>/data_build)
     CAF_ANNOTATION_ROOT  the answers of people, one file per person (default: <repo>/annotations; tracked by git)
-    CAF_CORPUS_ROOT  external corpora, e.g. forecast-news               (default: <raw root>/corpora)
 """
 
 import os
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -34,8 +37,12 @@ def _root(var: str, default: Path) -> Path:
     return Path(os.environ.get(var) or default).expanduser()
 
 
-RAW_ROOT = _root("CAF_RAW_ROOT", REPO_ROOT / "data_raw")
+for _var in ("CAF_RAW_ROOT", "CAF_CORPUS_ROOT"):   # read until December 2026: an old export or .env may still have them
+    if os.environ.get(_var):
+        print(f"WARNING: {_var} is set but no longer used: downloads are always in {REPO_ROOT / 'data_raw'}", file=sys.stderr)
+
+RAW_ROOT = REPO_ROOT / "data_raw"
+CORPUS_ROOT = RAW_ROOT / "corpora"
 BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
 ANNOTATION_ROOT = _root("CAF_ANNOTATION_ROOT", REPO_ROOT / "annotations")
-CORPUS_ROOT = _root("CAF_CORPUS_ROOT", RAW_ROOT / "corpora")
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"

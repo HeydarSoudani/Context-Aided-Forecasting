@@ -5,7 +5,7 @@
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
-# (stage questions records more: its splits, its forecast-news days and the resolved options of step complete).
+# (stage questions records more: its splits and the resolved options of step complete).
 # ============================================================================
 
 defaults:
@@ -40,11 +40,13 @@ defaults:
 
   # ── questions: step complete has one time budget for all datasets ──────────────
   questions:
-    max_hours: 24          # at most; null = no limit. Inside a Slurm job never more than the job's
+    max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
     reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
+    unchecked: false       # true: also use the questions drawn from Polymarket that nobody has checked yet
+                           #   (experiments/configs/question_checks/polymarket.yaml), for a trial only
 
   # ── news: the articles of forecast-news, and the search among them (src/dataset_creation/external/news_search.py) ──
-  # Stage articles takes every usable one of the days before T0. The search, by topic, is for the judge of stage reference and
+  # Stage articles downloads the days of the cases with a T0 and takes every usable one before it. The search, by topic, is for the judge of stage reference (--judge) and
   # for the articles on the outcome (stage causes). The same for all datasets; a dataset only sets `use`
   news:
     use: true                   # false: the dataset has its own documents only
@@ -57,7 +59,7 @@ defaults:
   # ── reference (stage 1): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
   reference:
-    # the passages the judge reads: the case's own, and the articles step search found
+    # the passages the judge reads (only with --judge of build_dataset.py): the case's own, and the articles step search found
     own_roles: [supporting, unlabelled, distractor]   # never outcome
     # dated from days_before before the outcome was known (own documents: no lower bound) ...
     buffer_days: 2         # ... to buffer_days before it
@@ -85,8 +87,11 @@ defaults:
     unconfirmed_y_hat: false     # true: also use what the judge found and nobody has confirmed yet
     #                              (experiments/configs/y_hat_checks/<dataset>.yaml), for a trial only
 
-  # ── articles (stage 2): no options of its own. What is usable: `news`; the days: the two flags and relevance.buffer_days
-  articles: {}
+  # ── articles (stage 2). What is usable: `news`; the days: the two flags and relevance.buffer_days ───────────
+  # Step texts (the text of documents a release names by URL only) has one time budget for all datasets
+  articles:
+    max_hours: 20          # at most; null = no limit. Inside a Slurm job never more than the job's
+    reserve_minutes: 360   #   time left minus this reserve: the search and the pool still run after it
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
@@ -132,11 +137,11 @@ datasets:
 
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
-    # stage questions, step complete: the text of the documents the release names by URL only
-    # (datasets/reform/complete.py; every option and its default: DEFAULTS there). FRED series
+    # stage articles, step texts: the text of the documents the release names by URL only, of the cases with a T0
+    # (datasets/reform/texts.py; every option and its default: DEFAULTS there). FRED series
     # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
-    questions:
-      complete:
+    articles:
+      texts:
         enabled: true          # false: fetch nothing; what was recovered before is still used
         skip_hosts: [fred.stlouisfed.org]
         sec_user_agent: null   # "Name email" for sec.gov (or CAF_SEC_USER_AGENT in .env); null: filings from Wayback
@@ -148,13 +153,13 @@ datasets:
         min_title_match: 0.6   # ... and this share of the title's words
 
   worldreasoner:
-    # stage questions, step complete: what the release withholds (datasets/worldreasoner/complete.py;
+    # stage questions, step complete: the wording and the prices of its 88 Polymarket questions (datasets/worldreasoner/complete.py).
+    # stage articles, step texts: the text of its articles, of the cases with a T0 (datasets/worldreasoner/texts.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
-    # stopped (funnel: complete.finished = false when the time budget ended it). Needs internet.
-    questions:
-      complete:
+    # stopped (funnel: texts.finished = false when the time budget ended it). Needs internet.
+    articles:
+      texts:
         enabled: true          # false: fetch nothing; what was recovered before is still used
-        markets: true          # the wording of the 88 Polymarket questions
         articles: all          # article text: none | supporting | all
         forecast_news: true    # first look articles up in the forecast-news download (no network)
         workers: 4

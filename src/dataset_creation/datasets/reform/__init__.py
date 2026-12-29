@@ -11,7 +11,9 @@
 In stage questions:
   download   nothing: the release is placed by hand (no public download known);
   load       the questions, their snippets or graph, and the documents named by URL;
-  complete   the text of the documents named by URL only (``complete.py``): the SEC filings
+  complete   nothing.
+In stage articles, for the cases with a T0:
+  texts      the text of the documents named by URL only (``texts.py``): the SEC filings
              that resolve questions (``filings.py``) and the memory split's evidence; a fetched
              page is judged by ``external/recovery/extract.py``. FRED series pages stay without text and
              the test split's snippets stay as they are.
@@ -29,4 +31,4 @@ from utils.paths import RAW_ROOT
 
 INFO = {"name": "ReFoRM", "license": "see data_raw/reform/LICENSE"}
 RAW = RAW_ROOT / "reform" / "data"
-OUT = RAW_ROOT / "reform" / "recovered"   # what ``complete`` recovered: articles.jsonl, log.jsonl
+OUT = RAW_ROOT / "reform" / "recovered"   # what ``texts`` recovered: articles.jsonl, log.jsonl
