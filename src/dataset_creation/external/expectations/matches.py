@@ -1,6 +1,6 @@
 """Which Polymarket event is about which question, checked by hand.
 
-One file per dataset, annotations/reference/market_matches/<dataset>.yaml, a list of
+One file per dataset, src/dataset_creation/annotations/reference/market_matches/<dataset>.yaml, a list of
 
     case, question, answer, t1   the case (for the reader)
     event, title, closed, won    the event: its id, title, last day, and the outcome that won

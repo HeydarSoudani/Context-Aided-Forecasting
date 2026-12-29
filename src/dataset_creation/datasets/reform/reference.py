@@ -47,7 +47,7 @@ revised for years): the case is about a revision, not a miss.
 
 T1 is when the release considers the figure available, up to weeks after it was published. ``known`` is the
 day it came out:
-  revenue                     the day of the results (annotations/reference/earnings_dates/reform.yaml)
+  revenue                     the day of the results (src/dataset_creation/annotations/reference/earnings_dates/reform.yaml)
   prices, yields and other    the end of the month: the series is there to see every day or week (``WATCHED``)
   daily or weekly series
   a statistic of the month    the market's last day, or the first day the nowcast shows it; without them the

@@ -1,5 +1,5 @@
 """What a person decides on the questions drawn from a market (stage questions, ``--source polymarket``), before they are used for Task 2:
-annotations/questions/question_checks/<dataset>.yaml, a list of
+src/dataset_creation/annotations/questions/question_checks/<dataset>.yaml, a list of
 
     case, question, y, y_hat, t0, closed   the question, how it ended, and what the market expected on T0
     explainable     could a specific event, decision or development explain why it became y and not y_hat? true, false,

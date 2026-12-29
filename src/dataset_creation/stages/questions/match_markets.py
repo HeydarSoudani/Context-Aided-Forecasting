@@ -6,7 +6,7 @@
     python -m dataset_creation.stages.questions.match_markets review --dataset openforesight    # the matches, to confirm by hand
     python -m dataset_creation.stages.questions.match_markets accept --dataset openforesight    # confirmed: null becomes what is suggested
 
-The matches are in annotations/reference/market_matches/<dataset>.yaml. Stage reference takes y_hat from
+The matches are in src/dataset_creation/annotations/reference/market_matches/<dataset>.yaml. Stage reference takes y_hat from
 the confirmed ones. ``fetch`` is step expectations of the stage alone: the prices of new matches, without a run of the whole stage.
 """
 

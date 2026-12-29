@@ -9,7 +9,7 @@ Two roots can be set by an environment variable (a value already in the environm
 project-root ``.env``; else the default):
 
     CAF_BUILD_ROOT   the output of every stage, one folder per stage    (default: <repo>/data_build)
-    CAF_ANNOTATION_ROOT  the answers of people in stage human, one file per person (default: <repo>/annotations/human; tracked by git)
+    CAF_ANNOTATION_ROOT  the answers of people in stage human, one file per person (default: <repo>/src/dataset_creation/annotations/human; tracked by git)
 """
 
 import os
@@ -44,6 +44,6 @@ for _var in ("CAF_RAW_ROOT", "CAF_CORPUS_ROOT"):   # read until December 2026: a
 RAW_ROOT = REPO_ROOT / "data_raw"
 CORPUS_ROOT = RAW_ROOT / "corpora"
 BUILD_ROOT = _root("CAF_BUILD_ROOT", REPO_ROOT / "data_build")
-CHECKED_ROOT = REPO_ROOT / "annotations"   # what is checked by hand: <stage>/<what>/<dataset>.yaml, tracked by git
+CHECKED_ROOT = REPO_ROOT / "src" / "dataset_creation" / "annotations"   # what is checked by hand: <stage>/<what>/<dataset>.yaml, tracked by git
 ANNOTATION_ROOT = _root("CAF_ANNOTATION_ROOT", CHECKED_ROOT / "human")
 CONFIG_DIR = REPO_ROOT / "experiments" / "configs"

@@ -21,7 +21,7 @@ Files, in data_build/6_human/<dataset>/:
   llm.jsonl            one row per item: what the LLM answered (the page never reads it), and its stratum
   population.json      kind -> stratum -> how many there are
   disagreements.jsonl  where people differ, or the majority and the LLM do
-and data_build/6_human/report.md, of all datasets (Dr-CiK apart). The answers are not there but in annotations/human/<name>.jsonl (tracked
+and data_build/6_human/report.md, of all datasets (Dr-CiK apart). The answers are not there but in src/dataset_creation/annotations/human/<name>.jsonl (tracked
 by git, one file per person, append only): data_build/ can be deleted and built again, the work of people cannot.
 
 The sample grows and never changes. Without numbers a run keeps the one there is (the first run draws all cases, 40

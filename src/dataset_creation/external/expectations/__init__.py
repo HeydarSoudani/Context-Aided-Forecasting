@@ -7,7 +7,7 @@ it back for the rules of stage reference. Nothing here is generated, and no case
     polymarket.py   the events matched to a case (matches.py) and the daily prices of their outcomes
     kalshi.py       the monthly markets on US data: CPI, core CPI, payrolls, unemployment, Fed funds, gasoline
     official.py     the EIA's Short-Term Energy Outlook, the Cleveland Fed's inflation nowcast
-    matches.py      which market is about which question: annotations/reference/market_matches/<dataset>.yaml,
+    matches.py      which market is about which question: src/dataset_creation/annotations/reference/market_matches/<dataset>.yaml,
                     proposed by ``propose``, confirmed by hand
     survival.py     P(value at least x) from a ladder of "above x" markets
 

@@ -12,7 +12,7 @@ Files used, in data_raw/worldreasoner/:
   rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
 Wrong publication dates found by hand are corrected (``correct_dates``, from
-annotations/questions/article_dates/worldreasoner.yaml): an article dated too early would count as known
+src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml): an article dated too early would count as known
 before T0 while it tells what came after. The documents have no text and the Polymarket questions no wording
 here: step complete adds the wording (complete.py), stage articles the text, for the cases with a T0 (texts.py).
 """

@@ -1,7 +1,7 @@
 """Stage reference, step confirm: a y_hat the judge found in a text counts once a person has confirmed it.
 
 A market's price or an official forecast is a record. What a judge read in an article is a reading, so a person looks at it:
-annotations/reference/y_hat_checks/<dataset>.yaml, a list of
+src/dataset_creation/annotations/reference/y_hat_checks/<dataset>.yaml, a list of
 
     case, question, y       the case (for the reader)
     y_hat, t0, statements   what the stage found: the expectation, its day, how many documents state it

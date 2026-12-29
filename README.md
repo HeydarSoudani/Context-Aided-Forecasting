@@ -25,6 +25,8 @@ src/
 │   ├── shared/              what several stages use: pool/ (the pool of articles, read: store.py its files and texts, documents.py
 │   │                        the documents of a case between two days), text.py (words, copies, excerpts), passages.py,
 │   │                        leads.py (the datasets' own annotations)
+│   ├── annotations/         no code: what is decided or checked by hand, per stage that uses it (tracked by git). questions/: question_checks/,
+│   │                        article_dates/; reference/: market_matches/, y_hat_checks/, earnings_dates/; human/: <name>.jsonl, people's answers
 │   └── external/            what is fetched from outside the releases: forecast_news.py, news_search.py (by topic), lookup.py (by URL), language.py,
 │                            expectations/ (Polymarket, Kalshi, EIA, Cleveland Fed), recovery/ (web pages named by URL only)
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
@@ -36,10 +38,6 @@ scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (sc
 data_raw/                    what is downloaded and fetched: the releases (<dataset>/) by stage questions, forecast-news (corpora/) by stage articles
 data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_reference/<dataset>/, 2_articles/ (the
                              articles of all cases), ..., 5_corpus/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
-annotations/                 what is decided or checked by hand, per stage that uses it (tracked by git)
-├── questions/               question_checks/ (can a miss be explained), article_dates/ (corrected publication dates): <dataset>.yaml
-├── reference/               market_matches/, y_hat_checks/ (once there are any), earnings_dates/: <dataset>.yaml
-└── human/                   what people answered in stage human, one file per person: <name>.jsonl
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
@@ -58,7 +56,7 @@ cp .env.example .env                # paths and OPENROUTER_API_KEY
 `build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The two tools you start by hand sit beside the code they use and need `_activate.sh` (or `PYTHONPATH=src`): `python -m dataset_creation.stages.human` (the page people answer on) and `python -m dataset_creation.stages.questions.match_markets` (which market is about which question). The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`). Downloads are always in `data_raw/` (external corpora such as forecast-news in `data_raw/corpora/`); to keep them on another disk, make `data_raw` a symlink. Two roots can be changed:
 
 - `CAF_BUILD_ROOT` defaults to `data_build/`.
-- `CAF_ANNOTATION_ROOT` (the answers of people in stage human) defaults to `annotations/human/`. The other folders of `annotations/` do not move with it.
+- `CAF_ANNOTATION_ROOT` (the answers of people in stage human) defaults to `src/dataset_creation/annotations/human/`. The other folders of `src/dataset_creation/annotations/` do not move with it.
 
 A value in the environment wins over `.env`, and `.env` wins over the default.
 

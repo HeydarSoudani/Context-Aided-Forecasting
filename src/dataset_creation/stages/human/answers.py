@@ -1,6 +1,6 @@
 """Stage human: the questions of an item, and the answers of people.
 
-An answer is a line of annotations/human/<name>.jsonl, a file per person: {"item", "q", "answer", "comment", "seconds",
+An answer is a line of src/dataset_creation/annotations/human/<name>.jsonl, a file per person: {"item", "q", "answer", "comment", "seconds",
 "mode", "time"}. Only ids and clicks, no text of a document. A later line on the same question replaces an earlier one.
 ``q``: which question of the item: "grade", "leak", "expected", "open", "K1.stated", "K1.type", "K1.D1.leads".
 """
