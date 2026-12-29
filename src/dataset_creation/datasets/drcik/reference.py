@@ -35,7 +35,6 @@ from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Expectation, Found, found, still_open
 
 OPTIONS = ["increase", "stable", "decrease"]
-USE_CORPUS = False
 JUDGE_MAJORITY = True
 
 # the series (what the question asks "What will the <...> of" about) -> how documents name it

@@ -2,7 +2,7 @@
 passages step extract reads.
 
 The passages of a case are documents it already has, no search (shared/pool/documents.py): its own (the dataset's, any role) and the
-forecast-news articles stage articles selected for it, dated from the day the outcome became known (that of
+forecast-news articles stage articles chose for it by topic, dated from the day the outcome became known (that of
 stage reference), the articles up to ``days_after`` later. The date alone does not make a passage one about
 the outcome: step extract gives a 0 to one that is not.
 
@@ -89,8 +89,7 @@ def add_leads(w: Work, pool: Pool, cfg: dict) -> None:
     w.annotated = {i for x in leads_of(w.case, CAUSE) for i in x.doc_ids}
     w.events = events_before(w.case, before)
     if w.events:
-        found = pool.documents(w.case, *before_t0(w.case.t0, before, buffer))
-        w.documents_before = sum(bool(d.text) for d in found)
+        w.documents_before = len(pool.before(w.case, *before_t0(w.case.t0, before, buffer)))   # by date: no text is read
 
 
 def run(ctx, hooks: Hooks) -> State:

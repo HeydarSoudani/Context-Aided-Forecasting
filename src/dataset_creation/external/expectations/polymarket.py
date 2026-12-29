@@ -5,6 +5,7 @@ outcomes), in which matches.py looks for matches: far fewer requests than a sear
 (data_raw/expectations/polymarket/events.jsonl) and the daily prices of the outcomes they need
 (prices.jsonl). An outcome is known by its label: the group title in an event of several yes/no
 markets (its price is that of "yes"), the outcome's name in an event of one market.
+``event_prices``: every outcome of one event, for the datasets whose questions are markets (Polymarket, Forecast-Dojo).
 (The 88 questions WorldReasoner took from Polymarket are fetched by its own step complete, with the
 ``Client`` of this module: the one place that knows Polymarket's APIs.)
 """
@@ -32,7 +33,8 @@ PAGE = 100
 
 
 def slim(event: dict) -> dict:
-    """What is kept of an event: {id, slug, title, description, start, closed, outcomes: [{label, token, volume, won}]}."""
+    """What is kept of an event: {id, slug, title, description, start, closed, outcomes: [{label, token, volume, won}],
+    one_market: its outcomes are those of a single market}."""
     members = event.get("markets") or []
     title = (event.get("title") or "").strip()
     # "A vs. B" with side markets (method, rounds): the event is its main market, whose outcomes are A and B
@@ -53,7 +55,7 @@ def slim(event: dict) -> dict:
     closed = event.get("closedTime") or max((m.get("closedTime") or "" for m in members), default="") or event.get("endDate")
     return {"id": str(event["id"]), "slug": event.get("slug"), "title": title,
             "description": (event.get("description") or "").strip(), "start": day(event.get("startDate")),
-            "closed": day(closed), "outcomes": outcomes}
+            "closed": day(closed), "outcomes": outcomes, "one_market": len(members) == 1}
 
 
 class Client:
@@ -112,6 +114,24 @@ class Client:
 def stamp(d: str) -> int:
     """A day as Unix seconds (UTC midnight)."""
     return int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp())
+
+
+def event_prices(client: Client, event: dict, workers: int = 6) -> dict[str, list] | None:
+    """{outcome: [[day, price], ...]} of an event (``slim``), every day it was open; None when the API did not answer. The
+    outcomes nobody traded are left out. Of the two outcomes of one market only the first is asked: the other is its complement."""
+    asked = event["outcomes"][:1] if event["one_market"] else [o for o in event["outcomes"] if o["volume"] > 0 or o["won"]]
+
+    def one(outcome: dict) -> tuple[dict[str, float], str]:
+        return client.price_history(outcome["token"], stamp(event["start"]), stamp(event["closed"]) + DAY)
+    with ThreadPoolExecutor(workers) as pool:
+        got = list(pool.map(one, asked))
+    if any(status == "error" for _, status in got):
+        return None
+    prices = {o["label"]: [list(p) for p in sorted(points.items())] for o, (points, _) in zip(asked, got) if points}
+    if event["one_market"] and prices:
+        first, second = (o["label"] for o in event["outcomes"])
+        prices[second] = [[d, round(1 - p, 6)] for d, p in prices[first]]
+    return prices
 
 
 @lru_cache(maxsize=1)

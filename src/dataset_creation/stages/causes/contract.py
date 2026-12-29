@@ -4,7 +4,7 @@
     miss(case) -> Miss     how the miss is worded for the LLM steps: the question, the answer that came
                            true and the one that was expected (default: as they are)
     passages(case, docs, max_chars) -> list[Passage] | None   the passages to read in place of the default ones
-                           (None: the case's own documents and selected articles from the day the outcome
+                           (None: the case's own documents and the articles on its outcome from the day the outcome
                            was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's
                            documents; ``max_chars``: the longest passage (``max_doc_chars`` of the config)
 """

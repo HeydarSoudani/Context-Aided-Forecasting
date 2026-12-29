@@ -2,26 +2,26 @@
 
     python experiments/dataset_creation/build_dataset.py --stage questions                                          # the existing datasets
     python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
-    python experiments/dataset_creation/build_dataset.py --stage articles
-    python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 50 --llm-backend none
+    python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket --llm-backend none
     python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --llm-backend vllm
+    python experiments/dataset_creation/build_dataset.py --stage articles
     python experiments/dataset_creation/build_dataset.py --status
 
 --stage takes one stage, 'all', or a range 'from:to' (either end may be empty). --help lists the stages
 in order; the one list of them is dataset_creation/registry.py.
 
-questions retrieves and filters the questions of one source (--source); articles takes the cases of every source
-that questions has run for: run it again after questions. Both work on several datasets at once (the forecast-news download
-and the merged pool are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
-data_build/ has one folder per stage, numbered in run order (0_questions, 1_articles, 2_reference, ...).
+questions retrieves and filters the questions of one source (--source); reference keeps those whose y_hat and T0 are certain;
+articles takes the cases with a T0 of every dataset reference has run for: run it again after reference. questions and articles work on several datasets at once (the forecast-news download
+and the pool of articles are shared), each as a fixed sequence of numbered steps; --dataset is for the later stages.
+data_build/ has one folder per stage, numbered in run order (0_questions, 1_reference, 2_articles, ...).
 --days-before and --days-after say which days of a case every stage reads (dataset_creation/windows.py). The stages
-after articles can read fewer than the pool was built with, never more. The corpus of a case is made last, by stage
-corpus: the documents stage relevance judged.
+after articles can read fewer than the pool was built with, never more. Before T0 a case has every
+usable article of these days (by date only, no topic): fewer days, a smaller corpus.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
 (questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
 sample to read by hand (sample.jsonl; stage reference: one file per case, cases/), and its counts and config (funnel.json); stage articles,
-which changes no case, writes these once for all datasets at data_build/1_articles/. With --limit N questions
-draws N new questions from Polymarket, and a stage after articles takes the next N cases it has not done yet and adds them to its files.
+which changes no case, writes these once for all datasets at data_build/2_articles/. With --limit N questions
+draws N new questions from Polymarket, and a stage per dataset takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.
 """
 
@@ -71,9 +71,8 @@ def main() -> None:
     if drawing and args.limit is None:
         ap.error("--source polymarket needs --limit: how many new questions")
     if args.limit is not None and not drawing:
-        shared = [s for s in stages if s in registry.SHARED]
-        if shared:
-            ap.error(f"stage {' and '.join(shared)} always take{'s' if len(shared) == 1 else ''} every case: --limit is for the stages after articles, and for --source polymarket")
+        if "questions" in stages or stages == ["articles"]:   # in a range, articles takes what reference has done
+            ap.error(f"stage {'questions' if 'questions' in stages else 'articles'} always takes every case: --limit is for the stages per dataset, and for --source polymarket")
         if "human" in stages:   # its first sample would be drawn from these few cases, and kept
             ap.error("--limit is not for stage human, nor for a range with it: run the stages before it first. How much people check: --human-cases, --human-pairs and --human-articles")
     if (args.limit or 0) < 0:
@@ -101,21 +100,21 @@ def build_parser() -> argparse.ArgumentParser:
     stages = "\n".join(f"  {name:<10} {what}" for name, what in registry.STAGE_INFO.items())
     ap = argparse.ArgumentParser(description=__doc__, epilog=f"stages:\n{stages}", formatter_class=argparse.RawDescriptionHelpFormatter)
     # ── Stage ───────────────────────────────────────────────────────────────
-    ap.add_argument("--stage", default="all", help="questions, articles, reference, causes, relevance, corpus, human (in run order); 'all'; or a range 'from:to', e.g. reference:relevance")
+    ap.add_argument("--stage", default="all", help="questions, reference, articles, causes, relevance, corpus, human (in run order); 'all'; or a range 'from:to', e.g. reference:causes")
     ap.add_argument("--status", action="store_true", help="show how far every stage is; run nothing")
     ap.add_argument("--config", type=Path, default=CONFIG_DIR / "build_dataset.yaml", help="the config file")
     # ── Shared ──────────────────────────────────────────────────────────────
     ap.add_argument("--llm-backend", default="api", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: rules only, no LLM")
     ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
-    ap.add_argument("--limit", type=int, default=None, help="stage questions with --source polymarket: N new questions. The stages after articles, except human: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
+    ap.add_argument("--limit", type=int, default=None, help="stage questions with --source polymarket: N new questions. The stages per dataset, except human: the next N cases not done yet, added to the stage's files (default: all that are left; 0: only rewrite the files)")
     ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
-    ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="read the documents of so many days before: T1 (stage reference, which takes no T0 before that) or T0 (stage relevance: one LLM call per document and target; what it judges is the corpus of the case). Stages questions and articles take twice as many before T1")
-    ap.add_argument("--days-after", type=int, default=windows.AFTER, help="stage causes: read the selected articles of up to so many days after the outcome was known")
+    ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="how long before: T0 is at most so many days before the outcome was known (stage reference), and the corpus of a case is every usable article of so many days before T0 (stage articles: about 2,500 a day; stage relevance reads these). Stage questions downloads both, twice as many days")
+    ap.add_argument("--days-after", type=int, default=windows.AFTER, help="stages articles and causes: the articles on the outcome, up to so many days after it was known")
     # ── Questions ───────────────────────────────────────────────────────────
     ap.add_argument("--source", default=None, choices=list(registry.SOURCES), help="stage questions: the existing datasets, whole (default), or Polymarket, --limit N new questions at a time")
-    # ── Reference ───────────────────────────────────────────────────────────
-    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages after articles (questions and articles take several; all: those with cases)")
+    # ── Reference and the stages after it ───────────────────────────────────
+    ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages per dataset (questions and articles take several; all: those with cases)")
     # ── Causes ──────────────────────────────────────────────────────────────
     ap.add_argument("--max-causes", type=int, default=3, help="stage causes: at most this many causes per case, and per passage read")
     ap.add_argument("--max-developments", type=int, default=2, help="stage causes: at most this many developments per cause (0: none)")
@@ -135,14 +134,15 @@ if __name__ == "__main__":
 # ============================================================================
 
 #   python experiments/dataset_creation/build_dataset.py --stage questions
-#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # then stage articles again
-#   python experiments/dataset_creation/build_dataset.py --stage articles --days-before 120 --days-after 30
+#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # then the stages reference and articles again
 
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --limit 0 --quiet
+
+#   python experiments/dataset_creation/build_dataset.py --stage articles --days-before 30 --days-after 30
 
 #   python experiments/dataset_creation/build_dataset.py --stage human --human-pairs 40 --human-articles 10   # draws the sample; larger numbers add to it
 #   python experiments/dataset_creation/build_dataset.py --stage human                                         # keeps the sample, writes the report

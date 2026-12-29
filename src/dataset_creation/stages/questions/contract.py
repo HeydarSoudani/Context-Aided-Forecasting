@@ -7,6 +7,7 @@
                   load(cfg) -> (cases, documents)    step 2: the release as it is, in our format
                   market_id(case) -> str | None      optional, of a dataset with questions from Polymarket: the event or
                                                      market a case is about, so that it is not drawn again
+                  unusable(case, cfg) -> str | None  optional, step check: why a case clearly cannot be used for Task 2
     A dataset that is drawn, not taken whole (polymarket), has in questions.py, in the place of ``download``:
                   retrieve(cfg, say) -> (events, counts)         what is there, and passes the rules
                   draw(events, limit, taken, cfg, say) -> dict   adds ``limit`` of them to those drawn; the counts.
@@ -15,6 +16,7 @@
         DEFAULTS                                     its options (``datasets.<name>.questions.complete`` of
                                                      the config goes over them); ``enabled`` is one
         FETCHES = False                              optional: nothing is fetched, only ``apply`` runs
+        WAYBACK = False                              optional: it fetches, but not from the Wayback Machine
         fetch(cases, docs, opts, budget, online) -> dict   everything that needs our forecast-news download
                                                      or the network; resumable; its metrics, with ``finished``
         apply(cases, docs)                           what was recovered so far, into the loaded cases
@@ -59,6 +61,10 @@ def draw(dataset: str):
 
 def market_id(dataset: str) -> Callable | None:
     return getattr(registry.module(dataset, "questions"), "market_id", None)
+
+
+def unusable(dataset: str) -> Callable | None:
+    return getattr(registry.module(dataset, "questions"), "unusable", None)
 
 
 def complete(dataset: str) -> ModuleType | None:

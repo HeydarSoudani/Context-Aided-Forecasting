@@ -1,17 +1,15 @@
-"""Stage questions: its closing table (``table``), its part of ``--status`` (``status``), and step 7, write
+"""Stage questions: its closing table (``table``), its part of ``--status`` (``status``), and the step write
 (``write``): the stage's files, in data_build/0_questions/<dataset>/.
 
-    cases.jsonl      the valid cases
-    removed.jsonl    the removed cases, each with its reason
-    documents.jsonl  the documents of all loaded cases, each once (those of removed
-                     cases too: they are still material of the pool)
+    cases.jsonl      every case; one that cannot be used for Task 2 has the reason (``task2_excluded``)
+    documents.jsonl  their documents, each once
     sample.jsonl     cases to read by hand
-    funnel.json      counts, removals, metrics, and the config the stage ran with
+    funnel.json      counts, exclusions, metrics, and the config the stage ran with
 
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
-dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case. On
-the removals: cases removed per split. From the other steps: ``forecast_news``, ``complete``.
+dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case.
+Cases left for Task 2 per split. From the other steps: ``forecast_news``, ``complete``.
 ``events``, ``draw`` (Polymarket).
 ``release``: where the release comes from and its licence.
 
@@ -89,17 +87,14 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
     }
 
 
-def write(ctx: StageContext, cases: list[Case], docs: list[Doc], kept: list[Case], removed: list[tuple[Case, str]],
-        extra: dict, used: dict) -> StageResult:
+def write(ctx: StageContext, cases: list[Case], docs: list[Doc], extra: dict, used: dict) -> StageResult:
     """``extra``: the metrics of the other steps; ``used``: the config they ran with."""
-    ctx.write_output(kept)
-    ctx.write_removed(removed)
+    ctx.write_output(cases)
     ctx.write_documents(docs)
     m = metrics(cases, docs, registry.dataset(ctx.dataset).INFO)
-    m["removed_by_split"] = dict(Counter(c.split for c, _ in removed))
+    m["task2_by_split"] = dict(Counter(c.split for c in ctx.eligible(cases)))
     m.update({k: v for k, v in extra.items() if v is not None})
-    result = ctx.result(cases, kept, removed=Counter(reason for _, reason in removed), metrics=m)
-    result.task2_in = len(cases)   # every loaded case is a candidate: step check has already marked those without an answer
+    result = ctx.result(cases, cases, metrics=m)
     result.config = {"splits": ctx.cfg.get("splits"), **used}
     return result
 
@@ -108,14 +103,14 @@ def table(run) -> None:
     rows = []
     for dataset in run.contexts:
         if dataset in run.failed:
-            rows.append([dataset, "FAILED", "", "", "", "", run.failed[dataset].split(":")[0]])
+            rows.append([dataset, "FAILED", "", "", "", run.failed[dataset].split(":")[0]])
             continue
         s, m = run.summaries[dataset], run.summaries[dataset]["metrics"]
         done = m.get("complete")
-        rows.append([dataset, s["cases"]["in"], s["cases"]["out"], s["task2"]["out"], m["documents"]["n"], m["documents"]["with_text"],
+        rows.append([dataset, s["cases"]["out"], s["task2"]["out"], m["documents"]["n"], m["documents"]["with_text"],
                      "-" if done is None else "off" if not done["enabled"] else "finished" if done["finished"]
                      else "NOT finished"])
-    console.table(["dataset", "cases", "kept", "task 2", "documents", "with text", "complete"], rows)
+    console.table(["dataset", "cases", "task 2", "documents", "with text", "complete"], rows)
 
 
 def status(config, overrides: dict) -> None:
@@ -127,7 +122,7 @@ def status(config, overrides: dict) -> None:
         if not ctx.paths.stage_file("questions").is_file():
             continue
         cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("questions"))]
-        days.update(external.days_of(cases, ctx.cfg))
+        days.update(external.days_of(ctx.eligible(cases), ctx.cfg))
         module = contract.complete(dataset)
         if module is not None:
             docs = list(ctx.read_documents().values())

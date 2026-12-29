@@ -2,9 +2,9 @@
 
 A stage is a module of ``stages/``. Two kinds:
   - ``questions`` and ``articles`` run once over several datasets (``run_all(run)``): questions over those of one
-    source (``SOURCES``), articles over all that have cases. The forecast-news download and the merged pool are
-    shared, so one dataset cannot be built alone;
-  - the later stages run per dataset (``run(ctx)``).
+    source (``SOURCES``), articles over all that stage reference has worked on. The forecast-news download and the
+    pool of articles are shared, so one dataset cannot be built alone;
+  - the others run per dataset (``run(ctx)``).
 
 A dataset is a package of ``datasets/``: the modules of each stage it takes part in
 (``questions.py``, ``reference.py``, ...), each written against that stage's contract
@@ -29,8 +29,8 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved, filtered, in our format",
-    "articles": "stage 1: the articles the later stages read, selected with the question only (writes no cases)",
-    "reference": "stage 2: y_hat, T0, y != y_hat",
+    "reference": "stage 1: y_hat, T0, y != y_hat; only what is certain goes on",
+    "articles": "stage 2: for the cases with a T0, every article of the days before it, by date only, and those on the outcome after it (writes no cases)",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
     "corpus": "stage 5: the corpus of each case: the documents stage relevance judged",
@@ -40,7 +40,7 @@ STAGES = tuple(STAGE_INFO)
 SHARED = ("questions", "articles")   # run over several datasets at once
 # Stages that write nothing per case: their output is shared and sits at their folder's root only, and
 # the next stage reads what the stage before them wrote. Stage articles changes no case: it builds the
-# merged pool and records each case's coverage in 1_articles/coverage.jsonl.
+# pool and records each case's coverage in 2_articles/coverage.jsonl.
 NO_CASES = ("articles",)
 
 

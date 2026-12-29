@@ -10,9 +10,10 @@ The 88 Polymarket questions:
 
 A market says what traders expected each day, so its prices are the expectations (one a day, daily):
 
-  1. timeline   each day of the market, up to T1 - min_gap_days: the favourite outcome (the highest
-                price; prices carried forward on days an outcome has none) and its price. A day with
-                two outcomes at the top price has no favourite.
+  1. timeline   each day of the market, up to min_gap_days before the outcome was known (``known``: the day the
+                price of y settled, or T1): the favourite outcome (the highest
+                price; prices carried forward on days an outcome has none) and its price. A day whose
+                highest price is not over 0.5, or is that of two outcomes, has no favourite.
                 Cumulative markets ("by <date>", "at least <x>"; ``ladder_view``) have no favourite
                 option: a day's expectation is the market's midpoint, the narrowest option priced
                 above 0.5 (the earliest date, the highest threshold), or "none of them" ("after
@@ -23,7 +24,7 @@ A market says what traders expected each day, so its prices are the expectations
   2. impossible no_market_prices            the market has no daily prices
                 several_answers             several options won and they are not a ladder ("what will
                                             pass?"): there is no single y
-                market_opened_too_late      no price up to T1 - min_gap_days: no day can be T0
+                market_opened_too_late      no price up to min_gap_days before that: no day can be T0
                 answer_disagrees_with_market   the closing favourite is not y: a label to check, not a
                                             miss (stage questions already takes the market's answer)
 
@@ -111,7 +112,14 @@ def market_view(case: Case, tl, y: str) -> list[tuple]:
     how = (m.get("resolved") or {}).get("how") or ""
     if how.startswith("ladder_"):
         return ladder_view(tl, case.options, y, how, m.get("start"))
-    return [(d, f, p, f is not None and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
+    return [(d, f if p > markets.CLEAR else None, p, f is not None and p > markets.CLEAR and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
+
+
+def known(case: Case) -> str | None:
+    m = case.meta.get("market") or {}
+    if case.meta.get("origin") != "polymarket" or not m.get("prices") or not case.t1:
+        return case.t1
+    return markets.known_of(m["prices"], values.normalize(case.answer, case.answer_type, case.options), case.t1)
 
 
 def earliest_outcome(case: Case) -> str | None:
@@ -140,7 +148,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     is_ladder = how.startswith("ladder_")
     if how == "several_answers":
         return impossible("several_answers", **info)
-    tl = timeline(prices, shift(case.t1, -int(cfg["min_gap_days"])))
+    tl = timeline(prices, shift(known(case), -int(cfg["min_gap_days"])))
     if not tl:
         return impossible("market_opened_too_late", **info)
     if not is_ladder and close_sum > SEVERAL_SUM:

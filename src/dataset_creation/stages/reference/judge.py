@@ -19,7 +19,7 @@ documents.
   the cases     every case the rules did not call impossible, for which the dataset words a question
                 (``judge_question``, contract.py; default: the case's own): the open ones, and those
                 the rules found
-  the passages  the case's candidate documents (candidates.py: its own and the selected articles,
+  the passages  the case's candidate documents (candidates.py: its own and the articles of step search,
                 dated before the outcome was known, with an expectation word, that the dataset
                 reads for the case: ``judge_reads``)
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
@@ -159,7 +159,7 @@ def prepare(state: State) -> list[tuple[Work, list[Passage]]]:
     known = {w.case.case_id: w.known for w, _ in asked}
     # which documents to read first, from the annotations: used by code only, the judge is not told
     leads = {w.case.case_id: leads_of(w.case, EXPECTATION) for w, _ in asked}
-    with Pool([w.case for w, _ in asked], state.docs, state.selected) as pool:
+    with Pool([w.case for w, _ in asked], state.docs, state.articles) as pool:
         picked, state.steps["judge"]["candidates"] = candidates.gather(
             [blind(w.case) for w, _ in asked], pool, state.cfg, hooks, known, leads)
     out = []

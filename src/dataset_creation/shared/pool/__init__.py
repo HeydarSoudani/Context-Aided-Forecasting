@@ -1,6 +1,6 @@
-"""The merged pool, read. A stage after articles and a dataset read it through these modules only, never through those that
-build it (stages/articles/).
+"""The articles of the cases, read. Every stage and dataset reads them through these modules only, never through those that
+write them (stages/articles/, stages/reference/search.py).
 
-    store.py       its files in data_build/1_articles/, and the text of a document
+    store.py       the files, and the text of a document
     documents.py   the documents of a case between two days
 """

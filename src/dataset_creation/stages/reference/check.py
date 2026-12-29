@@ -8,7 +8,10 @@
                         dataset fixes, the end of the history, can be the same day: Dr-CiK has series
                         of seconds and minutes), or y_hat is dated after T0
 
-Step select already works by these rules, so a case that fails one here points to an error in a
+  dates_conflict        a passage the judge read reports the outcome on T0 or before it, for a case the rules found: the
+                        day the outcome became known is not certain
+
+Step select already works by the first four, so a case that fails one of them here points to an error in a
 dataset's rules or judge, not to a property of the case; it is excluded and counted all the same.
 A case that passes gets its ``reference`` (y_hat) and ``deviation``, and what is recorded about its T0.
 
@@ -48,6 +51,9 @@ def run(state: State) -> None:
         case, day, info = w.case, w.day, w.case.meta["reference"]
         e = day.expectation
         deviation, broken = check(day, w.days, case.t0, w.y, w.answer_type, w.known, cfg, fixed)
+        reported = w.judge.info.get("outcome_reported_from") if w.judge is not None else None
+        if not broken and not fixed and reported and reported <= case.t0:
+            broken = "dates_conflict"
         if broken:
             case.t0 = None
             state.exclude(case, broken)
@@ -55,11 +61,12 @@ def run(state: State) -> None:
         case.deviation = deviation
         case.reference = Reference(value=day.value, kind=e.kind, doc_id=e.doc_id, quote=e.quote, date=e.date,
                                    probability=e.probability, source=e.source, holder=e.holder)
-        pre, post = select.counts(state.dates[case.case_id], case.t0, case.t1 or w.known, cfg, fixed)
-        info.update(support=round(day.support, 3) if day.support is not None else None,
-                    pre=pre, post=post, **hooks.report(case, case.t0, w.days, cfg))
+        info.update(support=round(day.support, 3) if day.support is not None else None, **hooks.report(case, case.t0, w.days, cfg))
+        if w.part == "judge":
+            info.update(statements=day.statements, single_statement=day.statements == 1)
         if w.judge is not None and w.part == "rules":
             view, n = select.judge_view(w, case.t0, cfg, fixed)
             info["judge"].update(at_t0=view, statements_at_t0=n, agrees=None if view is None else values.compare(view, day.value, w.answer_type, cfg)[0] is None)
         state.kept.append(case)
+        state.kept_works.append(w)
     state.steps["check"] = {"cases": len(state.chosen), "pass": len(state.kept)}

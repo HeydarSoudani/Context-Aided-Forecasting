@@ -1,6 +1,6 @@
 """What a stage gets: its dataset, config, paths, and the cases of the stage before it.
 
-Stage questions removes the invalid cases and writes the others (cases.jsonl). A later stage never writes
+Stage questions writes the cases (cases.jsonl). A later stage never writes
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
 ``write_rows``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
@@ -8,7 +8,7 @@ marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligi
 exclusion is final: when a stage that ran again excludes a case, the row a later stage wrote about it
 before is not used. A stage before this one that worked on files that have changed since is named in a warning.
 
-A stage after articles can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
+A stage that runs per dataset can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
 done yet (no row of theirs in its file), in the order of questions, and adds them to what is done; without
 --limit it takes all that are left, with ``--limit 0`` none. The run works on the done cases again with
 the new ones and writes its files whole, so they always describe every case done so far, by one version
@@ -91,11 +91,6 @@ class StageContext:
         self.written = cases
         return write_jsonl(self.paths.stage_file(self.stage), rows)
 
-    def write_removed(self, removed: list[tuple[Case, str]]) -> int:
-        """The cases a stage removed, each with its reason (not read by later stages)."""
-        return write_jsonl(self.paths.stage_dir(self.stage) / "removed.jsonl",
-                           ({"reason": reason, "case": c.to_dict()} for c, reason in removed))
-
     def write_documents(self, docs: Iterable[Doc]) -> int:
         return write_jsonl(self.paths.docs_file(self.stage), (d.to_dict() for d in docs))
 
@@ -108,15 +103,14 @@ class StageContext:
         """Take a case out of Task 2 at this stage; it stays a Task-1 case."""
         case.task2_excluded = f"{self.stage}/{reason}"
 
-    def result(self, cases_in: list[Case], cases_out: list[Case], removed: Counter | None = None,
-               metrics: dict | None = None) -> StageResult:
+    def result(self, cases_in: list[Case], cases_out: list[Case], metrics: dict | None = None) -> StageResult:
         """The stage's funnel entry, counted from what it read and wrote."""
         prefix = f"{self.stage}/"
         excluded = Counter(c.task2_excluded[len(prefix):] for c in cases_out
                            if c.task2_excluded and c.task2_excluded.startswith(prefix))
         # cases_in may be the very objects the stage has marked since: its own exclusions came in eligible
         task2_in = sum(c.task2_excluded is None or c.task2_excluded.startswith(prefix) for c in cases_in)
-        return StageResult(n_in=len(cases_in), n_out=len(cases_out), removed=removed or Counter(),
+        return StageResult(n_in=len(cases_in), n_out=len(cases_out),
                            task2_in=task2_in, task2_out=len(self.eligible(cases_out)),
                            excluded=excluded, metrics=metrics or {})
 

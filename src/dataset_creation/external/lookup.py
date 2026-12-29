@@ -1,8 +1,8 @@
 """When two documents are the same, and looking documents up by URL in our forecast-news download (no
 network, so it runs first).
 
-``url_key``, else ``text_key``: two documents with the same key are one. Used to drop duplicates from the
-merged pool and to find a dataset's document in forecast-news.
+``url_key``, else ``text_key``: two documents with the same key are one. Used to group the copies in the
+pool and to find a dataset's document in forecast-news.
 
 ``scan`` reads the URL column of each day's files and calls back for every article whose URL
 (without tracking parameters, ``url_key``) is wanted. ``Memo`` remembers which

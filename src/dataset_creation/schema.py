@@ -6,8 +6,8 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 (pipeline/context.py).
 
     questions  case_id .. intermediate, meta; the documents
-    articles   nothing: a case's coverage is in 1_articles/coverage.jsonl, and later stages do not get it
     reference  reference, t0, deviation, meta["reference"]
+    articles   nothing: a case's coverage is in 2_articles/coverage.jsonl, and later stages do not get it
     causes     causes, with their developments
     relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
     corpus     meta["corpus"]: the counts of its corpus, which is pre_t0_doc_ids
@@ -33,8 +33,8 @@ ANSWER_TYPES = ("binary", "mcq", "multi", "entity", "numeric", "range", "timefra
 #   unlabelled   attached to the case without a relevance label
 ROLES = ("outcome", "supporting", "distractor", "unlabelled")
 
-# Version of the rule of ``Doc.available``: results that depend on documents' dates (the forecast-news
-# selection, the selection recall's lookup) record it, and are made again when it changes.
+# Version of the rule of ``Doc.available``: results that depend on documents' dates (the search in
+# forecast-news, the pool) record it, and are made again when it changes.
 # 2: a publication date later than the crawl date is ignored.
 DATE_RULE = 2
 
@@ -163,7 +163,7 @@ class Case:
     case_id: str                   # "<dataset>/<split>/<source id>"
     dataset: str
     split: str
-    question: str                  # empty when the dataset has none (the case is then removed)
+    question: str                  # empty when the dataset has none (the case then leaves Task 2)
     answer: str                    # y, the outcome at T1 (a JSON list for time_series)
     answer_type: str = ""          # one of ANSWER_TYPES
     options: list[str] = field(default_factory=list)   # mcq / range / binary choices

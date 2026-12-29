@@ -1,11 +1,14 @@
-"""Companies' own revenue guidance for the current quarter, quoted from ReFoRM's part of the merged pool.
+"""Companies' own revenue guidance for the current quarter, quoted from the documents of ReFoRM's cases.
 
 Nvidia, Meta and Amazon give a figure or a range for the next quarter with every report; reports, call
-transcripts, filings and news that repeat it are in the pool. One pass over ReFoRM's documents and the articles its cases
-selected (not what other datasets brought: y_hat would change with them) finds the sentences in documents that name the company in their title, in a form only guidance has: a range of
+transcripts, filings and news repeat it. One pass over ReFoRM's own documents and the articles stage reference found for its
+cases (stages/reference/search.py) finds the sentences in documents that name the company in their title, in a form only guidance has: a range of
 total revenue (Meta, Amazon), "$X billion, plus or minus 2%" (Nvidia). Revenue of a part of the company
-or of a full year is left out. The result is kept for the present version of this part (1_articles/guidance/<version>.jsonl).
+or of a full year is left out. The result is kept while these files stay the same (1_reference/reform/guidance.json).
 A single article can be wrong or late: ``of_quarter`` takes the range most documents give.
+
+Guidance is given with the results of the quarter before, some 85 to 110 days before those it is about. With fewer
+``--days-before`` than that, it is too early to be T0 (``t0_too_early``, stages/reference/select.py).
 """
 
 import re
@@ -13,8 +16,10 @@ from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
-from dataset_creation.shared.pool.store import POOL_ROOT, Texts, ids_of, part_version, pool_index
-from utils.io import iter_jsonl, write_jsonl
+from dataset_creation.external.lookup import text_key
+from dataset_creation.schema import Doc
+from dataset_creation.shared.pool.store import own_documents_file, search_dir, search_files
+from utils.io import file_signature, iter_jsonl, read_json, write_json
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),
              "AMZN": re.compile(r"\bamazon|\bamzn", re.I)}
@@ -49,32 +54,41 @@ def _find(text: str, company: str) -> dict | None:
     return None
 
 
+def _documents():
+    """(id, day, title, text) of ReFoRM's own documents, then of the articles found for its cases that are no copy of one."""
+    seen = set()
+    for raw in iter_jsonl(own_documents_file("reform")):
+        doc = Doc(**raw)
+        seen.add(text_key(doc.text))
+        yield doc.doc_id, doc.available, doc.title, doc.text
+    for path in search_files("reform"):
+        for row in iter_jsonl(path):
+            key = text_key(row["content"])
+            if key not in seen:
+                seen.add(key)
+                yield row["id"], row["date"], row["title"], row["content"]
+
+
 def _scan() -> list[dict]:
-    index, out = pool_index(ids_of("reform")), []
-    texts = Texts(index)
-    for doc_id, entry in index.items():
-        companies = [company for company, name in COMPANIES.items() if name.search(entry.title or "")]
-        row = texts.row(doc_id) if companies else {}
-        for company in companies if row.get("date") else ():
-            hit = _find(row["content"], company)
+    out = []
+    for doc_id, day, title, text in _documents():
+        for company, name in COMPANIES.items():
+            hit = _find(text, company) if day and name.search(title or "") else None
             if hit:
-                out.append({"company": company, "date": row["date"], "doc_id": doc_id, "title": row["title"], **hit})
-    texts.close()
+                out.append({"company": company, "date": day, "doc_id": doc_id, "title": title, **hit})
     return sorted(out, key=lambda r: (r["company"], r["date"], r["doc_id"]))
 
 
 @lru_cache(maxsize=1)
 def statements() -> list[dict]:
-    """Every guidance statement of ReFoRM's part of the pool: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
-    version = part_version("reform")
-    if version is None:
-        return []
-    path = POOL_ROOT / "guidance" / f"{version}.jsonl"
-    if not path.is_file():
-        write_jsonl(path, _scan())
-        for old in set(path.parent.glob("*.jsonl")) - {path}:   # of a pool that is no more
-            old.unlink(missing_ok=True)
-    return list(iter_jsonl(path))
+    """Every guidance statement: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
+    files = {f.name: file_signature(f) for f in (own_documents_file("reform"), *search_files("reform")) if f.is_file()}
+    path = search_dir("reform").parent / "guidance.json"
+    kept = read_json(path) if path.is_file() else {}
+    if kept.get("files") != files:
+        kept = {"files": files, "statements": _scan() if files else []}
+        write_json(path, kept)
+    return kept["statements"]
 
 
 def of_quarter(company: str, end: str) -> list[dict]:

@@ -48,9 +48,13 @@ def prices(row: dict) -> dict[str, list]:
     return out
 
 
-def never_wrong(market: dict[str, list], answer: str) -> bool:
-    """Was there no forecast date with a clear favourite that was not the outcome? As the rules of stage reference see it."""
-    return all(favourite in (None, answer) or price <= markets.CLEAR for _, favourite, price, _ in markets.timeline(market, "9999-12-31"))
+def unusable(case: Case, cfg: dict) -> str | None:
+    """Of a case with daily prices (complete.py): was the market never clearly wrong? As stage reference will see it."""
+    market = case.meta["market"]
+    if not market.get("daily"):
+        return None
+    why = markets.missed(market["prices"], case.answer, case.t1, cfg["reference"], strict=not market["one_market"])[2]
+    return "never_clearly_wrong" if why in ("expectation_right_throughout", "no_prevailing_view") else None
 
 
 def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
@@ -83,7 +87,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 "tags": meta["tags"],
                 "series": key if asked[key] > 1 else None,
                 "also_in": "worldreasoner" if row["event_id"] in shared else None,
-                "never_wrong": never_wrong(market, answer),   # read by stage articles (articles.skip_never_wrong)
                 "market": {"slug": row["slug"], "prices": market},
             },
         ))

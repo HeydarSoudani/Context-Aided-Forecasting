@@ -6,24 +6,22 @@ which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
 We do not copy the whole corpus. Stage questions downloads the parquet files of the days the cases
-need (``days_needed``: the union of the days stage articles selects from, windows.py, over the
-dated datasets) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``external/lookup.py``). Stage articles chooses from these days the
-articles that enter the merged pool (``stages/articles/select.py``).
+need (``days_needed``: the union of their days, windows.py) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
+own documents up in them (``external/lookup.py``). What of them is usable, and the
+search among them: ``news_search.py``.
 """
 
 import json
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Iterable, Iterator
 
+from dataset_creation import windows
 from dataset_creation.schema import Doc
 from utils import console
 from utils.paths import CORPUS_ROOT
 
 HF_REPO = "shash42/forecast-news"
 INFO = {"hf_repo": HF_REPO, "license": "Apache-2.0", "first_day": "2016-08-26", "last_day": "2026-09-30"}
-FIRST_DAY, LAST_DAY = date.fromisoformat(INFO["first_day"]), date.fromisoformat(INFO["last_day"])
 ROOT = CORPUS_ROOT / "forecast-news"
 ABSENT_FILE = ROOT / "not_in_repository.json"   # days the repository does not have (gaps in the crawl)
 COLUMNS = ["id", "title", "source", "date", "date_publish", "url", "content"]
@@ -35,9 +33,7 @@ def _iso(d) -> str | None:
 
 def days_between(start: str, end: str) -> list[str]:
     """Every day in [start, end], clipped to the corpus's own range."""
-    a = max(date.fromisoformat(start), FIRST_DAY)
-    b = min(date.fromisoformat(end), LAST_DAY)
-    return [(a + timedelta(n)).isoformat() for n in range((b - a).days + 1)]
+    return windows.days_between(max(start, INFO["first_day"]), min(end, INFO["last_day"]))
 
 
 def days_needed(spans: Iterable[tuple[str, str]]) -> list[str]:

@@ -1,15 +1,15 @@
 """The funnel: what a stage did to the cases of one dataset, in
 data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage articles, which
-writes nothing per case, keeps one file for all datasets, data_build/1_articles/funnel.json: {dataset: entry}.
+writes nothing per case, keeps one file for all datasets, data_build/2_articles/funnel.json: {dataset: entry}.
 
 An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
            ``progress``, how far a stage after articles is (cases on the way to Task 2: done before the
            run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after articles (not human),
-           the version of the merged pool it worked on, for this dataset: a stage whose version is
+           the version of the pool it worked on, for this dataset: a stage whose version is
            no longer the pool's is stale too
-  cases    read (``in``), written (``out``), and removed by reason (only questions removes cases)
+  cases    read (``in``) and written (``out``): no stage removes a case, it only leaves Task 2
   task2    eligible in, eligible out, and excluded by reason at this stage: a second count, because a
            case can leave Task 2 and stay in Task 1
   the stage's own numbers (its docstring lists them): ``metrics``, or blocks with names of its own
@@ -28,14 +28,13 @@ from statistics import quantiles
 from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.registry import NO_CASES, writers_before
 from utils.paths import BUILD_ROOT
-from utils.io import file_signature, read_json, write_readable
+from utils.io import file_signature, iter_jsonl, read_json, write_readable
 
 
 @dataclass
 class StageResult:
     n_in: int                                            # cases read
     n_out: int                                           # cases written
-    removed: Counter = field(default_factory=Counter)    # reason -> cases not written
     task2_in: int = 0                                    # Task-2-eligible cases read
     task2_out: int = 0                                   # Task-2-eligible cases written
     excluded: Counter = field(default_factory=Counter)   # reason -> cases this stage took out of Task 2
@@ -62,7 +61,7 @@ def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path
             **({"pool_version": pool_version(dataset)} if uses_pool(stage) else {}),
             **({"progress": progress} if progress else {}),
         },
-        "cases": {"in": result.n_in, "out": result.n_out, "removed": dict(result.removed.most_common())},
+        "cases": {"in": result.n_in, "out": result.n_out},
         "task2": {"in": result.task2_in, "out": result.task2_out, "excluded": dict(result.excluded.most_common())},
         **({"metrics": result.metrics} if result.metrics or not result.sections else {}),
         **result.sections,
@@ -86,16 +85,21 @@ def pool_of(dataset: str) -> dict:
 
 
 def pool_version(dataset: str) -> str | None:
-    """The version of the dataset's part of the merged pool, as it is now."""
+    """The version of the dataset's part of the pool, as it is now."""
     return pool_of(dataset).get("version")
 
 
 def cases_signature(paths: DatasetPaths) -> str:
-    """A hash of what stage questions wrote of a dataset: its cases and documents."""
+    """A hash of what the pool is built for: a dataset's cases and documents (stage questions), and which cases have
+    a T0, which one, and the day their outcome was known (stage reference)."""
     h = hashlib.sha1()
     for path in (paths.stage_file("questions"), paths.docs_file("questions")):
         h.update(path.read_bytes() if path.is_file() else b"-")
         h.update(b"\x1e")
+    rows = paths.stage_file("reference")
+    for row in iter_jsonl(rows) if rows.is_file() else ():
+        if row["task2_excluded"] is None:
+            h.update(f"{row['case_id']}\t{row['t0']}\t{row['known']}\n".encode())
     return h.hexdigest()[:12]
 
 
@@ -110,7 +114,7 @@ def check_pool(paths: DatasetPaths) -> None:
 
 
 def uses_pool(stage: str) -> bool:
-    """The stages after articles work on the merged pool; human does not: it keeps a copy of every text it shows."""
+    """The stages after articles work on the pool; human does not: it keeps a copy of every text it shows."""
     return STAGES.index(stage) > STAGES.index("articles") and stage != "human"
 
 

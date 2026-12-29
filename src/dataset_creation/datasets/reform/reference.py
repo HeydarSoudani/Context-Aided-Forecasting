@@ -8,7 +8,7 @@ each about a figure somebody publishes expectations of:
                                                  gasoline without one: the EIA
     PCE prices                                   the Cleveland Fed's daily nowcast
     WTI, Brent, natural gas, diesel              the EIA's Short-Term Energy Outlook of the target month
-    revenue of Nvidia, Meta, Amazon              the company's own guidance, quoted from the corpus
+    revenue of Nvidia, Meta, Amazon              the company's own guidance, quoted from documents (guidance.py)
 
 The others (yields, indices, spreads, volatility, other macro series, the other companies) are open.
 

@@ -1,10 +1,14 @@
 """Stage relevance, step prepare: the documents to judge against each target of a case.
 
-They are all the documents of the case (shared/pool/documents.py: its own and the articles stage articles selected for it)
+They are all the documents of the case (shared/pool/documents.py: its own and every article of the pool)
 from T0 - ``days_before`` to T0 - ``buffer_days``, each with every target. Those the dataset marks as reporting the
 outcome are never among them. Copies are judged once, the earliest; the others are kept with it (``Pair.copies``),
 since a copy of a gold document is as good an answer. A dataset whose documents are available by design (Dr-CiK)
 has these only, whatever their dates.
+
+With a corpus chosen by date a case can have tens of thousands of documents, and every one of them with every target is a call
+of the LLM. How this stage is to choose what to judge of them is not decided yet. Until then it stops before any call when
+a case has more than ``max_pairs_per_case``.
 
 The judge reads the whole text up to ``max_doc_chars``, else the paragraphs with the most words of the target.
 """
@@ -26,6 +30,17 @@ def pairs(case: Case, documents: list[Document], cfg: dict) -> list[Pair]:
             for t in case.targets() for words in (content_words(t.text),) for d in documents]
 
 
+def check_size(found: list[tuple[Case, int]], most: int) -> None:
+    """Raises when a case has more pairs of a target and a document than ``most``. ``found``: the cases, with their documents."""
+    pairs_of = {case.case_id: len(case.targets()) * n for case, n in found}
+    over = {i: n for i, n in pairs_of.items() if n > most}
+    if over:
+        raise RuntimeError(f"{len(over)} of {len(pairs_of)} cases have more than {most:,} pairs of a target and a document "
+                           f"(all cases: {sum(pairs_of.values()):,}, one LLM call each). The corpus is chosen by date only, and which of its "
+                           "documents this stage judges is not decided yet. For a small test: fewer --days-before; the limit: "
+                           "relevance.max_pairs_per_case")
+
+
 def run(ctx) -> State:
     cfg = ctx.cfg["relevance"]
     first, last = int(cfg["days_before"]), int(cfg["buffer_days"])
@@ -38,8 +53,9 @@ def run(ctx) -> State:
     judged, n_copies, without_document = Counter(), 0, 0
     bar = console.step_bar(len(todo), "the documents before T0", unit="case")
     with bar, open_pool(ctx, [w.case for w in todo]) as pool:
-        for w in todo:
-            found = pool.documents(w.case, *before_t0(w.case.t0, first, last))
+        of_case = [pool.before(w.case, *before_t0(w.case.t0, first, last)) for w in todo]
+        check_size([(w.case, len(found)) for w, found in zip(todo, of_case)], int(cfg["max_pairs_per_case"]))
+        for w, found in zip(todo, of_case):
             documents = [d for d in found if d.text]
             w.pairs = pairs(w.case, documents, cfg)
             judged.update(d.source for d in documents)

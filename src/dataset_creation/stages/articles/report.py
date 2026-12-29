@@ -2,39 +2,35 @@
 
 from pathlib import Path
 
-from dataset_creation import registry
 from dataset_creation.external import forecast_news
+from dataset_creation.pipeline import runner
+from dataset_creation.pipeline.paths import with_reference
 from dataset_creation.shared.pool import store
-from dataset_creation.stages.articles import build, select
-from dataset_creation.windows import Days
+from dataset_creation.stages.articles import build
 from utils import console
-from utils.yaml_config import load_config
 
 
-def options(config: Path) -> dict:
-    """``articles`` of the config's defaults (the pool is shared: a dataset only sets ``select``)."""
-    return load_config(config, registry.DATASETS[0])["articles"]
+def searched(found: dict) -> str:
+    return (f"{found['articles']:,} articles on the outcomes of {found['cases']:,} cases, from {found['months']} months"
+            f" ({found['searched_now']} searched now)")
 
 
 def built(manifest: dict, how: str) -> str:
     parts = ", ".join(f"{name} {p['documents']:,}" for name, p in manifest["parts"].items())
-    return f"{how}: version {manifest.get('version')}, {manifest['documents']:,} documents ({parts}) in {store.POOL_FILE}"
+    return f"{how}: version {manifest['version']}, {manifest['documents']:,} documents ({parts}) in {store.POOL_FILE}"
 
 
 def coverage(summary: dict) -> str:
     """One dataset's coverage, from its funnel entry."""
     m = summary["metrics"]
-    total = m["coverage_total"]
-    recall_text = "; ".join(f"{role} {r['found']:,}/{r['in_forecast_news']:,}" + (f" ({r['recall']:.0%})" if r["recall"] is not None else "")
-                            for role, r in (m["selection_recall"] or {}).items())
-    missing = m["missing_days"]
-    return (f"{m['cases_with_coverage']:,}/{summary['cases']['out']:,} cases with documents in their window"
-            + (f" (median {total['median']:g}, own {m['coverage_own']['median']:g}, "
-               f"selected {m['coverage_selected']['median']:g})" if total else "")
-            + (f"; {m['cases_never_wrong_skipped']:,} never wrong, no articles selected" if m["cases_never_wrong_skipped"] else "")
-            + f"; {m['documents_without_text']:,} documents without text left out"
-            + (f"; {missing['cases_with_missing']:,} cases miss forecast-news days" if missing else "")
-            + (f"; own documents in forecast-news selected for their case: {recall_text}" if recall_text else ""))
+    total, missing = m["documents_before_t0"], m["missing_days"]
+    if not total:
+        return "no case with a T0"
+    return (f"{m['cases_with_documents']:,}/{summary['task2']['out']:,} cases with documents before T0"
+            f" (median {total['median']:,.0f}: own {m['own_before_t0']['median']:g}, articles {m['articles_before_t0']['median']:,.0f})"
+            f"; on the outcome: median {m['articles_on_the_outcome']['median']:g} articles"
+            + (f"; {m['documents_without_text']:,} documents without text left out" if m["documents_without_text"] else "")
+            + (f"; {missing['cases_with_missing']:,} cases miss forecast-news days" if missing and missing["cases_with_missing"] else ""))
 
 
 def table(run) -> None:
@@ -44,28 +40,25 @@ def table(run) -> None:
             rows.append([dataset, "FAILED", "", "", ""])
             continue
         m = run.summaries[dataset]["metrics"]
-        rows.append([dataset, run.summaries[dataset]["cases"]["out"], m["pool"]["parts"].get(dataset, {}).get("documents", 0),
-                     m["cases_with_coverage"], m["cases_with_selection"]])
-    console.table(["dataset", "cases", "documents in pool", "cases covered", "cases with selection"], rows)
+        q = m["documents_before_t0"]
+        rows.append([dataset, run.summaries[dataset]["task2"]["out"], m["cases_with_documents"],
+                     f"{q['min']:,.0f} / {q['median']:,.0f} / {q['max']:,.0f}" if q else "-", m["pool"]["parts"][dataset]["documents"]])
+    console.table(["dataset", "cases with T0", "with documents", "documents per case (min / median / max)", "own documents in pool"], rows)
 
 
 def status(config: Path, overrides: dict) -> None:
-    cfg, days = options(config), Days.of(overrides["articles"])
-    external = list(cfg.get("external") or [])
-    try:
-        opts, windows = select.options(config), select.case_windows(config, days)
-    except FileNotFoundError as e:
-        print(f"  1 select    {e}")
-    else:
-        months = select.months_needed(windows)
-        local = forecast_news.local_days()
-        states = [select.month_state(windows, m, opts, local) for m in months]
-        print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
-              + ", ".join(f"{states.count(s)} {s}" for s in ("done", "more_cases", "stale", "missing")))
-    current = build.is_current(external, days, cfg.get("require_full_selection", True))
+    datasets = with_reference()
+    if not datasets:
+        print("  no dataset has a reference.jsonl: run stage reference first")
+        return
+    p = build.plan({d: runner.context(d, "articles", config, overrides=overrides) for d in datasets})
+    windows, local = p.after_windows(), forecast_news.local_days()
+    states = [p.search.state(windows, m, local) for m in build.news_search.months_needed(windows)]
+    print(f"  1 search    {len(states)} months for {len(windows):,} cases: "
+          + ", ".join(f"{states.count(s)} {s}" for s in ("done", "more_cases", "stale", "missing")))
     m = store.manifest()
-    documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"
-    old = build.to_run_again(m.get("datasets") or {}) if m else ""
-    print(f"  2 build     {documents}; " + ("up to date" if current else "to rebuild: run stage articles again (an input changed)")
+    old = build.to_run_again(m["datasets"]) if m else ""
+    print("  2 build     " + (f"version {m['version']}, {m['documents']:,} documents; " if m else "not built; ")
+          + ("up to date" if build.is_current(p) else "to build: run stage articles")
           + (f"; worked on another version, run again: {old}" if old else ""))
     print("  3 coverage  per dataset:")

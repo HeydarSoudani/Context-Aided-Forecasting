@@ -1,12 +1,12 @@
 """Runs stages of ``registry.STAGES`` in order, and says how far they are (``show_status``).
 
-``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the later stages run per
+``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the others run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
 a sample to read by hand in sample.jsonl (not of a stage that leaves its own files to read:
 ``StageResult.sample``; stage reference writes one file per case), and its counts and config in
 funnel.json. Stage articles writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/1_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage after articles takes the next N
+data_build/2_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
 
 What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
@@ -23,7 +23,7 @@ from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from dataset_creation.pipeline.llm_calls import LLMUnavailable
-from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases, without_cases
+from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases, with_reference
 from utils import console
 from utils.io import read_json, write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
@@ -135,8 +135,7 @@ def run_steps(ctx: StageContext, steps: dict[str, Callable], printed_only: Calla
 
 def describe(summary: dict) -> str:
     cases, task2, left = summary["cases"], summary["task2"], (summary["run"].get("progress") or {}).get("left")
-    return (f"done: cases {cases['in']:,} -> {cases['out']:,}" + (f" (removed {cases['removed']})" if cases["removed"] else "")
-            + f"; task 2 {task2['in']:,} -> {task2['out']:,}" + (f" (excluded {task2['excluded']})" if task2["excluded"] else "")
+    return (f"done: cases {cases['in']:,} -> {cases['out']:,}; task 2 {task2['in']:,} -> {task2['out']:,}" + (f" (excluded {task2['excluded']})" if task2["excluded"] else "")
             + (f"; sample of {summary['sample']}" if "sample" in summary else "")
             + (f"; {left:,} cases left" if left else ""))
 
@@ -147,8 +146,8 @@ def run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit
     a shared stage the run ends; a dataset that fails a later stage is left out of the stages after it, and the
     others go on (but not without the model: ``LLMUnavailable`` ends the run).
     ``datasets`` are those of the per-dataset stages (None: all that have cases). Stage questions takes the
-    datasets of ``source``, stage articles all that have cases. ``limit`` is for the stages after them, and for
-    stage questions the number of new questions when they are drawn (Polymarket). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
+    datasets of ``source``, stage articles all that stage reference has worked on. ``limit`` is for the stages per
+    dataset, and for stage questions the number of new questions when they are drawn (Polymarket). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
     import generator
 
     try:
@@ -162,14 +161,16 @@ def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limi
     failed: dict[str, str] = {}
     for name in stages:
         if name in registry.SHARED:
-            own = registry.SOURCES[source] if name == "questions" else with_cases()
-            if name == "articles" and without_cases():
-                console.say(f"    WARNING: no cases of {', '.join(without_cases())}: the pool is built without them. Run stage questions, then this again")
+            own = registry.SOURCES[source] if name == "questions" else tuple(d for d in with_reference() if d not in failed)
+            if name == "articles" and (left_out := [d for d in with_cases() if d not in own]):
+                console.say(f"    WARNING: the pool is built without {', '.join(left_out)}: run stage reference for them, then this again")
+            if not own:
+                raise RuntimeError("no dataset has a reference.jsonl: run stage reference first")
             shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit)
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
-                return shared.failed
+                return failed | shared.failed
             continue
         console.say(f"{name}")
         module = registry.stage(name)
@@ -202,7 +203,7 @@ def check_pool(ctx: StageContext) -> None:
     if not funnel.uses_pool(ctx.stage):
         return
     funnel.check_pool(ctx.paths)
-    if ctx.cfg["articles"].get("select", True):
+    if ctx.cfg["news"].get("use", True):
         warning = windows.check(ctx.stage, ctx.cfg.get(ctx.stage) or {}, read_json(POOL_MANIFEST).get("days"))
         if warning:
             console.say(f"    WARNING: {ctx.dataset}: {warning}")
@@ -226,9 +227,9 @@ def show_status(stages: list[str], config: Path, overrides: dict) -> None:
                 rows.append([dataset, run["finished"][:16].replace("T", " "),
                              "-" if not run.get("input") else "CHANGED: run again" if funnel.outdated(paths, name) else "current",
                              cases["out"], (run.get("progress") or {}).get("left") or "-", task2["out"],
-                             ", ".join(f"{n} {r}" for r, n in {**cases["removed"], **task2["excluded"]}.items()) or "-"])
+                             ", ".join(f"{n} {r}" for r, n in task2["excluded"].items()) or "-"])
         if all(r[1] == "not run" for r in rows):
             print("  not run")
         else:
-            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "removed / excluded"], rows)
+            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "excluded"], rows)
         print()

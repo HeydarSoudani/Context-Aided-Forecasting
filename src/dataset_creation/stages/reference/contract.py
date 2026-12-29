@@ -25,7 +25,6 @@ open; the judge turns a case into found or leaves it open. Neither picks T0 or y
 
 What it can say about its cases (the default is below):
 
-    USE_CORPUS             False: the dataset has no selected forecast-news articles
     JUDGE_MAJORITY         True: when the judge ran, y_hat must be what more than half of its statements say, also
                            a y_hat of the rules (default False: the rules keep theirs)
     framing(case)          (answer_type, options) in which y and y_hat are compared
@@ -35,7 +34,8 @@ What it can say about its cases (the default is below):
     expectations_needed(case)   the outside records to fetch for it, beside its market match:
                            {"kalshi": (series, month) pairs, "steo": months} (default: none). Asked by
                            stage questions, step expectations, which fetches them
-    known(case)            the day the outcome became known (default T1): T0 is before it
+    known(case)            the day the outcome became known (default T1): T0 is before it. An earlier day than T1 only with
+                           evidence: a settled price, a day of publication
     earliest_outcome(case) the first day the outcome can be reported: the question was opened, or the period
                            it is about ended (default None: not known). A fact dated before it is an
                            earlier event or an interim value, not the outcome (judge.settle)
@@ -81,6 +81,7 @@ class Found:
     #                                favourite); False: statements of single sources
     reason: str | None = None      # why it is impossible
     info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
+    known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
 
     def __post_init__(self):
         if self.status not in (FOUND, IMPOSSIBLE, OPEN):
@@ -110,7 +111,6 @@ def default_question(case: Case) -> dict:
 
 class Hooks(registry.DatasetHooks):
     MODULE = "reference"
-    USE_CORPUS = True
     JUDGE_MAJORITY = False
 
     @staticmethod

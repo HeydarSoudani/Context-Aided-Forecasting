@@ -1,11 +1,11 @@
 # ============================================================================
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
-# --stage and --dataset are CLI flags and are not listed here. Stage questions runs on the datasets of --source, stage articles on all with cases.
+# --stage and --dataset are CLI flags and are not listed here. Stage questions runs on the datasets of --source, stage articles on all that stage reference has worked on.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
-# (stage questions records more: its splits, its forecast-news window and the resolved options of step complete).
+# (stage questions records more: its splits, its forecast-news days and the resolved options of step complete).
 # ============================================================================
 
 defaults:
@@ -43,35 +43,29 @@ defaults:
     max_hours: 24          # at most; null = no limit. Inside a Slurm job never more than the job's
     reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
 
-  # ── articles (stage 1): the articles the later stages read (data_build/1_articles/pool.jsonl), and coverage ─
-  # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
-  articles:
-    external: [forecast_news]   # external corpora added after the datasets' own documents
-    select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
-    skip_never_wrong: false     # true: a case whose dataset says there was no clear wrong expectation
-                                #   (meta.never_wrong) gets no articles: it cannot be a Task 2 case
-    require_full_selection: true   # false: build from the months selected so far (pilot)
-    workers: 4                  # months of forecast-news selected at once (memory: up to ~15 GB each)
-    # forecast-news selection (stages/articles/select.py); read from `defaults` only, shared by all datasets
-    per_case_per_month: 100     # best BM25 articles a case keeps per month of its window
-    english_min_prob: 0.8       # fastText lid.176 P(English)
-    min_words: 50               # shorter articles never enter
-    score_words: 400            # words of an article (after its title) that BM25 scores
-    own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
-                                #   on the days [its date - n, its date + n] (stages/articles/coverage.py)
+  # ── news: the articles of forecast-news, and the search among them (src/dataset_creation/external/news_search.py) ──
+  # Stage articles takes every usable one of the days before T0. The search, by topic, is for the judge of stage reference and
+  # for the articles on the outcome (stage causes). The same for all datasets; a dataset only sets `use`
+  news:
+    use: true                   # false: the dataset has its own documents only
+    english_min_prob: 0.8       # usable: fastText lid.176 P(English) ...
+    min_words: 50               # ... and at least so many words
+    per_case_per_month: 100     # search: best BM25 articles a case keeps per month of its days
+    score_words: 400            # search: words of an article (after its title) that BM25 scores
+    workers: 4                  # search: months at once (memory: up to ~15 GB each)
 
-  # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
+  # ── reference (stage 1): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
+  # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
   reference:
-    # the passages the judge reads: the case's own, the articles stage articles selected for it (no search)
+    # the passages the judge reads: the case's own, and the articles step search found
     own_roles: [supporting, unlabelled, distractor]   # never outcome
-    # dated from T1 - days_before (--days-before of build_dataset.py; own documents: no lower bound) ...
-    buffer_days: 2         # ... to buffer_days before the outcome was known (<= T1)
+    # dated from days_before before the outcome was known (own documents: no lower bound) ...
+    buffer_days: 2         # ... to buffer_days before it
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
     max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage articles first):
-    recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews),
-    recent_days: 60
-    max_per_month: 4       #   the rest from the whole window, at most this many per month
+    max_corpus_docs: 20    # ... and articles (best BM25 first):
+    recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews), the rest from all the days
+    recent_days: 10
     max_doc_chars: 5000    # the excerpt the judge reads
     outcome_max_days_before: null   # a passage that reports the outcome longer before it was known is about an
     #                                 earlier event (null: no limit). Only for questions whose dataset gives no first
@@ -80,20 +74,27 @@ defaults:
     unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
     #                              (experiments/configs/market_matches/<dataset>.yaml), for a trial only
     # step select
+    wrong_days_in_a_row: 3 # a market: its clear favourite was wrong on T0 and on the days before it, so many in all
     view_days: 30          # the prevailing expectation on a day, when single sources state it: over the statements of the last view_days
     min_gap_days: 2        # days from T0 to the day the outcome was known, at least (no leaked outcome)
     # y against y_hat (steps select and check)
     min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
     timeframe_tolerance_days: 3   # timeframe: dates closer than this are no deviation
     ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
+    # step confirm
+    unconfirmed_y_hat: false     # true: also use what the judge found and nobody has confirmed yet
+    #                              (experiments/configs/y_hat_checks/<dataset>.yaml), for a trial only
+
+  # ── articles (stage 2): no options of its own. What is usable: `news`; the days: the two flags and relevance.buffer_days
+  articles: {}
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
-    # the passages step extract reads: the case's own documents and its selected articles (no search), dated
+    # the passages step extract reads: the case's own documents and the articles on its outcome (stage articles), dated
     # from the day the outcome was known; articles: up to days_after later (--days-after of build_dataset.py)
     max_own_docs: 10       # per case: own documents (outcome documents first) ...
-    max_corpus_docs: 20    # ... and selected articles:
+    max_corpus_docs: 20    # ... and articles:
     early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
     early_days: 7
     max_doc_chars: 5000    # the excerpt the model reads
@@ -107,10 +108,12 @@ defaults:
   # ── relevance (stage 4) ─────────────────────────────────────────────────────
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
-    # the documents judged: the case's own and its selected articles (no search), all those available
+    # the documents judged: the case's own and every article of the pool available
     # from T0 - days_before (--days-before of build_dataset.py) ...
-    buffer_days: 2         # ... to T0 - buffer_days (availability = max(published, crawled); schema.Doc.available)
+    buffer_days: 2         # ... to T0 - buffer_days, the end of the corpus (availability = max(published, crawled); schema.Doc.available)
     max_doc_chars: 5000    # the excerpt the judge reads
+    max_pairs_per_case: 5000   # stops before any LLM call when a case has more pairs of a target and a document: what to
+    #                            judge of a corpus chosen by date is not decided yet (stages/relevance/prepare.py)
 
   # ── corpus (stage 5): the documents stage relevance judged, per case (src/dataset_creation/stages/corpus/); no options
   corpus: {}
@@ -166,16 +169,15 @@ datasets:
       outcome_max_days_before: 60   # the news questions: they have no real opening day (the markets do)
 
   drcik:
-    articles:
-      select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window
+    news:
+      use: false           # synthetic documents and a synthetic world: real news does not fit
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
       own_roles: [distractor]   # the in-world forecasts are in its distractor documents
       max_own_docs: 40
 
   forecast_dojo:
     splits: [train, eval]    # the release's own: 1,338 and 230 events
-    articles:
-      skip_never_wrong: true   # articles only for the 354 of the 1,568 events with a wrong favourite over 0.5 on a date
+    # stage questions, step complete: the daily prices of its events from Polymarket (datasets/forecast_dojo/complete.py)
     # the events that are also cases of worldreasoner, by Polymarket's event id (looked up on 2026-12-28 for its 88
     # Polymarket questions). They stay in and are marked (meta.also_in): leave them out of one of the two when the datasets are put together
     also_in_worldreasoner: ["32435", "33495", "39670", "45599", "53697", "56661", "60686", "78423",

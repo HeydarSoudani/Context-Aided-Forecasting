@@ -1,23 +1,28 @@
 """The days a case's documents may have: two numbers, the same for every stage (--days-before and --days-after
-of build_dataset.py), each counted from a day of the case.
+of build_dataset.py), each counted from a day of the case. ``known`` is the day the outcome became known (stage
+reference), T0 the day of the forecast.
 
-    articles    T1 - 2 x before  ..  T1 + after                       what stage articles selects, before T0 is known
-    reference   T1 - before      ..  shortly before the outcome       where y_hat is looked for; T0 is not before it
-    causes      outcome known    ..  outcome known + after            (annotated events: T0 - before .. T0)
-    relevance   T0 - before      ..  T0 - buffer_days                 what is judged, and so the corpus of the case
+    questions   known - 2 x before  ..  T1 + after        the forecast-news days to download, before T0 is known
+    reference   known - before      ..  shortly before known    where y_hat is looked for; T0 is not before it
+    articles    T0 - before         ..  T0 - buffer_days  the corpus of the case: every article of these days
+                known               ..  known + after     what stage causes reads, chosen by topic
+    causes      known               ..  known + after     (annotated events: T0 - before .. T0)
+    relevance   T0 - before         ..  T0 - buffer_days  the same days as the corpus
 
-T0 is at most ``before`` days before T1 (stage reference: ``t0_too_early``), so the pool reaches ``before`` days
-back from every T0. The pool records its two numbers (manifest.json, ``days``); ``check`` compares a later stage's.
+T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``), so the download
+reaches ``before`` days back from every T0. The pool records its two numbers (manifest.json, ``days``); ``check``
+compares those of a later stage with them.
 """
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from utils.normalize import shift
 
-BEFORE, AFTER = 120, 30   # the defaults of the two flags. 120: back to the report of the quarter before, not to older ones
+BEFORE, AFTER = 30, 30   # the defaults of the two flags. About 2,500 usable articles a day are in forecast-news
 
 #: The number that decides what a stage after articles reads.
-READS = {"reference": "days_before", "causes": "days_after", "relevance": "days_before"}
+READS = {"causes": "days_after", "relevance": "days_before"}
 
 
 @dataclass(frozen=True)
@@ -38,22 +43,23 @@ class Days:
         both = self.as_dict()
         return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
 
-    def pool(self, t1: str) -> tuple[str, str]:
-        """The first and the last day of the articles stage articles selects for a case."""
-        return shift(t1, -2 * self.before), shift(t1, self.after)
+    def download(self, known: str, t1: str) -> tuple[str, str]:
+        """The first and the last forecast-news day a case can need, whatever its T0 will be."""
+        return shift(min(known, t1), -2 * self.before), shift(t1, self.after)
+
+    def after_outcome(self, known: str) -> tuple[str, str]:
+        """The days stage causes reads."""
+        return known, shift(known, self.after)
 
 
-def selects(articles: dict, meta: dict) -> bool:
-    """Does stage articles select forecast-news articles for a case? ``articles``: its section of the config; ``meta``: the case's.
-
-    ``skip_never_wrong`` leaves out the cases whose dataset says that there was no clear wrong expectation
-    (``meta.never_wrong``): they cannot be Task 2 cases. This looks at the outcome, but only to say which cases get
-    articles; which articles a case gets never depends on it."""
-    return bool(articles.get("select", True)) and not (articles.get("skip_never_wrong") and meta.get("never_wrong"))
+def days_between(first: str, last: str) -> list[str]:
+    """Every day from ``first`` to ``last`` (both count)."""
+    a, b = date.fromisoformat(first), date.fromisoformat(last)
+    return [(a + timedelta(n)).isoformat() for n in range((b - a).days + 1)]
 
 
 def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
-    """The first and the last day of the documents stage relevance judges for a case (both count): the corpus of the case."""
+    """The first and the last day of the corpus of a case (both count)."""
     return shift(t0, -int(days_before)), shift(t0, -int(buffer_days))
 
 
@@ -64,7 +70,7 @@ def check(stage: str, section: dict, built: dict | None) -> str:
     if name is None:
         return ""
     if not built:
-        raise RuntimeError("the pool was built before --days-before and --days-after: run stage articles again")
+        raise RuntimeError("the pool does not say which days it was built with: run stage articles again")
     wanted, have = int(section[name]), int(built[name])
     flag = f"--{name.replace('_', '-')}"
     if wanted > have:

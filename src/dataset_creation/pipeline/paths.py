@@ -1,7 +1,7 @@
 """Where the stages write: data_build/<n>_<stage>/, with one folder per dataset.
 
 A stage's folder is "<its number>_<its name>" in the run order of ``registry.STAGES``:
-data_build/0_questions, 1_articles, 2_reference, ... What a stage shares sits at the folder's root, what
+data_build/0_questions, 1_reference, 2_articles, ... What a stage shares sits at the folder's root, what
 it writes per dataset in ``<dataset>/``. A ``--limit`` run writes there too: the next N cases, added
 to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...) are in utils/paths.py.
 """
@@ -37,7 +37,7 @@ def case_name(case_id: str) -> str:
     return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
-POOL_ROOT = stage_root("articles")     # the merged pool (pool.jsonl) and the forecast-news selection
+POOL_ROOT = stage_root("articles")     # the pool of articles (pool.jsonl) and what was selected after the outcome
 POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage articles, build.py)
 
 
@@ -52,7 +52,7 @@ class DatasetPaths:
 
     def stage_file(self, stage: str) -> Path:
         """What a stage wrote per case: the cases themselves for questions (cases.jsonl), for a later stage
-        one row per case with what it decided (<stage>.jsonl: 2_reference/<dataset>/reference.jsonl)."""
+        one row per case with what it decided (<stage>.jsonl: 1_reference/<dataset>/reference.jsonl)."""
         return self.stage_dir(stage) / ("cases.jsonl" if stage == "questions" else f"{stage}.jsonl")
 
     def funnel_file(self, stage: str) -> Path:
@@ -81,7 +81,6 @@ def with_cases() -> tuple[str, ...]:
     return tuple(d for d in DATASETS if DatasetPaths(d).stage_file("questions").is_file()) or SOURCES["existing_datasets"]
 
 
-def without_cases() -> tuple[str, ...]:
-    """The datasets of a source stage questions has run for that have no cases: it failed for them, or has not run yet."""
-    have = set(with_cases())
-    return tuple(d for own in SOURCES.values() if have & set(own) for d in own if d not in have)
+def with_reference() -> tuple[str, ...]:
+    """The datasets stage articles works on: those stage reference has written rows of."""
+    return tuple(d for d in with_cases() if DatasetPaths(d).stage_file("reference").is_file())

@@ -85,8 +85,7 @@ class Sources:
         return read_json(path) if path.is_file() else {}
 
     def find(self, doc_ids: set[str]) -> None:
-        """Looks documents up in the pool, all at once: every look-up reads its whole index. A document can be another
-        dataset's: a selected article stands for a copy of it (``target``, stages/articles/build.py)."""
+        """Looks documents up in the pool, all at once: every look-up reads its whole index."""
         self.index |= pool_index({i for i in doc_ids if i not in self.own()} - set(self.index))
 
     def own(self) -> dict:

@@ -1,14 +1,16 @@
 """Stage reference: what a market expected each day, from the daily prices of its options. For the
 rules of any dataset (one expectation a day, ``daily``).
 
-Forecast-Dojo and Polymarket are markets themselves (``meta.market.prices``) and share their rule, ``rules_of``: the
-favourite of a day is what was expected only when it is ``CLEAR``, more likely than all the other outcomes together.
+The favourite of a day is what was expected only when it is ``CLEAR``: more likely than all the other outcomes together.
+Step select takes a day as T0 only when the favourite was wrong for ``wrong_days_in_a_row`` days up to it (select.py).
+Forecast-Dojo and Polymarket are markets themselves (``meta.market.prices``) and share their rule, ``rules_of``; ``missed``
+says, before a case exists, what step select will say of a market.
 """
 
 from dataset_creation.external.expectations import matches
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference import values
-from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open
+from dataset_creation.stages.reference import select, values
+from dataset_creation.stages.reference.contract import FOUND, Expectation, Found, found, impossible, still_open
 from utils.normalize import shift
 
 
@@ -61,11 +63,10 @@ def quote(source: str, day: str, prices: dict[str, float], most: int | None = 4)
     return f"{source}, {day}: " + ", ".join(f"{o} {p:.3f}" for o, p in top[:most])
 
 
-def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, clear: float = 0.0, doc_id: str, source: str, holder: str, **info) -> Found:
-    """The favourite of each day up to ``last``; it is wrong when it is not ``y``. ``strict``: a day whose
-    favourite is not ``certain`` has none (events with many outcomes). ``clear``: nor has one whose favourite's price is
-    not over it."""
-    view = [(d, f if p > clear else None, p, listed) for d, f, p, listed in timeline(prices, last)]
+def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, doc_id: str, source: str, holder: str, **info) -> Found:
+    """The favourite of each day up to ``last``; it is wrong when it is not ``y``. A day whose favourite is not
+    ``CLEAR`` has none; ``strict``: nor has one whose favourite is not ``certain`` (events with many outcomes)."""
+    view = [(d, f if p > CLEAR else None, p, listed) for d, f, p, listed in timeline(prices, last)]
     if strict:
         view = [(d, f if certain(listed, p) else None, p, listed) for d, f, p, listed in view]
     if not view:
@@ -87,8 +88,18 @@ def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
     info = {"market": market["slug"], "category": case.meta["category"]}
     if not market["prices"]:
         return impossible("no_market_prices", **info)
-    return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict, clear=CLEAR,
+    return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
                        doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
+
+
+def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool) -> tuple["select.Day | None", list, str | None]:
+    """(the day step select will take as T0 of a market, its days, or why there is none: ``select.pick``). ``cfg``: the
+    options of stage reference."""
+    known = known_of(prices, y, closed)
+    seen = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), strict=strict, doc_id="", source="", holder="")
+    if seen.status != FOUND:
+        return None, [], seen.reason
+    return select.pick(seen, y, y, "mcq", list(prices), known, cfg, earliest=shift(known, -int(cfg["days_before"])))
 
 
 def y_price(case: Case, t0: str, days: list, cfg: dict) -> dict:
@@ -97,7 +108,8 @@ def y_price(case: Case, t0: str, days: list, cfg: dict) -> dict:
 
 
 def matched(case: Case, cfg: dict) -> Found:
-    """The case's Polymarket event of the match file; open without one, or while it is not confirmed."""
+    """The case's Polymarket event of the match file; open without one, or while it is not confirmed. The outcome was known
+    when the price of y settled, if that was before T1 (``Found.known``)."""
     match = matches.load(case.dataset).get(case.case_id)
     if match is None or match["confirmed"] is False:
         return still_open()
@@ -117,5 +129,8 @@ def matched(case: Case, cfg: dict) -> Found:
     close = timeline(prices, "9999-12-31")[-1]
     if close[1] is not None and close[1] != y:
         return impossible("answer_disagrees_with_market", **info, close=close[1])
-    return from_prices(prices, y, shift(case.t1, -int(cfg["min_gap_days"])), doc_id=f"polymarket/{match['event']}",
-                       source=f"Polymarket ({match['title']})", holder="Polymarket traders", strict=True, **info)
+    known = known_of(prices, y, case.t1)
+    out = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), doc_id=f"polymarket/{match['event']}",
+                      source=f"Polymarket ({match['title']})", holder="Polymarket traders", strict=True, **info)
+    out.known = known
+    return out

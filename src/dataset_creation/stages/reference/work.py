@@ -34,11 +34,11 @@ class Work:
 class State(StageState):
     hooks: Hooks
     docs: dict[str, Doc]             # the dataset's documents
-    selected: dict[str, dict]        # case_id -> the articles stage articles selected for it
-    dates: dict[str, list[str]]      # case_id -> the sorted dates of its documents
+    articles: object = None          # step search: the articles found for the cases (shared.pool.store.Articles)
     todo: list[Work] = field(default_factory=list)      # step prepare
     judged: list[Work] = field(default_factory=list)    # step judge: the cases it read
     passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
     calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls); None when it did not run
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
-    kept: list[Case] = field(default_factory=list)      # step check: those that pass
+    kept: list[Case] = field(default_factory=list)      # step check, then confirm: those that pass
+    kept_works: list[Work] = field(default_factory=list)   # the same, as their ``Work``

@@ -1,6 +1,6 @@
 """Stage reference: what it writes about a case (its row of reference.jsonl, and the case from it
 again; its file to read, cases/<case>.json), the blocks of funnel.json, which cases to read first, and
-step write (``write``): the files, in data_build/2_reference/<dataset>/. Each thing is written once.
+step write (``write``): the files, in data_build/1_reference/<dataset>/. Each thing is written once.
 
     reference.jsonl    one row per case the stage worked on, with what it decided and nothing the case
                        already holds (0_questions/<dataset>/cases.jsonl): the exclusion, y, y_hat, T0, the
@@ -76,11 +76,11 @@ def row(case: Case) -> dict:
         task2_excluded  None, or "reference/<reason>"
         part            rules | judge: which of them found the expectations (None: nobody)
         y, known        y in the form y_hat is compared in; the day the outcome became known
-        t0, y_hat, deviation   of a case that passes: T0, the ``Reference`` (value, kind, holder, source,
+        t0, y_hat, deviation   of a case that passes, or waits for a person to confirm it: T0, the ``Reference`` (value, kind, holder, source,
                         date, doc_id, quote, probability), how y differs from it
         info            what the rules and the steps record: the source of the expectation, days and
-                        wrong days of the timeline, support, documents before and after T0, the
-                        dataset's own numbers
+                        wrong days of the timeline, support, of a y_hat of the judge the documents that state it
+                        (``statements``, ``single_statement``) and what a person said (``y_hat_confirmed``), the dataset's own numbers
         judge           when it read the case: its passages, grades and statements (``failed``: passages
                         not read; ``near_miss``: hints (grade 2), nothing stated; ``outcome_reported_from``: the earliest passage that reports the
                         outcome); for a case of the rules, ``vs_rules`` (days its view is the rules')

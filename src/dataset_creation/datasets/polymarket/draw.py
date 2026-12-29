@@ -6,8 +6,8 @@ random order. So a category with many events, or a question asked every week, do
 all runs so far are taken into account: ten runs of 5 give the same questions as one of 50, from the same list.
 A category without a fitting event left is passed over.
 
-Wrong is what stage reference will say (``missed``): there is a day that can be T0 with a clear favourite (more likely than
-all the other outcomes together) that is not the outcome.
+Wrong is what stage reference will say (``missed``): there is a day that can be T0, up to which a clear favourite (more likely
+than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``).
 
 y decides which events are drawn. It is not used for anything after that.
 """
@@ -15,15 +15,13 @@ y decides which events are drawn. It is not used for anything after that.
 import hashlib
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 
 from dataset_creation.datasets.common import series_key
 from dataset_creation.datasets.polymarket import RAW
 from dataset_creation.datasets.polymarket.events import TAGS
-from dataset_creation.external.expectations.polymarket import DAY, Client, stamp
+from dataset_creation.external.expectations.polymarket import Client, event_prices
 from dataset_creation.stages.reference import markets
 from utils.io import append_jsonl, iter_appended
-from utils.normalize import shift
 
 MIN_PRICE_DAYS = 7   # days with a price, up to the last one that can be T0
 #: The order between categories with as many questions: those whose events the news explains first.
@@ -41,42 +39,19 @@ def answer_of(event: dict) -> str:
     return next(o["label"] for o in event["outcomes"] if o["won"])
 
 
-def fetch_prices(client: Client, event: dict, workers: int = 6) -> dict[str, list] | None:
-    """{outcome: [[day, price], ...]}, every day the event was open; None when the API did not answer. The outcomes
-    nobody traded are left out. Of the two outcomes of one market only the first is asked: the other is its complement."""
-    asked = event["outcomes"][:1] if event["one_market"] else [o for o in event["outcomes"] if o["volume"] > 0 or o["won"]]
-
-    def one(outcome: dict) -> tuple[dict[str, float], str]:
-        return client.price_history(outcome["token"], stamp(event["start"]), stamp(event["closed"]) + DAY)
-    with ThreadPoolExecutor(workers) as pool:
-        got = list(pool.map(one, asked))
-    if any(status == "error" for _, status in got):
-        return None
-    prices = {o["label"]: [list(p) for p in sorted(points.items())] for o, (points, _) in zip(asked, got) if points}
-    if event["one_market"] and prices:
-        first, second = (o["label"] for o in event["outcomes"])
-        prices[second] = [[d, round(1 - p, 6)] for d, p in prices[first]]
-    return prices
-
-
 def missed(event: dict, prices: dict[str, list], cfg: dict) -> tuple[bool, dict]:
     """(was the crowd wrong, what was seen: the days, and the favourite, its price and the day; or ``why`` not).
-    ``cfg``: the options of stage reference; the day is the one its step select takes as T0."""
+    ``cfg``: the options of stage reference; the day is the one its step select takes as T0 (``markets.missed``)."""
     answer = answer_of(event)
     if answer not in prices:
         return False, {"why": "no_price_of_the_outcome"}
-    last = shift(markets.known_of(prices, answer, event["closed"]), -int(cfg["min_gap_days"]))
-    days = markets.from_prices(prices, answer, last, strict=not event["one_market"], clear=markets.CLEAR, doc_id="", source="", holder="").expectations
+    top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"])
     if len(days) < MIN_PRICE_DAYS:
         return False, {"why": "few_days_with_prices"}
-    against = [e for e in days if e.wrong]
-    if not against:
-        return False, {"why": "no_clear_wrong_favourite"}
-    in_reach = [e for e in against if e.date >= shift(event["closed"], -int(cfg["days_before"]))]
-    if not in_reach:
-        return False, {"why": "wrong_too_early"}
-    top = max(in_reach, key=lambda e: (-(e.y_probability or 0.0), e.date))
-    return True, {"days": len(days), "wrong_days": len(against), "favourite": top.value, "price": top.probability, "day": top.date}
+    if top is None:
+        return False, {"why": why}
+    return True, {"days": len(days), "wrong_days": sum(d.wrong for d in days), "favourite": top.value,
+                  "price": top.support, "day": top.date}
 
 
 class Prices:
@@ -89,7 +64,7 @@ class Prices:
 
     def of(self, event: dict) -> dict[str, list] | None:
         if event["id"] not in self.known:
-            prices = fetch_prices(self.client, event)
+            prices = event_prices(self.client, event)
             if prices is None:
                 self.failed += 1
                 return None

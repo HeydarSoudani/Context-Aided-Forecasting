@@ -1,18 +1,17 @@
-"""Stage questions, steps 3 and 5: what the cases need from outside the releases, once for all datasets.
+"""Stage questions, steps forecast-news and expectations: what the cases need from outside the releases, once for all datasets.
 
-Step 3, forecast-news (``run_forecast_news``): the days of the external corpus the cases need.
-
-Once for all datasets: the union of the days stage articles selects from (windows.py) over the
-cases of every dataset with ``articles.select: true`` (a dataset with synthetic dates asks for none).
+Forecast-news (``run_forecast_news``): the days of the external corpus the cases need, the union over all datasets with news
+(``news.use``). Which days those are: ``Days.download`` of windows.py; the day the outcome became known is the dataset's
+(``known`` of its reference module), so it is best asked once its markets are fetched.
 Days already downloaded are skipped; days the repository does not have are remembered. Also
-fetches the language-identification model stage articles needs. Without huggingface.co nothing is
+fetches the language-identification model the search needs. Without huggingface.co nothing is
 fetched, and when the download fails the stage goes on with the days present: either way the
 line says how many days are missing, and so does the funnel (``forecast_news.days_missing``).
 
-It runs here, before step complete, because that step first looks a dataset's documents up in
-these days; and so that every download of the pipeline is in stage questions.
+It runs twice: before step complete for the datasets with documents, because that step first looks them up in
+these days; and after step check for every case that can be used.
 
-Step 5, expectations (``run_expectations``): what people expected, from outside records.
+Expectations (``run_expectations``): what people expected, from outside records.
 
 The prices of the markets matched to a case (experiments/configs/market_matches/<dataset>.yaml) and the official
 forecasts and monthly markets a dataset asks for (``expectations_needed`` of its reference module),
@@ -25,20 +24,25 @@ from dataset_creation.external import forecast_news, language
 from dataset_creation.external.expectations import fetch
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference.contract import Hooks
-from dataset_creation.windows import Days, selects
+from dataset_creation.windows import Days
+
+
+def known_of(case: Case) -> str:
+    """The day the outcome of a case became known, as far as it can be told now."""
+    return Hooks.of(case.dataset).known(case) or case.t1
 
 
 def days_of(cases: list[Case], cfg: dict) -> list[str]:
-    """The days one dataset needs (none unless it selects from forecast-news)."""
-    pool = cfg["articles"]
-    if "forecast_news" not in (pool.get("external") or []) or not pool.get("select", True):
+    """The days one dataset needs (none without news)."""
+    if not cfg["news"].get("use", True):
         return []
-    return forecast_news.days_needed(map(Days.of(pool).pool, {c.t1 for c in cases if c.t1 and selects(pool, c.meta)}))
+    days = Days.of(cfg["articles"])
+    return forecast_news.days_needed({days.download(known_of(c), c.t1) for c in cases if c.t1})
 
 
 def window(cfg: dict) -> dict:
     """What decides a dataset's days (recorded with the stage's config)."""
-    return {k: cfg["articles"].get(k) for k in ("external", "select", "skip_never_wrong", "days_before", "days_after")}
+    return {"use": cfg["news"].get("use", True), **Days.of(cfg["articles"]).as_dict()}
 
 
 def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:

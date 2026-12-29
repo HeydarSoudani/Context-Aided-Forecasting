@@ -1,7 +1,7 @@
-"""Stage questions, step 4, complete: what a release withholds, fetched again and verified.
+"""Stage questions, step complete: what a release withholds, fetched again and verified.
 
 For a dataset with a ``complete.py`` (contract.py) (worldreasoner: article text, Polymarket wording and prices;
-reform: the documents named by URL only; drcik: a date for every document, nothing fetched):
+reform: the documents named by URL only; forecast_dojo: the daily prices of its markets; drcik: a date for every document, nothing fetched):
 
   fetch    everything that needs our forecast-news download or the network, within the time
            budget. Resumable: every result is saved as it comes, and a run skips what is done, so
@@ -60,13 +60,14 @@ def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, b
         console.line(ctx.dataset, "fetching what the release withholds"
                      + (f" (at most {left:g} h, the step's time left)" if left is not None else "") + " ...")
         metrics["network"] = {"hub": online.hub, "wayback": online.wayback}
-        if not online.wayback:
+        wayback = online.wayback or not getattr(module, "WAYBACK", True)
+        if not wayback:
             console.detail("the Wayback Machine is not reachable from here: only the forecast-news lookup runs")
         start = time.monotonic()
         metrics.update(module.fetch(cases, docs, opts, budget, online))
         metrics["hours"] = round((time.monotonic() - start) / 3600, 2)
         if not metrics["finished"]:
-            why = "no Wayback Machine" if not online.wayback else "time budget" if budget.over() else "a service did not answer"
+            why = "no Wayback Machine" if not wayback else "time budget" if budget.over() else "a service did not answer"
             note = f"; NOT finished ({why}): run stage questions again"
     else:
         note = "; fetching disabled in the config"

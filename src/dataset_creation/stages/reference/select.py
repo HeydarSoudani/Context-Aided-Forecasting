@@ -12,6 +12,8 @@ most strongly against y (``Day.against``), the latest of equal ones:
   daily        the day the source gave y the lowest probability;
   statements   the day it led y by the most statements; for numbers and dates, where nearly every
                forecast differs from y, the latest day.
+A market is certain of a wrong favourite only when it held it: a day is taken when the favourite was wrong on it and on the
+days before it, ``wrong_days_in_a_row`` calendar days in all. One day's jump of a price is not what people expected.
 Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
 (``Work.unit``), the spellings of one name in its fullest form (``values.group_names``); what was stated
 stays in ``Expectation.raw``. A day whose name may or may not be y (``values.names``: unclear) is not
@@ -23,14 +25,16 @@ a T0 the dataset fixes, that is the day, over all the statements up to it.
 Reasons when there is none:
   value_not_comparable          no expected value has the form of y
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
-  t0_too_early                  it was wrong only on days more than ``days_before`` before T1, from where the pool
-                                does not reach ``days_before`` further back (windows.py; not with a T0 the dataset fixes)
+  wrong_too_briefly             a market whose favourite was never wrong for ``wrong_days_in_a_row`` days in a row
+  t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known (not with a
+                                T0 the dataset fixes): too long before to say what made the difference
   no_prevailing_view            the sources are split on every day
   no_majority_view              the dataset asks for a majority (``JUDGE_MAJORITY``: Dr-CiK) and no answer, or
                                 another one than the rules', has more than half of the judge's statements
   expectation_right_throughout  the prevailing expectation was y on every day
   name_unclear                  it was another name than y only on days its name may be y's
-No thresholds: how strong the expectation was and the documents around T0 are recorded.
+How strong the expectation was is recorded, and how many documents state it: a y_hat of the judge that rests on one is
+marked ``single_statement``.
 
 The measure of the judge (``versus``): for every case the rules found and the judge read, whether the
 rules give a T0 or not, the days on which the judge's statements give the rules' expectation.
@@ -54,18 +58,7 @@ class Day:
     against: float                 # how strongly it was held against y (only compared within a case)
     support: float | None          # its probability (daily), or its share of the statements
     expectation: Expectation       # the newest one that states it
-
-
-def counts(dates: list[str], t0: str, t1: str, cfg: dict, fixed: bool = False) -> tuple[int, int]:
-    """The case's documents before and after T0. A T0 the dataset fixes (``fixed``) is the day it hands
-    its documents to the forecaster: those of that day are before it, however old."""
-    if fixed:
-        pre = bisect.bisect_right(dates, t0)
-        return pre, bisect.bisect_right(dates, shift(t1, int(cfg["days_after"]))) - pre
-    pre = bisect.bisect_right(dates, shift(t0, -int(cfg["buffer_days"]))) - \
-        bisect.bisect_left(dates, shift(t0, -int(cfg["days_before"])))
-    post = bisect.bisect_right(dates, shift(t1, int(cfg["days_after"]))) - bisect.bisect_left(dates, t0)
-    return pre, post
+    statements: int = 1            # how many documents state it
 
 
 def comparable(expectations: list[Expectation], answer: str, answer_type: str, options: list[str],
@@ -107,7 +100,7 @@ def _view(stated: list[Expectation], day: str, answer_type: str, wrong) -> Day:
     own = [e for e in stated if e.value == value] or stated
     return Day(day, value, value is not None and wrong(value), against,
                None if value is None else len(own) / len(stated),
-               max(own, key=lambda e: (e.date, e.probability or 0)))
+               max(own, key=lambda e: (e.date, e.probability or 0)), len({e.doc_id for e in own}))
 
 
 def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None = None) -> list[Day]:
@@ -124,6 +117,12 @@ def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None 
     view = int(cfg["view_days"])
     return [_view([e for e in es if shift(t, -view) <= e.date <= t], t, answer_type, wrong)
             for t in sorted({e.date for e in es})]
+
+
+def held(days: list[Day], n: int) -> list[Day]:
+    """Those of ``days`` that end ``n`` calendar days in a row, all of them in ``days``."""
+    dates = {d.date for d in days}
+    return [d for d in days if all(shift(d.date, -k) in dates for k in range(1, n))]
 
 
 def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str], known: str, cfg: dict,
@@ -153,6 +152,10 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     if not against:
         return None, days, "expectation_right_throughout"
     if fixed is None:
+        if found.daily and any(e.kind == "market" for e in es):
+            against = held(against, int(cfg["wrong_days_in_a_row"]))
+            if not against:
+                return None, days, "wrong_too_briefly"
         against = [d for d in against if d.date >= earliest]
         if not against:
             return None, days, "t0_too_early"
@@ -216,7 +219,7 @@ def run(state: State) -> None:
             continue
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
-                                      earliest=shift(case.t1, -int(cfg["days_before"])) if case.t1 else "")
+                                      earliest=shift(w.known, -int(cfg["days_before"])))
         info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
                     timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
         if w.part == "rules" and w.judge is not None:   # also when the rules give no T0: the judge is measured on all
