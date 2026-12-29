@@ -92,13 +92,14 @@ def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
                        doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
 
 
-def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool) -> tuple["select.Day | None", list, str | None]:
+def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool, min_favourite: float = 0.0) -> tuple["select.Day | None", list, str | None]:
     """(the day step select will take as T0 of a market, its days, or why there is none: ``select.pick``). ``cfg``: the
-    options of stage reference."""
+    options of stage reference; ``min_favourite``: as the dataset's rules give it (``Found.min_favourite``)."""
     known = known_of(prices, y, closed)
     seen = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), strict=strict, doc_id="", source="", holder="")
     if seen.status != FOUND:
         return None, [], seen.reason
+    seen.min_favourite = min_favourite
     return select.pick(seen, y, y, "mcq", list(prices), known, cfg, earliest=shift(known, -int(cfg["days_before"])))
 
 

@@ -82,6 +82,7 @@ class Found:
     reason: str | None = None      # why it is impossible
     info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
     known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
+    min_favourite: float = 0.0     # a market: the price its wrong favourite must have on a day that can be T0
 
     def __post_init__(self):
         if self.status not in (FOUND, IMPOSSIBLE, OPEN):

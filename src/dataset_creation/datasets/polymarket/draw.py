@@ -7,8 +7,8 @@ all runs so far are taken into account: ten runs of 5 give the same questions as
 A category without a fitting event left is passed over.
 
 Wrong is what stage reference will say (``missed``): there is a day that can be T0, up to which a clear favourite (more likely
-than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``). On that day its
-price must be at least ``MIN_FAVOURITE``: that a favourite at 0.53 does not come true is no surprise. Three more rules on that day:
+than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``), and on which its
+price was at least ``MIN_FAVOURITE`` (reference.py). Three more rules on the day taken as T0:
   - people still traded: the favourite has a price on ``ACTIVE_DAYS`` of the last ``ACTIVE_OF`` days up to it. An old price
     nobody acted on is not what people expected;
   - the favourite has a name (not "Other"), as the outcome that won (events.py);
@@ -32,6 +32,7 @@ from dataset_creation.datasets.common import series_key
 from dataset_creation.datasets.polymarket import RAW
 from dataset_creation.datasets.polymarket.events import SPORTS_DECISIONS, TAGS, answer_of, funnel, skipped
 from dataset_creation.datasets.polymarket.outcomes import named, neighbours
+from dataset_creation.datasets.polymarket.reference import MIN_FAVOURITE
 from dataset_creation.external.expectations.polymarket import Client, event_prices
 from dataset_creation.stages.reference import markets
 from utils import console
@@ -39,7 +40,6 @@ from utils.io import append_jsonl, iter_appended
 from utils.normalize import shift
 
 ACTIVE_DAYS, ACTIVE_OF = 7, 10   # days with a price of the favourite, of the last days up to T0
-MIN_FAVOURITE = 0.7   # the price of the wrong favourite on the day that is T0
 #: The order between categories with as many questions: those whose events the news explains first.
 ORDER = ("geopolitics", "politics", "finance", "tech", "culture", "science", "world", "other", SPORTS_DECISIONS, "crypto")
 assert set(ORDER) == {*TAGS, "other", SPORTS_DECISIONS} - {"sports"}   # the rest of sports: never drawn (events.SKIP)
@@ -52,7 +52,7 @@ REASONS = ("no_price_of_the_outcome", "known_outside_the_period", "market_opened
 
 def why_not(event: dict, prices: dict[str, list], favourite: str, price: float, t0: str) -> str | None:
     """The rules on the wrong favourite of T0; None: it passes."""
-    if price < MIN_FAVOURITE:
+    if price < MIN_FAVOURITE:   # only of a question drawn before under a lower minimum: step select leaves the others out
         return "weak_favourite"
     if sum(shift(t0, -ACTIVE_OF) < d <= t0 for d, _ in prices[favourite]) < ACTIVE_DAYS:
         return "not_traded_before_t0"
@@ -88,7 +88,7 @@ def missed(event: dict, prices: dict[str, list], cfg: dict, period: tuple[str, s
         return False, {"why": "no_price_of_the_outcome"}
     if not period[0] <= markets.known_of(prices, answer, event["closed"]) <= period[1]:
         return False, {"why": "known_outside_the_period"}
-    top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"])
+    top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"], min_favourite=MIN_FAVOURITE)
     if top is None:
         return False, {"why": why}
     why = why_not(event, prices, top.value, top.support, top.date)

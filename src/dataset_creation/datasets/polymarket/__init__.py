@@ -5,12 +5,12 @@ Not a release: there is no fixed set of cases. Each run of stage questions adds 
 In stage questions:
   retrieve   the closed events of the config's ``period`` and of the month after it, one file per day (events.py);
   filter     the rules an event must pass to be a question for us (events.py), then the draw: N of those on which the
-             crowd was clearly wrong (a favourite of 0.7 or more) and whose outcome was known inside the period, in turns
+             crowd was clearly wrong (a favourite of 0.6 or more) and whose outcome was known inside the period, in turns
              over the categories, with their daily prices (draw.py).
              Then a person says of each whether its miss can be explained (shared/question_checks.py);
   load       one case per event drawn so far; no documents: everything comes from forecast-news (questions.py).
 
-In stage reference: y_hat is the clear favourite of the market (over 0.5), of every day (reference.py).
+In stage reference: y_hat is the clear favourite of the market (over 0.5), of every day; T0 is a day a wrong one had 0.6 or more (reference.py).
 
 Files, in data_raw/polymarket/:
   events/<day>.json.gz   the events whose deadline is that day and that pass the rules, and how many did not, by rule

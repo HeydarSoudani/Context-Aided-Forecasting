@@ -14,6 +14,8 @@ most strongly against y (``Day.against``), the latest of equal ones:
                forecast differs from y, the latest day.
 A market is certain of a wrong favourite only when it held it: a day is taken when the favourite was wrong on it and on the
 days before it, ``wrong_days_in_a_row`` calendar days in all. One day's jump of a price is not what people expected.
+A dataset can also ask for a price the wrong favourite must have on T0 (``Found.min_favourite``; on the days before it, any
+clear favourite will do): T0 is then chosen among the days that have it.
 Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
 (``Work.unit``), the spellings of one name in its fullest form (``values.group_names``); what was stated
 stays in ``Expectation.raw``. A day whose name may or may not be y (``values.names``: unclear) is not
@@ -28,6 +30,7 @@ Reasons when there is none:
   wrong_too_briefly             a market whose favourite was never wrong for ``wrong_days_in_a_row`` days in a row
   t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known (not with a
                                 T0 the dataset fixes): too long before to say what made the difference
+  weak_favourite                on none of the days left had the wrong favourite the price the dataset asks for
   no_prevailing_view            the sources are split on every day
   no_majority_view              the dataset asks for a majority (``JUDGE_MAJORITY``: Dr-CiK) and no answer, or
                                 another one than the rules', has more than half of the judge's statements
@@ -159,6 +162,9 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
         against = [d for d in against if d.date >= earliest]
         if not against:
             return None, days, "t0_too_early"
+        against = [d for d in against if (d.support or 0.0) >= found.min_favourite]
+        if not against:
+            return None, days, "weak_favourite"
     return max(against, key=lambda d: (d.against, d.date)), days, None
 
 
