@@ -1,8 +1,11 @@
 """JSON / JSONL reading and writing. Writes are atomic (temp file, then rename), but for the files that grow a row
 at a time (``append_jsonl``): a run that is killed can leave half a row in those. ``iter_appended`` reads them."""
 
+import gzip
 import json
 import os
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable, Iterator
 
@@ -36,16 +39,32 @@ def iter_appended(path: Path) -> Iterator[dict]:
             yield row
 
 
-def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
+@contextmanager
+def replacing(path: Path) -> Iterator[Path]:
+    """A new file to write to, which then takes the place of ``path``; none is left when the writing fails. Each has a name
+    of its own: the jobs of several datasets can write a shared file, such as the index of the pool, at the same time."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        yield tmp
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
     n = 0
-    with open(tmp, "w", encoding="utf-8") as f:
+    with replacing(path) as tmp, open(tmp, "w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
             n += 1
-    os.replace(tmp, path)
     return n
+
+
+def write_gzip(path: Path, text: str) -> None:
+    """``text`` as a gzip file, whole or not at all."""
+    with replacing(path) as tmp, gzip.open(tmp, "wt", encoding="utf-8") as f:
+        f.write(text)
 
 
 def open_to_append(path: Path) -> BinaryIO:
@@ -75,12 +94,9 @@ def read_json(path: Path) -> Any:
 
 
 def write_json(path: Path, obj: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    with replacing(path) as tmp, open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    os.replace(tmp, path)
 
 
 def readable(obj: Any, width: int = 110, indent: int = 1, level: int = 0) -> str:
@@ -98,10 +114,8 @@ def readable(obj: Any, width: int = 110, indent: int = 1, level: int = 0) -> str
 
 def write_readable(path: Path, obj: Any) -> None:
     """``write_json`` for a file to read by hand (``readable``)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(readable(obj) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    with replacing(path) as tmp:
+        tmp.write_text(readable(obj) + "\n", encoding="utf-8")
 
 
 def file_signature(path: Path) -> list | None:

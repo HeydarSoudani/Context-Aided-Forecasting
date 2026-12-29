@@ -1,4 +1,4 @@
-"""Stage source for OpenForesight: the parquet file of each split in the config (``download``), and the
+"""Stage questions for OpenForesight: the parquet file of each split in the config (``download``), and the
 release in our format (``load``).
 
 Fields used: qid, question_title, background, resolution_criteria, answer, answer_type,
@@ -80,8 +80,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 meta={
                     "qid": _s(row.get("qid")),
                     "answer_type_raw": _s(row.get("answer_type")),
-                    "data_source": _s(row.get("data_source")),
-                    "has_retrieved_context": _s(row.get("prompt")) != _s(row.get("prompt_without_retrieval")),
                 },
             ))
     return cases, list(docs.values())

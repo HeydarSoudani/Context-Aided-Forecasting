@@ -1,16 +1,16 @@
-"""Stage source, steps 3 and 5: what the cases need from outside the releases, once for all datasets.
+"""Stage questions, steps 3 and 5: what the cases need from outside the releases, once for all datasets.
 
 Step 3, forecast-news (``run_forecast_news``): the days of the external corpus the cases need.
 
-Once for all datasets: the union of the days stage pool selects from (windows.py) over the
-cases of every dataset with ``pool.select: true`` (a dataset with synthetic dates asks for none).
+Once for all datasets: the union of the days stage articles selects from (windows.py) over the
+cases of every dataset with ``articles.select: true`` (a dataset with synthetic dates asks for none).
 Days already downloaded are skipped; days the repository does not have are remembered. Also
-fetches the language-identification model stage pool needs. Without huggingface.co nothing is
+fetches the language-identification model stage articles needs. Without huggingface.co nothing is
 fetched, and when the download fails the stage goes on with the days present: either way the
 line says how many days are missing, and so does the funnel (``forecast_news.days_missing``).
 
 It runs here, before step complete, because that step first looks a dataset's documents up in
-these days; and so that every download of the pipeline is in stage source.
+these days; and so that every download of the pipeline is in stage questions.
 
 Step 5, expectations (``run_expectations``): what people expected, from outside records.
 
@@ -30,7 +30,7 @@ from dataset_creation.windows import Days, selects
 
 def days_of(cases: list[Case], cfg: dict) -> list[str]:
     """The days one dataset needs (none unless it selects from forecast-news)."""
-    pool = cfg["pool"]
+    pool = cfg["articles"]
     if "forecast_news" not in (pool.get("external") or []) or not pool.get("select", True):
         return []
     return forecast_news.days_needed(map(Days.of(pool).pool, {c.t1 for c in cases if c.t1 and selects(pool, c.meta)}))
@@ -38,7 +38,7 @@ def days_of(cases: list[Case], cfg: dict) -> list[str]:
 
 def window(cfg: dict) -> dict:
     """What decides a dataset's days (recorded with the stage's config)."""
-    return {k: cfg["pool"].get(k) for k in ("external", "select", "skip_never_wrong", "days_before", "days_after")}
+    return {k: cfg["articles"].get(k) for k in ("external", "select", "skip_never_wrong", "days_before", "days_after")}
 
 
 def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[str, dict], str]:
@@ -68,7 +68,7 @@ def run_forecast_news(needed: dict[str, list[str]], online: bool) -> tuple[dict[
     if missing:
         text += f"; {len(missing)} MISSING" + ("" if online else " (huggingface.co is not reachable from here)")
     if error:
-        text += f"; DOWNLOAD FAILED ({error}): going on with the days present, run stage source again"
+        text += f"; DOWNLOAD FAILED ({error}): going on with the days present, run stage questions again"
     return metrics, text
 
 

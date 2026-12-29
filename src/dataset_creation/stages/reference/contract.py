@@ -34,7 +34,7 @@ What it can say about its cases (the default is below):
                            what the question says, ``values.declared_unit``; else 1)
     expectations_needed(case)   the outside records to fetch for it, beside its market match:
                            {"kalshi": (series, month) pairs, "steo": months} (default: none). Asked by
-                           stage source, step expectations, which fetches them
+                           stage questions, step expectations, which fetches them
     known(case)            the day the outcome became known (default T1): T0 is before it
     earliest_outcome(case) the first day the outcome can be reported: the question was opened, or the period
                            it is about ended (default None: not known). A fact dated before it is an

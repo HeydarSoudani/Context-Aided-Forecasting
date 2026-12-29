@@ -16,9 +16,9 @@ from utils.io import write_jsonl
 def row(state: State, case: Case) -> dict:
     ids = state.docs.get(case.case_id, [])
     dates = [d for i in ids if (d := state.about[i]["date"])]
-    articles = sum(state.about[i]["part"] == "forecast_news" for i in ids)
+    own = len(set(ids) & set(case.doc_ids()))   # the others were selected for it, also when they are another dataset's
     return {"case_id": case.case_id, "task2_excluded": case.task2_excluded, "docs": ids,
-            "info": {"documents": len(ids), "own": len(ids) - articles, "articles": articles, "gold": len(set(case.gold_doc_ids) & set(ids)),
+            "info": {"documents": len(ids), "own": own, "articles": len(ids) - own, "gold": len(set(case.gold_doc_ids) & set(ids)),
                      "first": min(dates, default=None), "last": max(dates, default=None)}}
 
 

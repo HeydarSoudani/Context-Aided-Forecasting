@@ -6,7 +6,7 @@ about half a written explanation that cites its articles.
                 guidance, ...) and the articles it rests on
 
 The articles of the graphs with an explanation are no documents of the case (the release gives their title, URL and date
-only): they are looked for by title among the articles stage pool selected.
+only): they are looked for by title among the articles stage articles selected.
 """
 
 import re

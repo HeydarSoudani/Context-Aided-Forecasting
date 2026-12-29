@@ -1,4 +1,4 @@
-"""Stage source, step complete, for WorldReasoner: the article text and the Polymarket wording.
+"""Stage questions, step complete, for WorldReasoner: the article text and the Polymarket wording.
 
 The release gives, per article, the URL, the publication date and hashes of the text spans its
 authors kept. ``fetch`` gets the pages again and keeps a span only when its hash matches
@@ -43,7 +43,7 @@ from utils import web
 from utils.io import iter_jsonl
 from utils.web import BROWSER_AGENT, Throttle, original_url
 
-# Overridden by the config's datasets.worldreasoner.source.complete.
+# Overridden by the config's datasets.worldreasoner.questions.complete.
 DEFAULTS = {
     "enabled": True,           # false: fetch nothing; what was recovered before is still applied
     "markets": True,           # the wording of the 88 Polymarket questions (minutes)
@@ -254,9 +254,9 @@ def _by_role(cases: list[Case]) -> dict[str, list[str]]:
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
     the time budget ran out, the Wayback Machine does not answer, or Polymarket did not: run
-    stage source again to continue."""
+    stage questions again to continue."""
     if opts["articles"] not in ("none", "supporting", "all"):
-        raise ValueError(f"source.complete.articles: {opts['articles']!r} (none | supporting | all)")
+        raise ValueError(f"questions.complete.articles: {opts['articles']!r} (none | supporting | all)")
     out: dict = {}
     finished = True
     if opts["markets"]:

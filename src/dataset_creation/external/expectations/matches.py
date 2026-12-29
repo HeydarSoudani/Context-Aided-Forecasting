@@ -8,6 +8,7 @@ One file per dataset, experiments/configs/market_matches/<dataset>.yaml, a list 
                prices; rest: what is left of 1), or "all": the outcomes are the answers themselves
     confirmed  true: used. false: a wrong match, never used nor proposed again. null: not looked at yet,
                used only with ``reference.unconfirmed_matches: true``
+    suggested, why   optional: what we propose for ``confirmed``, and the reason (true or false; no stage reads it)
     note       optional: what to look at when confirming
 
 ``propose`` looks for matches of questions whose answer is a name. It looks through the list of
@@ -40,6 +41,8 @@ STOP = set("a an and any as at be been before being by did do does during end fo
 HEADER = """# Which Polymarket event is about which question. See src/dataset_creation/external/expectations/matches.py.
 # Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
 # Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
+# "suggested" is a proposal, with its reason in "why". To take over all that are left at null:
+#     python -m dataset_creation.stages.questions.match_markets accept --dataset <dataset>
 """
 
 
@@ -60,6 +63,17 @@ def save(dataset: str, rows: list[dict]) -> None:
     body = "\n".join(yaml.safe_dump([r], sort_keys=False, allow_unicode=True, width=1000) for r in rows)
     path(dataset).write_text(HEADER + "\n" + body, encoding="utf-8")
     load.cache_clear()
+
+
+def accept(dataset: str) -> tuple[int, int]:
+    """``confirmed`` becomes ``suggested`` where it is still null; (matches confirmed, matches rejected)."""
+    rows = list(load(dataset).values())
+    taken = [r for r in rows if r["confirmed"] is None and r.get("suggested") is not None]
+    for r in taken:
+        r["confirmed"] = r["suggested"]
+    if taken:
+        save(dataset, rows)
+    return sum(r["confirmed"] for r in taken), sum(not r["confirmed"] for r in taken)
 
 
 def option_prices(match: dict) -> dict[str, list]:

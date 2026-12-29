@@ -1,6 +1,6 @@
 """Stage relevance, step prepare: the documents to judge against each target of a case.
 
-They are all the documents of the case (shared/pool/documents.py: its own and the articles stage pool selected for it)
+They are all the documents of the case (shared/pool/documents.py: its own and the articles stage articles selected for it)
 from T0 - ``days_before`` to T0 - ``buffer_days``, each with every target. Those the dataset marks as reporting the
 outcome are never among them. Copies are judged once, the earliest; the others are kept with it (``Pair.copies``),
 since a copy of a gold document is as good an answer. A dataset whose documents are available by design (Dr-CiK)

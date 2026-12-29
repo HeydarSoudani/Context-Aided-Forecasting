@@ -1,6 +1,6 @@
-"""Stage pool, step 3, coverage: what the merged pool holds for each case.
+"""Stage articles, step 3, coverage: what the merged pool holds for each case.
 
-Per case, a row of data_build/1_pool/coverage.jsonl, {case_id, dataset, coverage}, where coverage is:
+Per case, a row of data_build/1_articles/coverage.jsonl, {case_id, dataset, coverage}, where coverage is:
   window           from the pool's first day for the case (windows.py) to T1: the span of the selected forecast-news articles
   own              its own documents in the pool dated by T1 (however long before: the dataset
                    gave them to the case; Dr-CiK's T1 can be years after its forecast date), or
@@ -14,8 +14,8 @@ Per case, a row of data_build/1_pool/coverage.jsonl, {case_id, dataset, coverage
   top              its best selected documents: [doc_id, date, score, title], best first
 T0 is not known yet, so the counts are an upper bound of a pre-T0 pool.
 
-The cases themselves are not written again: they are those of stage source, unchanged, and the
-stages after pool read them there. ``run`` returns the rows of one dataset, its funnel entry and
+The cases themselves are not written again: they are those of stage questions, unchanged, and the
+stages after articles read them there. ``run`` returns the rows of one dataset, its funnel entry and
 its sample; the stage writes them for all datasets at once (``Run.collect`` and ``write_shared``, pipeline/runner.py).
 A case without coverage is counted, not excluded; an undated case has coverage null.
 
@@ -30,7 +30,7 @@ at least ``min_words`` words, and dated in the case's window.
 
 ``own_copies``: the forecast-news copies of a dataset's documents, found by URL (``external/lookup.py``)
 on the downloaded days [date - own_lookup_days, date + own_lookup_days] around each document's date.
-Cached in data_build/1_pool/own_in_forecast_news/<dataset>.json until the documents, the downloaded
+Cached in data_build/1_articles/own_in_forecast_news/<dataset>.json until the documents, the downloaded
 days, the options or the date rule (``schema.DATE_RULE``) change.
 
 ``recall``: per role of the case's documents, ``pre_t1`` (dated in its window), ``in_forecast_news``
@@ -158,7 +158,7 @@ def recall_totals(per_case: list[dict]) -> dict:
 
 def run(ctx: StageContext, manifest: dict) -> tuple[list[dict], StageResult, list[Case]]:
     """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample)."""
-    cfg = ctx.cfg["pool"]
+    cfg = ctx.cfg["articles"]
     cases = ctx.read_input()
     docs = ctx.read_documents()
     selected = store.selected_for(f"{ctx.dataset}/")

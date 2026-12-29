@@ -1,28 +1,35 @@
 """The source datasets, the stages, and the modules that run them.
 
 A stage is a module of ``stages/``. Two kinds:
-  - ``source`` and ``pool`` run once over all datasets (``run_all(run)``): the forecast-news
-    download and the merged pool are shared, so one dataset cannot be built alone;
+  - ``questions`` and ``articles`` run once over several datasets (``run_all(run)``): questions over those of one
+    source (``SOURCES``), articles over all that have cases. The forecast-news download and the merged pool are
+    shared, so one dataset cannot be built alone;
   - the later stages run per dataset (``run(ctx)``).
 
 A dataset is a package of ``datasets/``: the modules of each stage it takes part in
-(``source.py``, ``reference.py``, ...), each written against that stage's contract
+(``questions.py``, ``reference.py``, ...), each written against that stage's contract
 (``stages/<stage>/contract.py``).
 """
 
 import importlib
 from types import ModuleType
 
-DATASETS = ("openforesight", "reform", "worldreasoner", "drcik", "forecast_dojo")
+# Where the questions come from (--source of stage questions), and the datasets of each. The existing datasets are
+# releases, taken whole; Polymarket is asked for N new questions at a time.
+SOURCES = {
+    "existing_datasets": ("openforesight", "reform", "worldreasoner", "drcik", "forecast_dojo"),
+    "polymarket": ("polymarket",),
+}
+DATASETS = tuple(d for own in SOURCES.values() for d in own)
 
 # The stages in run order, each with what it does: the one list of them (the command line's help and
 # ``--status`` print it). The order also numbers the stage folders of data_build/ (pipeline/paths.py).
-# Stage source writes the cases (cases.jsonl); a later stage writes one row per case with what it decided
-# (<stage>.jsonl) and never the case again. A stage reads the cases of source with the rows of the stages
+# Stage questions writes the cases (cases.jsonl); a later stage writes one row per case with what it decided
+# (<stage>.jsonl) and never the case again. A stage reads the cases of questions with the rows of the stages
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
-    "source": "every dataset in our format, completed, invalid records removed",
-    "pool": "stage 1: the articles the later stages read, selected with the question only (writes no cases)",
+    "questions": "the questions of one source (--source): retrieved, filtered, in our format",
+    "articles": "stage 1: the articles the later stages read, selected with the question only (writes no cases)",
     "reference": "stage 2: y_hat, T0, y != y_hat",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
@@ -30,15 +37,15 @@ STAGE_INFO = {
     "human": "stage 6: people check a sample of what the LLM decided (the page: python -m dataset_creation.stages.human), and the report",
 }
 STAGES = tuple(STAGE_INFO)
-SHARED = ("source", "pool")   # run over all datasets at once
+SHARED = ("questions", "articles")   # run over several datasets at once
 # Stages that write nothing per case: their output is shared and sits at their folder's root only, and
-# the next stage reads what the stage before them wrote. Stage pool changes no case: it builds the
-# merged pool and records each case's coverage in 1_pool/coverage.jsonl.
-NO_CASES = ("pool",)
+# the next stage reads what the stage before them wrote. Stage articles changes no case: it builds the
+# merged pool and records each case's coverage in 1_articles/coverage.jsonl.
+NO_CASES = ("articles",)
 
 
 def writers_before(name: str) -> list[str]:
-    """The stages before ``name`` that write per case, in run order: source (the cases), then those that
+    """The stages before ``name`` that write per case, in run order: questions (the cases), then those that
     write rows."""
     return [s for s in STAGES[:STAGES.index(name)] if s not in NO_CASES]
 
@@ -61,7 +68,7 @@ def dataset(name: str) -> ModuleType:
 
 
 def module(dataset: str, name: str) -> ModuleType | None:
-    """A module of the dataset's package, ``datasets/<dataset>/<name>.py`` ("source",
+    """A module of the dataset's package, ``datasets/<dataset>/<name>.py`` ("questions",
     "reference", ...); None without one. What each must hold is the contract of the stage
     that asks for it (``stages/<stage>/contract.py``)."""
     _check(dataset)

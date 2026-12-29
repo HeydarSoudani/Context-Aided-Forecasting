@@ -5,6 +5,8 @@ import html
 import re
 from pathlib import Path
 
+MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec"
+
 
 def short_hash(text: str, n: int = 12) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:n]
@@ -35,3 +37,9 @@ def require(path: Path, hint: str) -> Path:
     if not path.exists():
         raise FileNotFoundError(f"{path} missing: {hint}")
     return path
+
+
+def series_key(title: str) -> str:
+    """The title without its dates and numbers: the same for a question asked again for another week or threshold."""
+    text = re.sub(rf"\b(?:{MONTHS})\b", " ", title.lower())
+    return " ".join(re.sub(r"[^a-z]+", " ", re.sub(r"\S*\d\S*", " ", text)).split())

@@ -3,7 +3,7 @@
 What is settled. Dr-CiK has no news and no documents after the forecast: the outcome is the future
 series itself. So, unlike the other datasets:
   - its documents are the case's own only (no forecast-news selection), dated at most the forecast
-    date (``question_start``, the end of the history; stage source dates them);
+    date (``question_start``, the end of the history; stage questions dates them);
   - T0 is the forecast date (``fixed_t0``);
   - y and y_hat are directions (``framing``, ``outcome``): is the mean of the series over the forecast
     window above, about the same as, or below its level just before the window (what the judge is asked
@@ -85,7 +85,7 @@ def framing(case: Case) -> tuple[str, list[str]]:
 
 
 def _series(case: Case) -> str:
-    """The name of the series: what the question (source.py) has before " of <entity> be from"."""
+    """The name of the series: what the question (questions.py) has before " of <entity> be from"."""
     name, cut, _ = case.question.partition(f" of {case.meta['entity']['name']} be from ")
     return name.removeprefix("What will the ") if cut else ""
 

@@ -1,4 +1,4 @@
-"""Stage source, step 4, complete: what a release withholds, fetched again and verified.
+"""Stage questions, step 4, complete: what a release withholds, fetched again and verified.
 
 For a dataset with a ``complete.py`` (contract.py) (worldreasoner: article text, Polymarket wording and prices;
 reform: the documents named by URL only; drcik: a date for every document, nothing fetched):
@@ -11,35 +11,35 @@ reform: the documents named by URL only; drcik: a date for every document, nothi
            ``fetch`` ran (``enabled: false``, no internet, time over).
 
 The time budget is one for the step, shared by the datasets in their order (``budget``):
-``source.max_hours`` of the config, and inside a Slurm job never more than the job's time left
-minus ``source.reserve_minutes``, so that steps check and write always run and the stage's files
+``questions.max_hours`` of the config, and inside a Slurm job never more than the job's time left
+minus ``questions.reserve_minutes``, so that steps check and write always run and the stage's files
 are written. What does not fit is left for the next run.
 
-Options: ``datasets.<name>.source.complete`` in the config over the module's ``DEFAULTS``.
+Options: ``datasets.<name>.questions.complete`` in the config over the module's ``DEFAULTS``.
 Metrics, in the funnel under ``complete``: what each pass did, how far the recovery is, and
-``finished``; false means: run stage source again to continue.
+``finished``; false means: run stage questions again to continue.
 """
 
 import time
 
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source import contract
+from dataset_creation.stages.questions import contract
 from dataset_creation.external.recovery.passes import Budget, job_hours_left
 from utils import console
 from utils.web import Online
 
 
 def options(ctx: StageContext, module) -> dict:
-    return {**module.DEFAULTS, **(((ctx.cfg.get("source") or {}).get("complete")) or {})}
+    return {**module.DEFAULTS, **(((ctx.cfg.get("questions") or {}).get("complete")) or {})}
 
 
 def budget(cfg: dict) -> Budget:
-    """The step's time budget, from ``source`` of the config and the job's time left."""
-    source = cfg.get("source") or {}
-    hours, left = source.get("max_hours"), job_hours_left()
+    """The step's time budget, from ``questions`` of the config and the job's time left."""
+    budget = cfg.get("questions") or {}
+    hours, left = budget.get("max_hours"), job_hours_left()
     if left is not None:
-        usable = max(0.0, left - source.get("reserve_minutes", 30) / 60)
+        usable = max(0.0, left - budget.get("reserve_minutes", 30) / 60)
         hours = usable if hours is None else min(hours, usable)
     return Budget(None if hours is None else round(hours, 2))
 
@@ -67,7 +67,7 @@ def run(ctx: StageContext, cases: list[Case], docs: list[Doc], online: Online, b
         metrics["hours"] = round((time.monotonic() - start) / 3600, 2)
         if not metrics["finished"]:
             why = "no Wayback Machine" if not online.wayback else "time budget" if budget.over() else "a service did not answer"
-            note = f"; NOT finished ({why}): run stage source again"
+            note = f"; NOT finished ({why}): run stage questions again"
     else:
         note = "; fetching disabled in the config"
     module.apply(cases, docs)

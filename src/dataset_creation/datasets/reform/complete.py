@@ -1,4 +1,4 @@
-"""Stage source, step complete, for ReFoRM: the text of the documents the release names by URL only.
+"""Stage questions, step complete, for ReFoRM: the text of the documents the release names by URL only.
 
 Which documents: those without text that have a URL, except hosts listed in ``skip_hosts``
 (by default FRED: a series page is a live data page, not a text; the value is in
@@ -43,7 +43,7 @@ from dataset_creation.external.recovery.passes import Budget, Store, run_pass
 from utils import console
 from utils import web
 
-# Overridden by the config's datasets.reform.source.complete.
+# Overridden by the config's datasets.reform.questions.complete.
 DEFAULTS = {
     "enabled": True,           # false: fetch nothing; what was recovered before is still applied
     "skip_hosts": ["fred.stlouisfed.org"],   # data series pages: no text to recover
@@ -279,7 +279,7 @@ def _wanted(cases: list[Case], docs: list[Doc], skip_hosts) -> tuple[list[Doc], 
 
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
-    the time budget ran out or the Wayback Machine does not answer: run stage source again to continue."""
+    the time budget ran out or the Wayback Machine does not answer: run stage questions again to continue."""
     todo, _ = _wanted(cases, docs, opts["skip_hosts"])
     out: dict = {"sec": "sec.gov" if (opts["sec_user_agent"] or os.environ.get("CAF_SEC_USER_AGENT")) else "wayback"}
     console.detail(f"{len(todo)} documents named by URL only; filings from {out['sec']}")

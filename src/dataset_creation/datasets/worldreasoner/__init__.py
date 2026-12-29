@@ -2,7 +2,7 @@
 
 274 resolved questions with hindsight event graphs.
 
-In stage source:
+In stage questions:
   download   the gated HF release (needs an HF login with access);
   load       the questions, their events and causal links, and every article of their pools
              (URL, date; no text);

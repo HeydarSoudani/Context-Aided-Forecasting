@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
-from utils.io import append_jsonl, iter_appended
+from utils.io import append_jsonl, iter_appended, write_gzip
 from utils.normalize import day, decode_json
 from utils.web import USER_AGENT, Throttle, fetch as get
 
@@ -82,6 +82,19 @@ class Client:
     def json(self, url: str, **params):
         return self.ask(url, **params)[0]
 
+    def closed_events(self, day_: str) -> list[dict] | None:
+        """The closed events whose deadline is ``day_``, with at least ``INDEX_VOLUME`` dollars traded, as the API gives
+        them. None when it does not give them all: the day is worth another run."""
+        rows: list[dict] = []
+        while True:
+            page = self.json(f"{GAMMA}/events", closed="true", end_date_min=f"{day_}T00:00:00Z", end_date_max=f"{day_}T23:59:59Z",
+                             limit=PAGE, offset=len(rows), volume_min=INDEX_VOLUME, order="id", ascending="true")
+            if page is None:
+                return None
+            rows += page
+            if len(page) < PAGE:
+                return rows
+
     def price_history(self, token: str, start: int, end: int) -> tuple[dict[str, float], str]:
         """The daily price of one outcome token from ``start`` to ``end`` (Unix seconds), asked in spans of
         SPAN_DAYS: ({day: price}, status). A status other than ``ok`` is that of the span the API did
@@ -123,24 +136,16 @@ def index(first: str, last: str, say, workers: int = 3) -> list[dict]:
             for i in range((date.fromisoformat(last) - date.fromisoformat(first)).days + 1)]
 
     def one(day_: str) -> None:
-        rows, offset = [], 0
-        while True:
-            page = client.json(f"{GAMMA}/events", closed="true", end_date_min=f"{day_}T00:00:00Z", end_date_max=f"{day_}T23:59:59Z",
-                               limit=PAGE, offset=offset, volume_min=INDEX_VOLUME, order="id", ascending="true")
-            if page is None:
-                return   # not written: asked again next time
-            for e in page:
-                if e.get("markets"):
-                    x = slim(e)
-                    rows.append({"id": x["id"], "title": x["title"], "start": x["start"], "closed": x["closed"],
-                                 "volume": float(e.get("volume") or 0), "won": [o["label"] for o in x["outcomes"] if o["won"]]})
-            if len(page) < PAGE:
-                break
-            offset += PAGE
-        tmp = folder / f"{day_}.tmp"
-        with gzip.open(tmp, "wt", encoding="utf-8") as f:
-            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-        tmp.replace(folder / f"{day_}.jsonl.gz")
+        found = client.closed_events(day_)
+        if found is None:
+            return   # not written: asked again next time
+        rows = []
+        for e in found:
+            if e.get("markets"):
+                x = slim(e)
+                rows.append({"id": x["id"], "title": x["title"], "start": x["start"], "closed": x["closed"],
+                             "volume": float(e.get("volume") or 0), "won": [o["label"] for o in x["outcomes"] if o["won"]]})
+        write_gzip(folder / f"{day_}.jsonl.gz", "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
     todo = [d for d in days if not (folder / f"{d}.jsonl.gz").is_file()]
     with ThreadPoolExecutor(workers) as pool:

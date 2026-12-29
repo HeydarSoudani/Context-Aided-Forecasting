@@ -1,4 +1,4 @@
-"""Stage source for Dr-CiK: the release from HF (``download``), and in our format (``load``)."""
+"""Stage questions for Dr-CiK: the release from HF (``download``), and in our format (``load``)."""
 
 import csv
 import json

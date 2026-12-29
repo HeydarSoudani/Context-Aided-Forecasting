@@ -85,14 +85,18 @@ class Sources:
         return read_json(path) if path.is_file() else {}
 
     def find(self, doc_ids: set[str]) -> None:
-        """Looks articles up in the pool, all at once: every look-up reads its whole index."""
-        self.index |= pool_index({i for i in doc_ids if i.startswith("forecast_news/")} - set(self.index))
+        """Looks documents up in the pool, all at once: every look-up reads its whole index. A document can be another
+        dataset's: a selected article stands for a copy of it (``target``, stages/articles/build.py)."""
+        self.index |= pool_index({i for i in doc_ids if i not in self.own()} - set(self.index))
 
-    def document(self, doc_id: str) -> tuple[str, str]:
-        """(title, text) of a document, the dataset's own or an article of the pool; empty when neither has it."""
+    def own(self) -> dict:
         if self.docs is None:
             self.docs = self.ctx.read_documents()
-        if doc_id in self.docs:
+        return self.docs
+
+    def document(self, doc_id: str) -> tuple[str, str]:
+        """(title, text) of a document, the dataset's own or one of the pool; empty when neither has it."""
+        if doc_id in self.own():
             return self.docs[doc_id].title, self.docs[doc_id].text.strip()
         self.find({doc_id})
         if doc_id not in self.index:

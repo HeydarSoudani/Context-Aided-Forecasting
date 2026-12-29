@@ -1,4 +1,4 @@
-"""Everything the rules of stage reference need from outside, fetched once (stage source, step
+"""Everything the rules of stage reference need from outside, fetched once (stage questions, step
 expectations). Resumable: what is there is skipped. A source that does not answer is counted under
 ``failed`` and asked again by the next run; the cases it concerns stay open meanwhile."""
 
@@ -8,7 +8,7 @@ from dataset_creation.schema import Case
 
 def run(cases: dict[str, list[Case]], needed: dict[str, set], say) -> dict:
     """``cases``: dataset -> its cases, for their market matches. ``needed``: the other records, as the
-    datasets ask for them: {"kalshi": (series, month) pairs, "steo": months} (stages/source/external.py)."""
+    datasets ask for them: {"kalshi": (series, month) pairs, "steo": months} (stages/questions/external.py)."""
     matched = []
     for dataset, own in cases.items():
         ids = {c.case_id for c in own}

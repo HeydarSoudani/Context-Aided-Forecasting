@@ -1,5 +1,5 @@
-"""Stage source: its closing table (``table``), its part of ``--status`` (``status``), and step 7, write
-(``write``): the stage's files, in data_build/0_source/<dataset>/.
+"""Stage questions: its closing table (``table``), its part of ``--status`` (``status``), and step 7, write
+(``write``): the stage's files, in data_build/0_questions/<dataset>/.
 
     cases.jsonl      the valid cases
     removed.jsonl    the removed cases, each with its reason
@@ -12,6 +12,7 @@ Metrics, on everything loaded (so they show what the release gives, once complet
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
 dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case. On
 the removals: cases removed per split. From the other steps: ``forecast_news``, ``complete``.
+``events``, ``draw`` (Polymarket).
 ``release``: where the release comes from and its licence.
 
 Config recorded: the dataset's splits, what decided its forecast-news days, the resolved options
@@ -28,8 +29,9 @@ from dataset_creation.external import forecast_news
 from dataset_creation.pipeline import runner
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult
+from dataset_creation.pipeline.paths import with_cases
 from dataset_creation.schema import Case, Doc
-from dataset_creation.stages.source import complete, contract, external
+from dataset_creation.stages.questions import complete, contract, external
 from utils import console
 from utils.io import iter_jsonl
 
@@ -117,22 +119,23 @@ def table(run) -> None:
 
 
 def status(config, overrides: dict) -> None:
-    """Steps 3 and 4 from the files on disk (readable while the stage runs elsewhere)."""
+    """Steps forecast-news and complete from the files on disk (readable while the stage runs elsewhere)."""
     have, absent, days = set(forecast_news.local_days()), forecast_news.absent_days(), set()
     lines = []
-    for dataset in registry.DATASETS:
-        ctx = runner.context(dataset, "source", config, overrides=overrides)
-        if not ctx.paths.stage_file("source").is_file():
+    for dataset in with_cases():
+        ctx = runner.context(dataset, "questions", config, overrides=overrides)
+        if not ctx.paths.stage_file("questions").is_file():
             continue
-        cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("source"))]
+        cases = [Case.from_dict(r) for r in iter_jsonl(ctx.paths.stage_file("questions"))]
         days.update(external.days_of(cases, ctx.cfg))
         module = contract.complete(dataset)
         if module is not None:
             docs = list(ctx.read_documents().values())
             lines.append(f"      {dataset:<14} " + module.summary(module.report(cases, docs, complete.options(ctx, module))))
     missing = len(days - have - absent)
-    print(f"  3 forecast-news  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the "
+    print(f"  forecast-news  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the "
           f"repository" + (f"; {missing} MISSING" if missing else ""))
-    print("  4 complete       what was recovered so far:")
-    print("\n".join(lines) or "      (stage source has not run)")
-    print("  7 write          per dataset:")
+    if lines:
+        print("  complete       what was recovered so far:")
+        print("\n".join(lines))
+    print("  write          per dataset:")

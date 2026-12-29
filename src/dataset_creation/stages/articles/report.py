@@ -1,19 +1,19 @@
-"""Stage pool: the lines and the table it prints, and its part of ``--status``."""
+"""Stage articles: the lines and the table it prints, and its part of ``--status``."""
 
 from pathlib import Path
 
 from dataset_creation import registry
 from dataset_creation.external import forecast_news
 from dataset_creation.shared.pool import store
-from dataset_creation.stages.pool import build, select
+from dataset_creation.stages.articles import build, select
 from dataset_creation.windows import Days
 from utils import console
 from utils.yaml_config import load_config
 
 
 def options(config: Path) -> dict:
-    """``pool`` of the config's defaults (the pool is shared: a dataset only sets ``select``)."""
-    return load_config(config, registry.DATASETS[0])["pool"]
+    """``articles`` of the config's defaults (the pool is shared: a dataset only sets ``select``)."""
+    return load_config(config, registry.DATASETS[0])["articles"]
 
 
 def built(manifest: dict, how: str) -> str:
@@ -50,7 +50,7 @@ def table(run) -> None:
 
 
 def status(config: Path, overrides: dict) -> None:
-    cfg, days = options(config), Days.of(overrides["pool"])
+    cfg, days = options(config), Days.of(overrides["articles"])
     external = list(cfg.get("external") or [])
     try:
         opts, windows = select.options(config), select.case_windows(config, days)
@@ -61,13 +61,11 @@ def status(config: Path, overrides: dict) -> None:
         local = forecast_news.local_days()
         states = [select.month_state(windows, m, opts, local) for m in months]
         print(f"  1 select    {len(months)} months for {len(windows):,} cases: "
-              + ", ".join(f"{states.count(s)} {s}" for s in ("done", "stale", "missing")))
+              + ", ".join(f"{states.count(s)} {s}" for s in ("done", "more_cases", "stale", "missing")))
     current = build.is_current(external, days, cfg.get("require_full_selection", True))
     m = store.manifest()
     documents = f"version {m.get('version')}, {m['documents']:,} documents" if m else "not built"
-    used = build.users()
-    frozen = ("; frozen: used by " + ", ".join(f"{s} ({', '.join(sorted(d))})" for s, d in used.items())) if used else ""
-    state = "up to date" if current else ("an input changed, NOT rebuilt (frozen; pool.rebuild: true to rebuild)"
-                                          if used else "to rebuild (an input changed)")
-    print(f"  2 build     {documents}; {state}{frozen}")
+    old = build.to_run_again(m.get("datasets") or {}) if m else ""
+    print(f"  2 build     {documents}; " + ("up to date" if current else "to rebuild: run stage articles again (an input changed)")
+          + (f"; worked on another version, run again: {old}" if old else ""))
     print("  3 coverage  per dataset:")

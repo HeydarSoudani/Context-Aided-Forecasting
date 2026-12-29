@@ -2,14 +2,14 @@
 passages step extract reads.
 
 The passages of a case are documents it already has, no search (shared/pool/documents.py): its own (the dataset's, any role) and the
-forecast-news articles stage pool selected for it, dated from the day the outcome became known (that of
+forecast-news articles stage articles selected for it, dated from the day the outcome became known (that of
 stage reference), the articles up to ``days_after`` later. The date alone does not make a passage one about
 the outcome: step extract gives a 0 to one that is not.
 
   own       at most ``max_own_docs``: the outcome documents first, then the earliest
   articles  at most ``max_corpus_docs``, copies (same title and text) read once: ``early_share`` of them from the first
             ``early_days``, when the outcome is explained, the rest from the whole span; best first: the BM25
-            score of stage pool (against the question), plus the share it has of the names in the question
+            score of stage articles (against the question), plus the share it has of the names in the question
             (of two articles on quarterly revenue, the one about this company), plus the share of the names in
             y and y_hat, which the question may not have ("who will win ...")
 
@@ -97,8 +97,9 @@ def run(ctx, hooks: Hooks) -> State:
     cfg = ctx.cfg["causes"]
     cases = ctx.read_input()
     llm = ctx.cfg["llm"]
-    state = State(ctx, cfg, cases, ctx.eligible(cases), LLMCalls(ctx, llm),
-                  *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {})) for step in ("select", "develop", "link")))
+    extract = LLMCalls(ctx, llm)
+    state = State(ctx, cfg, cases, ctx.eligible(cases), extract,
+                  *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {}), cache_of=extract) for step in ("select", "develop", "link")))
     bar = console.step_bar(len(state.eligible), "the documents after the outcome", unit="case")
     with bar, open_pool(ctx, state.eligible) as pool:
         for case in state.eligible:

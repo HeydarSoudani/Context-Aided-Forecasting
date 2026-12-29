@@ -1,5 +1,9 @@
 """Stage reference: what a market expected each day, from the daily prices of its options. For the
-rules of any dataset (one expectation a day, ``daily``)."""
+rules of any dataset (one expectation a day, ``daily``).
+
+Forecast-Dojo and Polymarket are markets themselves (``meta.market.prices``) and share their rule, ``rules_of``: the
+favourite of a day is what was expected only when it is ``CLEAR``, more likely than all the other outcomes together.
+"""
 
 from dataset_creation.external.expectations import matches
 from dataset_creation.schema import Case
@@ -10,6 +14,21 @@ from utils.normalize import shift
 
 MAX_SUM = 1.5   # prices of outcomes that exclude each other add up to about 1; far more: nobody trades yet and
 #                 the prices are the middle of an empty order book
+
+
+CLEAR = 0.5      # a favourite with a higher price is more likely than all the other outcomes together
+SETTLED = 0.99   # y's price once the outcome is known. Lower (0.95), a near certainty days before the event counts too
+
+
+def settled(series: list, level: float) -> str | None:
+    """The last day before an option's price settled: the day before the first day from which it stays
+    at or above ``level`` (a winner's price settles at 1 once the outcome is known). None if it never does."""
+    first = None
+    for d, p in reversed([(d, float(p)) for d, p in series if p is not None]):
+        if p < level:
+            break
+        first = d
+    return shift(first, -1) if first else None
 
 
 def certain(listed: dict[str, float], top: float) -> bool:
@@ -42,10 +61,11 @@ def quote(source: str, day: str, prices: dict[str, float], most: int | None = 4)
     return f"{source}, {day}: " + ", ".join(f"{o} {p:.3f}" for o, p in top[:most])
 
 
-def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, doc_id: str, source: str, holder: str, **info) -> Found:
+def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, clear: float = 0.0, doc_id: str, source: str, holder: str, **info) -> Found:
     """The favourite of each day up to ``last``; it is wrong when it is not ``y``. ``strict``: a day whose
-    favourite is not ``certain`` has none (events with many outcomes)."""
-    view = timeline(prices, last)
+    favourite is not ``certain`` has none (events with many outcomes). ``clear``: nor has one whose favourite's price is
+    not over it."""
+    view = [(d, f if p > clear else None, p, listed) for d, f, p, listed in timeline(prices, last)]
     if strict:
         view = [(d, f if certain(listed, p) else None, p, listed) for d, f, p, listed in view]
     if not view:
@@ -54,6 +74,26 @@ def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = Fa
                               quote=quote(source, d, listed), probability=round(price, 4), y_probability=listed.get(y, 0.0),
                               wrong=favourite is not None and favourite != y)
                   for d, favourite, price, listed in view], daily=True, **info)
+
+
+def known_of(prices: dict[str, list], y: str, closed: str) -> str:
+    """The day the outcome of a market became known: the day it closed, or before it the day y's price ``settled``."""
+    return min(closed, settled(prices.get(y) or [], SETTLED) or closed)
+
+
+def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
+    """The rules of a case that is a market itself: its clear favourite of each day, up to ``min_gap_days`` before ``known``."""
+    market = case.meta["market"]
+    info = {"market": market["slug"], "category": case.meta["category"]}
+    if not market["prices"]:
+        return impossible("no_market_prices", **info)
+    return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict, clear=CLEAR,
+                       doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
+
+
+def y_price(case: Case, t0: str, days: list, cfg: dict) -> dict:
+    """``report`` of such a case: the price of y at T0."""
+    return {"y_price_at_t0": round(next(d for d in days if d.date == t0).expectation.y_probability, 3)}
 
 
 def matched(case: Case, cfg: dict) -> Found:

@@ -8,7 +8,7 @@
                   95 of them the evidence it cites (``evidence.json``: title, URL, date and a
                   short summary, no article text) with its audit.
 
-In stage source:
+In stage questions:
   download   nothing: the release is placed by hand (no public download known);
   load       the questions, their snippets or graph, and the documents named by URL;
   complete   the text of the documents named by URL only (``complete.py``): the SEC filings

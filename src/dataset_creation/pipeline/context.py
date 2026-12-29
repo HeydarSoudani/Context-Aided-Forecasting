@@ -1,15 +1,15 @@
 """What a stage gets: its dataset, config, paths, and the cases of the stage before it.
 
-Stage source removes the invalid cases and writes the others (cases.jsonl). A later stage never writes
+Stage questions removes the invalid cases and writes the others (cases.jsonl). A later stage never writes
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
-``write_rows``), and ``read_input`` gives the next stage the cases of source with those rows laid over
+``write_rows``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
 marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only. An
 exclusion is final: when a stage that ran again excludes a case, the row a later stage wrote about it
 before is not used. A stage before this one that worked on files that have changed since is named in a warning.
 
-A stage after pool can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
-done yet (no row of theirs in its file), in the order of source, and adds them to what is done; without
+A stage after articles can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
+done yet (no row of theirs in its file), in the order of questions, and adds them to what is done; without
 --limit it takes all that are left, with ``--limit 0`` none. The run works on the done cases again with
 the new ones and writes its files whole, so they always describe every case done so far, by one version
 of the code; the LLM answers of the done cases come from the cache. A stage reads only the cases the
@@ -34,7 +34,7 @@ from utils.io import iter_jsonl, write_jsonl
 class StageContext:
     dataset: str
     stage: str
-    previous: str | None          # the stage whose file this one reads (registry.cases_from; None for source)
+    previous: str | None          # the stage whose file this one reads (registry.cases_from; None for questions)
     cfg: dict
     paths: DatasetPaths           # the dataset's folders: what the stages before wrote, and where this one writes
     limit: int | None = None      # at most this many cases not done yet (None: all that are left)
@@ -42,21 +42,21 @@ class StageContext:
     progress: dict | None = None  # ``read_input``: {"done", "new", "left"}, in cases on the way to Task 2
 
     def input_file(self) -> Path | None:
-        """The build file this stage reads (None for source)."""
+        """The build file this stage reads (None for questions)."""
         return self.paths.stage_file(self.previous) if self.previous else None
 
     def read_input(self) -> list[Case]:
-        """The cases this run works on, as the stages before left them (the cases of source with the
+        """The cases this run works on, as the stages before left them (the cases of questions with the
         rows of every later stage before this one laid over them): those this stage has done, and the
         next ``limit`` it has not. ``progress`` says how many of each, and how many are left."""
         if self.previous is None:
-            raise RuntimeError("stage source has no input file")
-        source, *later = registry.writers_before(self.stage)
-        for name in (source, *later):
+            raise RuntimeError("stage questions has no input file")
+        first, *later = registry.writers_before(self.stage)
+        for name in (first, *later):
             if not self.paths.stage_file(name).is_file():
                 raise FileNotFoundError(f"{self.paths.stage_file(name)} missing: run stage {name!r} first")
         self.warn_outdated(later)
-        cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(source))]
+        cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(first))]
         for name in later:
             apply = registry.stage(name).apply
             rows = {row["case_id"]: row for row in iter_jsonl(self.paths.stage_file(name))}
@@ -77,11 +77,11 @@ class StageContext:
             console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
 
     def read_documents(self) -> dict[str, Doc]:
-        """doc_id -> the document, of the dataset's own documents (stage source)."""
-        return {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("source"))}
+        """doc_id -> the document, of the dataset's own documents (stage questions)."""
+        return {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("questions"))}
 
     def write_output(self, cases: list[Case]) -> int:
-        """Stage source: the cases themselves."""
+        """Stage questions: the cases themselves."""
         self.written = cases
         return write_jsonl(self.paths.stage_file(self.stage), (c.to_dict() for c in cases))
 

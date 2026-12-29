@@ -18,16 +18,19 @@ group of yes/no markets, one per outcome, and the outcome's price is that of its
 import json
 import re
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from dataset_creation.datasets.worldreasoner import OUT
 from dataset_creation.external.expectations.polymarket import DAY, GAMMA, Client, stamp
 from dataset_creation.schema import Case
+from dataset_creation.stages.reference.markets import settled
 from utils import console
 from utils.io import append_jsonl, iter_appended
 from utils.normalize import day, decode_json
 
 MARKET_FIELDS = ("question", "description", "outcomes", "startDate", "endDate", "closedTime", "slug", "clobTokenIds")
+
+SETTLED = 0.95   # y's price once the outcome is known; T1 only moves when it settled days after the release's T1
 
 
 def market_id(question_id: str) -> str | None:
@@ -251,16 +254,6 @@ def resolution(prices: dict[str, list], options: list[str], start: str | None) -
     return several, "several_answers"
 
 
-def settled(series: list) -> str | None:
-    """The last day before an option's price settled: the day before the first day from which it stays
-    at or above 0.95 (a winner's price settles at 1 once the outcome is known). None if it never does."""
-    points = [(d, float(p)) for d, p in series if p is not None]
-    for i, (d, _) in enumerate(points):
-        if all(p >= 0.95 for _, p in points[i:]):
-            return (date.fromisoformat(d) - timedelta(days=1)).isoformat()
-    return None
-
-
 def apply(cases: list[Case]) -> int:
     """Fill the cases whose market was fetched; returns how many.
 
@@ -300,7 +293,7 @@ def apply(cases: list[Case]) -> int:
                 case.derived.append("answer")
         # T1: the market's, where y's price settled more than a day after the release's T1 (the
         # outcome was not known yet on it); a T1 earlier than the release's is left alone
-        known = settled((case.meta["market"].get("prices") or {}).get(case.answer) or [])
+        known = settled((case.meta["market"].get("prices") or {}).get(case.answer) or [], SETTLED)
         case.meta["market"]["y_settled_after"] = known
         if known and case.t1 and (date.fromisoformat(known) - date.fromisoformat(case.t1)).days > 1:
             case.meta.setdefault("t1_release", case.t1)

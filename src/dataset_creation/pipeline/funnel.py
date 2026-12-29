@@ -1,16 +1,15 @@
 """The funnel: what a stage did to the cases of one dataset, in
-data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage pool, which
-writes nothing per case, keeps one file for all datasets, data_build/1_pool/funnel.json: {dataset: entry}.
+data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage articles, which
+writes nothing per case, keeps one file for all datasets, data_build/1_articles/funnel.json: {dataset: entry}.
 
 An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
-           ``progress``, how far a stage after pool is (cases on the way to Task 2: done before the
-           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after pool (not human),
-           the version of the merged pool it worked on: once one has, the pool is frozen (stage
-           pool rebuilds it only when told to), and a stage whose version is no longer the pool's
-           is stale too
-  cases    read (``in``), written (``out``), and removed by reason (only source removes cases)
+           ``progress``, how far a stage after articles is (cases on the way to Task 2: done before the
+           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after articles (not human),
+           the version of the merged pool it worked on, for this dataset: a stage whose version is
+           no longer the pool's is stale too
+  cases    read (``in``), written (``out``), and removed by reason (only questions removes cases)
   task2    eligible in, eligible out, and excluded by reason at this stage: a second count, because a
            case can leave Task 2 and stay in Task 1
   the stage's own numbers (its docstring lists them): ``metrics``, or blocks with names of its own
@@ -19,6 +18,7 @@ An entry, in this order:
 The funnels are what the paper's dataset-statistics table is built from.
 """
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -48,18 +48,18 @@ class StageResult:
 def record(paths: DatasetPaths, stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
            progress: dict | None = None) -> dict:
     """Writes the dataset's funnel entry of the stage; returns it."""
-    entry = make_entry(stage, result, cfg_used, input_file, progress)
+    entry = make_entry(stage, result, cfg_used, input_file, progress, paths.name)
     write_readable(paths.funnel_file(stage), entry)   # counts that fit on a line stay on one
     return entry
 
 
 def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path | None = None,
-               progress: dict | None = None) -> dict:
+               progress: dict | None = None, dataset: str = "") -> dict:
     return {
         "run": {
             "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             **({"input": {"file": in_build(input_file), "signature": file_signature(input_file)}} if input_file else {}),
-            **({"pool_version": pool_version()} if uses_pool(stage) else {}),
+            **({"pool_version": pool_version(dataset)} if uses_pool(stage) else {}),
             **({"progress": progress} if progress else {}),
         },
         "cases": {"in": result.n_in, "out": result.n_out, "removed": dict(result.removed.most_common())},
@@ -79,14 +79,39 @@ def prune(value):
     return value
 
 
-def pool_version() -> str | None:
-    """The version of the merged pool as it is now (its manifest); None when it is not built."""
-    return read_json(POOL_MANIFEST).get("version") if POOL_MANIFEST.is_file() else None
+def pool_of(dataset: str) -> dict:
+    """What the pool's manifest says of a dataset: the ``version`` of its part of the pool, and the ``cases`` it was built
+    for (``cases_signature``). Empty when the pool is not built, or was built without the dataset."""
+    return (read_json(POOL_MANIFEST).get("datasets") or {}).get(dataset) or {} if POOL_MANIFEST.is_file() else {}
+
+
+def pool_version(dataset: str) -> str | None:
+    """The version of the dataset's part of the merged pool, as it is now."""
+    return pool_of(dataset).get("version")
+
+
+def cases_signature(paths: DatasetPaths) -> str:
+    """A hash of what stage questions wrote of a dataset: its cases and documents."""
+    h = hashlib.sha1()
+    for path in (paths.stage_file("questions"), paths.docs_file("questions")):
+        h.update(path.read_bytes() if path.is_file() else b"-")
+        h.update(b"\x1e")
+    return h.hexdigest()[:12]
+
+
+def check_pool(paths: DatasetPaths) -> None:
+    """Raises when the pool was not built for the dataset's cases as they are now: a case that came after it would have no
+    articles, and nothing would say so."""
+    built = pool_of(paths.name).get("cases")
+    if built != cases_signature(paths):
+        what = "is not built" if not POOL_MANIFEST.is_file() else f"has no part of {paths.name}" if built is None else \
+            f"was built for other cases of {paths.name}"
+        raise RuntimeError(f"the pool {what}: run stage articles first")
 
 
 def uses_pool(stage: str) -> bool:
-    """The stages after pool work on the merged pool; human does not: it keeps a copy of every text it shows."""
-    return STAGES.index(stage) > STAGES.index("pool") and stage != "human"
+    """The stages after articles work on the merged pool; human does not: it keeps a copy of every text it shows."""
+    return STAGES.index(stage) > STAGES.index("articles") and stage != "human"
 
 
 def shared_file(stage: str) -> Path:
@@ -103,20 +128,18 @@ def read(paths: DatasetPaths, stage: str) -> dict | None:
     return read_json(path) if path.is_file() else None
 
 
-def stale(entry: dict) -> bool:
-    """Whether the file the stage read, or the pool it worked on, has changed since it ran."""
+def stale(entry: dict, dataset: str) -> bool:
+    """Whether the file the stage read, or the dataset's part of the pool it worked on, has changed since it ran."""
     run = entry["run"]
     source = run.get("input")
     if source and file_signature(BUILD_ROOT / source["file"]) != source["signature"]:
         return True
-    if "corpus_version" in run:   # written before the pool had its name and its present days
-        return True
-    return "pool_version" in run and run["pool_version"] != pool_version()
+    return "pool_version" in run and run["pool_version"] != pool_version(dataset)
 
 
 def outdated(paths: DatasetPaths, stage: str) -> bool:
     """Whether the stage, or one before it that its cases come from, is ``stale`` for this dataset."""
-    return any(entry is not None and stale(entry) for entry in (read(paths, s) for s in (*writers_before(stage), stage)))
+    return any(entry is not None and stale(entry, paths.name) for entry in (read(paths, s) for s in (*writers_before(stage), stage)))
 
 
 def quartiles(numbers: list[float]) -> dict | None:

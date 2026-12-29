@@ -1,6 +1,8 @@
 # Which Polymarket event is about which question. See src/dataset_creation/external/expectations/matches.py.
 # Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
 # Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
+# "suggested" is a proposal, with its reason in "why". To take over all that are left at null:
+#     python -m dataset_creation.stages.questions.match_markets accept --dataset <dataset>
 
 - case: worldreasoner/benchmark/q_climate_20260131_025_5be26807
   question: Will the global average temperature for 2025 be higher than the global average temperature for 2024?
@@ -15,6 +17,8 @@
     - 'Yes'
     'No': rest
   confirmed: null
+  suggested: true
+  why: 2024 was the hottest year on record, so 'hottest year' and 'hotter than 2024' are the same; NASA's data
 
 - case: worldreasoner/benchmark/q_culture_20250209_008_4d66fb3a
   question: Did the Philadelphia Eagles win Super Bowl LIX (59) against the Kansas City Chiefs in February 2025?
@@ -29,6 +33,8 @@
     - Eagles
     'No': rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_culture_20250302_011_4b11d22d
   question: Which film will win the 'Best Picture' award at the 97th Academy Awards?
@@ -49,6 +55,8 @@
     - Emilia Pérez
     Other: rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_culture_20260219_003_2b36f0d3
   question: Which film won the Best Film award at the 2026 BAFTA Film Awards?
@@ -68,6 +76,8 @@
     Hamnet:
     - Hamnet
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_culture_20260315_006_b2348b72
   question: Did the film 'One Battle After Another' win the Academy Award for Best Picture at the 98th Oscar ceremony in 2026?
@@ -82,6 +92,8 @@
     - One Battle After Another
     'No': rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_finance_20251231_007_ea7430e9
   question: Will the US Federal Reserve cut interest rates at any point in 2025?
@@ -96,6 +108,8 @@
     'No':
     - '0'
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_finance_20251231_016_df6977ca
   question: Will the US national debt have surpassed $40 trillion by the end of 2025?
@@ -110,6 +124,8 @@
     - $40 trillion
     'No': rest
   confirmed: null
+  suggested: true
+  why: '''$40 trillion'' in the market is the peak of the debt in 2025'
 
 - case: worldreasoner/benchmark/q_health_20251231_005_04f72cac
   question: Will the World Health Organization declare a new global pandemic by December 31, 2025?
@@ -124,6 +140,8 @@
     - 'Yes'
     'No': rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_politics_20241106_004_a38e26cc
   question: Who will win the 2024 U.S. Presidential Election?
@@ -141,6 +159,8 @@
     Joe Biden:
     - Joe Biden
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_politics_20241106_041_0b38c65c
   question: Will there be a change in the party that controls the US Senate after the 2024 elections?
@@ -155,6 +175,8 @@
     - Republicans
     'No': rest
   confirmed: null
+  suggested: true
+  why: 'the Democrats held the Senate: a change is a Republican win'
 
 - case: worldreasoner/benchmark/q_politics_20241106_042_a35af80f
   question: Will there be a change in the party that controls the US House of Representatives after the 2024 elections?
@@ -169,6 +191,8 @@
     - Democratic
     'No': rest
   confirmed: null
+  suggested: true
+  why: 'the Republicans held the House: a change is a Democratic win'
 
 - case: worldreasoner/benchmark/q_politics_20241120_014_0cc82b41
   question: Who will win the 2024 U.S. Presidential Election in Pennsylvania?
@@ -184,6 +208,8 @@
     Kamala Harris:
     - Kamala Harris
   confirmed: null
+  suggested: true
+  why: T1 (20 November) is after the election; the prices end when the market closed (7 November)
 
 - case: worldreasoner/benchmark/q_politics_20251231_013_3178b8a9
   question: Will the UK hold a general election in 2025?
@@ -198,6 +224,8 @@
     - December 31
     'No': rest
   confirmed: null
+  suggested: false
+  why: the market is on an election being called by the day, the question on one being held in 2025
 
 - case: worldreasoner/benchmark/q_politics_20251231_043_fc1f9ccc
   question: Will the current Speaker of the US House of Representatives still hold that position at the end of 2025?
@@ -212,6 +240,8 @@
     'No':
     - December 31, 2025
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_sports_20240714_073_7fc9514b
   question: Will a team from a country other than Brazil or Argentina win the 2024 Copa América?
@@ -227,6 +257,8 @@
     - Brazil
     - Argentina
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_sports_20250515_008_223eb658
   question: Who will win the 2024-2025 NBA Coach of the Year award?
@@ -243,6 +275,8 @@
     - Ime Udoka
     Other: rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_sports_20250630_071_555322d0
   question: Who will win the 2025 Stanley Cup?
@@ -259,6 +293,8 @@
     - Edmonton Oilers
     Other: rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_sports_20250727_047_63df6289
   question: Who will win the 2025 Tour de France?
@@ -275,6 +311,8 @@
     - Jonas Vingegaard
     Other: rest
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: worldreasoner/benchmark/q_sports_20251231_074_d77c5177
   question: Will any F1 driver win their first World Drivers' Championship in 2025?
@@ -291,3 +329,5 @@
     - Lewis Hamilton
     - Fernando Alonso
   confirmed: null
+  suggested: true
+  why: 'the drivers of 2025 with an earlier title: Verstappen, Hamilton and Alonso'

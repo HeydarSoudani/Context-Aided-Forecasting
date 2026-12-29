@@ -1,11 +1,11 @@
-"""Stage source, steps 1 and 2: each release into data_raw/<dataset>/, then as it is, in our format.
+"""Stage questions, steps 1 and 2: each release into data_raw/<dataset>/, then as it is, in our format.
 
 Step 1, download (``download``): from its hub when it has one (openforesight, worldreasoner, drcik); else the
 dataset's module says what to place where (reform). A release already there is not fetched again.
 
 Step 2, load (``run``): into the records of ``schema.py``.
 
-The dataset's loader (``datasets/<name>/source.py``) maps the release's own keys to ours. It records
+The dataset's loader (``datasets/<name>/questions.py``) maps the release's own keys to ours. It records
 and does not interpret: no T0, no pre- or post-T0 label. A field the dataset lacks stays empty;
 the only fields built here are template-based and listed in ``case.derived``. What a release
 withholds (text, wording) is still missing after this step: step complete adds it.
@@ -15,7 +15,7 @@ from collections import Counter
 
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.schema import ANSWER_TYPES, ROLES, Case, Doc
-from dataset_creation.stages.source import contract
+from dataset_creation.stages.questions import contract
 
 
 def download(ctx: StageContext) -> str:

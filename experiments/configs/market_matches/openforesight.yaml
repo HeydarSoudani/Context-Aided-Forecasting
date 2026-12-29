@@ -1,6 +1,8 @@
 # Which Polymarket event is about which question. See src/dataset_creation/external/expectations/matches.py.
 # Set "confirmed" of each: true (same question, same period, right options) or false (a wrong match).
 # Entries with confirmed: null are not used unless reference.unconfirmed_matches is true.
+# "suggested" is a proposal, with its reason in "why". To take over all that are left at null:
+#     python -m dataset_creation.stages.questions.match_markets accept --dataset <dataset>
 
 - case: openforesight/aljazeera2026Q1/703511
   question: Which team will knock DR Congo out of AFCON 2025 in January 2026?
@@ -12,7 +14,8 @@
   won: Draw (Algeria vs. DR Congo)
   options: all
   confirmed: null
-  note: 'check: the market is on the result after 90 minutes (a draw)'
+  suggested: false
+  why: the market is on the result after 90 minutes and ended in a draw; the question is who goes through
 
 - case: openforesight/aljazeera2026Q1/758920
   question: Who will be sworn in as Nepal's prime minister on March 27, 2026?
@@ -24,6 +27,8 @@
   won: Balendra “Balen” Shah
   options: all
   confirmed: null
+  suggested: true
+  why: 'T1 (6 March) is before the market closed (27 March): prices are read up to two days before T1'
 
 - case: openforesight/aljazeera2026Q1/333107
   question: Who will South Africa play in the first ICC Men's T20 World Cup semifinal on Wednesday, 4 March 2026?
@@ -35,7 +40,8 @@
   won: New Zealand
   options: all
   confirmed: null
-  note: 'looks wrong: second place of the tournament, not the semifinal opponent'
+  suggested: false
+  why: second place of the tournament, not the semifinal opponent
 
 - case: openforesight/aljazeera2026Q1/951896
   question: Who will win the 2026 Australian Open men's singles title by 1 February 2026?
@@ -47,7 +53,8 @@
   won: Alcaraz
   options: all
   confirmed: null
-  note: 'check: a market on the final only, open for a few days'
+  suggested: false
+  why: 'the market is on the final only: it opened one or two days before T1, so no price is old enough, and its two outcomes are not all the answers the question had'
 
 - case: openforesight/aljazeera2026Q1/221278
   question: Which country will win the men's ice hockey gold medal at the Milano Cortina Winter Olympics by February 22, 2026?
@@ -59,6 +66,8 @@
   won: United States
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/aljazeera2026Q1/55315
   question: Who will be elected MP for Gorton and Denton in the UK parliamentary by-election by 27 February 2026?
@@ -70,6 +79,8 @@
   won: Hannah Spencer - Green Party
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/360663
   question: Which NBA team will acquire Giannis Antetokounmpo by June 30, 2026?
@@ -81,6 +92,8 @@
   won: Miami Heat
   options: all
   confirmed: null
+  suggested: false
+  why: 'the market also has ''stays with the Milwaukee Bucks'', the favourite on 22 of its days: not an answer to ''who will acquire'''
 
 - case: openforesight/futureSim2026Q2/368203
   question: Who will Hungary’s lawmakers elect as prime minister by 13 May 2026?
@@ -92,6 +105,8 @@
   won: Péter Magyar
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/32537
   question: Who will win the 2026 Democratic primary for U.S. Senate in Maine by June 2026?
@@ -103,6 +118,8 @@
   won: Graham Platner
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/287636
   question: Who will Slovenia’s parliament approve as prime minister by 22 May 2026?
@@ -114,6 +131,8 @@
   won: Janez Janša
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/464226
   question: Which party will secure the most seats in Tamil Nadu’s 2026 Legislative Assembly election by 8 May 2026?
@@ -125,6 +144,8 @@
   won: TVK
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/519536
   question: Who will win the 2026 Austrian Grand Prix on 28 June 2026?
@@ -136,6 +157,8 @@
   won: George Russell
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/188803
   question: Who will lead the 2026 Formula One drivers' championship after the Canadian Grand Prix by May 25, 2026?
@@ -147,7 +170,8 @@
   won: Kimi Antonelli
   options: all
   confirmed: null
-  note: 'looks wrong: the race winner, not the championship lead'
+  suggested: false
+  why: the winner of the race, not the leader of the championship
 
 - case: openforesight/futureSim2026Q2/34985
   question: Who will win Louisiana’s Republican U.S. Senate runoff by June 24, 2026?
@@ -159,6 +183,8 @@
   won: Julia Letlow
   options: all
   confirmed: null
+  suggested: true
+  why: the market is on the whole primary; the runoff decides it
 
 - case: openforesight/futureSim2026Q2/984668
   question: Who will lead Colombia’s first-round presidential vote count by June 10, 2026?
@@ -170,6 +196,8 @@
   won: Abelardo de la Espriella
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/795702
   question: Who will win Georgia’s Democratic gubernatorial primary by May 2026?
@@ -181,6 +209,8 @@
   won: Keisha Lance Bottoms
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/399152
   question: Who will win the Republican gubernatorial primary in Iowa by June 3, 2026?
@@ -192,6 +222,8 @@
   won: Zach Lahn
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/221686
   question: Who will take pole position for the 2026 Miami Grand Prix on 2 May 2026?
@@ -203,6 +235,8 @@
   won: Kimi Antonelli
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/254200
   question: Who will win the 2026 U.S. Open by 22 June 2026?
@@ -214,6 +248,8 @@
   won: Wyndham Clark
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/726490
   question: Which team will win the 2026 Pakistan Super League title by May 4, 2026?
@@ -225,7 +261,8 @@
   won: Peshawar Zalmi
   options: all
   confirmed: null
-  note: 'looks wrong: one group match, not the title'
+  suggested: false
+  why: one group match, not the title
 
 - case: openforesight/futureSim2026Q2/593643
   question: Who will be Labour’s nominee for the Makerfield by-election by 3 June 2026?
@@ -237,7 +274,8 @@
   won: Andy Burnham
   options: all
   confirmed: null
-  note: 'looks wrong: winner of the by-election, not the nominee'
+  suggested: false
+  why: the winner of the by-election, not the party's nominee
 
 - case: openforesight/futureSim2026Q2/583390
   question: Who will be selected first overall in the 2026 NBA Draft by June 30, 2026?
@@ -249,6 +287,8 @@
   won: AJ Dybantsa
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/666275
   question: Who will defeat Cameron Norrie in the 2026 Wimbledon men’s singles first round by June 30, 2026?
@@ -260,6 +300,8 @@
   won: Michael Zheng
   options: all
   confirmed: null
+  suggested: false
+  why: the question takes the loss as given; the market's other outcome (the named player wins) is not an answer to it
 
 - case: openforesight/futureSim2026Q2/692616
   question: Which party will win the 2026 West Bengal legislative election by 4 May 2026?
@@ -271,6 +313,8 @@
   won: BJP
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q2/665320
   question: Which constructor will win the 2026 Miami Grand Prix on 3 May 2026?
@@ -282,6 +326,8 @@
   won: Mercedes
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/258607
   question: Which country will win the 2026 ICC Women's T20 World Cup?
@@ -293,7 +339,8 @@
   won: Australia
   options: all
   confirmed: null
-  note: 'looks wrong: one earlier match, not the title'
+  suggested: false
+  why: one earlier match, not the title
 
 - case: openforesight/futureSim2026Q3/747581
   question: Who will win the 2026 Formula One British Grand Prix?
@@ -305,6 +352,8 @@
   won: Charles Leclerc
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/562262
   question: Which team will win the England–India T20 international series in July 2026?
@@ -316,7 +365,8 @@
   won: England
   options: all
   confirmed: null
-  note: 'looks wrong: one match, not the series'
+  suggested: false
+  why: one match, not the series
 
 - case: openforesight/futureSim2026Q3/846335
   question: Who will win the women's singles title at Wimbledon in 2026?
@@ -328,6 +378,8 @@
   won: Linda Nosková
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/742225
   question: Who will win the men's singles title at Wimbledon in 2026?
@@ -339,6 +391,8 @@
   won: Jannik Sinner
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/607314
   question: Who will win the Most Valuable Player award at the 2026 MLB All-Star Game?
@@ -350,6 +404,8 @@
   won: Cody Bellinger
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/674079
   question: Who will win the middleweight main event at UFC Fight Night in Oklahoma City on July 18, 2026?
@@ -361,6 +417,8 @@
   won: Dricus Du Plessis
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/201629
   question: Who will win the Golden Boot at the 2026 FIFA World Cup?
@@ -372,6 +430,8 @@
   won: Kylian Mbappe
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/241292
   question: Which country will win the 2026 men's FIFA World Cup?
@@ -383,6 +443,8 @@
   won: Spain
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/581542
   question: Which player will win the Golden Ball at the 2026 men's FIFA World Cup?
@@ -394,6 +456,8 @@
   won: Rodri
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/981188
   question: Which NBA team will LeBron James choose for the 2026–27 season?
@@ -405,6 +469,8 @@
   won: Philadelphia 76ers
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/475441
   question: Which driver will be fastest in final practice for the 2026 Formula One Hungarian Grand Prix?
@@ -416,7 +482,8 @@
   won: Lando Norris
   options: all
   confirmed: null
-  note: 'looks wrong: another race (Belgian, fastest lap)'
+  suggested: false
+  why: another race (Belgian) and another result (fastest lap)
 
 - case: openforesight/futureSim2026Q3/594916
   question: Who will win the 2026 Formula One Hungarian Grand Prix?
@@ -428,6 +495,8 @@
   won: Lando Norris
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/696503
   question: Which club will sign Yan Diomande from RB Leipzig in summer 2026?
@@ -439,7 +508,8 @@
   won: Real Madrid
   options: all
   confirmed: null
-  note: 'check: the market also has "stays at RB Leipzig", the question does not'
+  suggested: false
+  why: 'the market also has ''stays at RB Leipzig'', the favourite on 7 of its days: not an answer to ''which club will sign'''
 
 - case: openforesight/futureSim2026Q3/992842
   question: Who will win the 2026 Rocket Classic on the PGA Tour?
@@ -451,6 +521,8 @@
   won: Michael Thorbjornsen
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/356778
   question: Who will win the men's singles title at the 2026 Mubadala DC Open?
@@ -462,7 +534,8 @@
   won: Taylor Fritz
   options: all
   confirmed: null
-  note: 'check: a market on the final only, open for a few days'
+  suggested: false
+  why: 'the market is on the final only: it opened one or two days before T1, so no price is old enough, and its two outcomes are not all the answers the question had'
 
 - case: openforesight/futureSim2026Q3/443143
   question: Who will win the women's singles title at the 2026 Mubadala DC Open?
@@ -474,7 +547,8 @@
   won: Alexandra Eala
   options: all
   confirmed: null
-  note: 'check: a market on the final only, open for a few days'
+  suggested: false
+  why: 'the market is on the final only: it opened one or two days before T1, so no price is old enough, and its two outcomes are not all the answers the question had'
 
 - case: openforesight/futureSim2026Q3/716751
   question: Who will win the Democratic nomination for U.S. Senate in Kansas in 2026?
@@ -486,6 +560,8 @@
   won: Adam Hamilton
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/883794
   question: Who will win Michigan’s 2026 Democratic primary for U.S. Senate?
@@ -497,6 +573,8 @@
   won: Abdul El-Sayed
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/113668
   question: Who will leave UFC 330 as the UFC women's strawweight champion?
@@ -508,6 +586,8 @@
   won: Mackenzie Dern
   options: all
   confirmed: null
+  suggested: true
+  why: 'the title fight: the winner leaves as champion'
 
 - case: openforesight/futureSim2026Q3/277746
   question: If Novak Djokovic loses a men's singles match at the 2026 Cincinnati Open, which player will defeat him?
@@ -519,6 +599,8 @@
   won: Thiago Agustin Tirante
   options: all
   confirmed: null
+  suggested: false
+  why: the question takes the loss as given; the market's other outcome (the named player wins) is not an answer to it
 
 - case: openforesight/futureSim2026Q3/40115
   question: Who will win the welterweight championship main event at UFC 330?
@@ -530,6 +612,8 @@
   won: Islam Makhachev
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/418046
   question: If Daniil Medvedev loses a men's singles match at the 2026 Cincinnati Open, which player will defeat him?
@@ -541,6 +625,8 @@
   won: Brandon Nakashima
   options: all
   confirmed: null
+  suggested: false
+  why: the question takes the loss as given; the market's other outcome (the named player wins) is not an answer to it
 
 - case: openforesight/futureSim2026Q3/260735
   question: Who will win the women's singles title at the 2026 Cincinnati Open?
@@ -552,7 +638,8 @@
   won: Coco Gauff
   options: all
   confirmed: null
-  note: 'check: a market on the final only, open for a few days'
+  suggested: false
+  why: 'the market is on the final only: it opened one or two days before T1, so no price is old enough, and its two outcomes are not all the answers the question had'
 
 - case: openforesight/futureSim2026Q3/372528
   question: Who will win the men's singles title at the 2026 Cincinnati Open?
@@ -564,7 +651,8 @@
   won: Arthur Fils
   options: all
   confirmed: null
-  note: 'looks wrong: an earlier round, not the final'
+  suggested: false
+  why: an earlier round, not the final
 
 - case: openforesight/futureSim2026Q3/669987
   question: Who will win the 2026 Formula One Dutch Grand Prix?
@@ -576,7 +664,8 @@
   won: Lando Norris
   options: all
   confirmed: null
-  note: 'looks wrong: another race (Spanish, pole position)'
+  suggested: false
+  why: another race (Spanish) and another result (pole position)
 
 - case: openforesight/futureSim2026Q3/668636
   question: Who will win the 2026 Formula One Italian Grand Prix?
@@ -588,6 +677,8 @@
   won: Kimi Antonelli
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/5814
   question: Which club will win the Premier League match between Aston Villa and Nottingham Forest on September 12, 2026?
@@ -599,6 +690,8 @@
   won: Nottingham Forest FC
   options: all
   confirmed: null
+  suggested: true
+  why: the market also has a draw, never the favourite
 
 - case: openforesight/futureSim2026Q3/608158
   question: Who will win the women's singles title at the 2026 US Open?
@@ -610,7 +703,8 @@
   won: Elena Rybakina
   options: all
   confirmed: null
-  note: 'check: a market on the final only, open for a few days'
+  suggested: false
+  why: 'the market is on the final only: it opened one or two days before T1, so no price is old enough, and its two outcomes are not all the answers the question had'
 
 - case: openforesight/futureSim2026Q3/48458
   question: Which driver will win the 2026 Formula One Spanish Grand Prix?
@@ -622,6 +716,8 @@
   won: Kimi Antonelli
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/581343
   question: Who will win Okinawa's 2026 gubernatorial election?
@@ -633,6 +729,8 @@
   won: Genta Koja
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/891014
   question: Who will win the men's singles title at the 2026 US Open?
@@ -644,6 +742,8 @@
   won: Alexander Zverev
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/216881
   question: Which television series will win Outstanding Comedy Series at the 2026 Primetime Emmy Awards?
@@ -655,6 +755,8 @@
   won: “Widow’s Bay”
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/440552
   question: Who will win Outstanding Lead Actress in a Drama Series at the 2026 Primetime Emmy Awards?
@@ -666,6 +768,8 @@
   won: Rhea Seehorn – “Pluribus”
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/873349
   question: Which television series will win Outstanding Drama Series at the 2026 Primetime Emmy Awards?
@@ -677,6 +781,8 @@
   won: “The Pitt”
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/425800
   question: Who will win the UFC flyweight title fight at UFC 331?
@@ -688,6 +794,8 @@
   won: Joshua Van
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/574553
   question: Who will win the lightweight co-main event at UFC 331?
@@ -699,6 +807,8 @@
   won: Arman Tsarukyan
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes
 
 - case: openforesight/futureSim2026Q3/447470
   question: Who will win the 2026 Formula One Azerbaijan Grand Prix?
@@ -710,3 +820,5 @@
   won: George Russell
   options: all
   confirmed: null
+  suggested: true
+  why: same question, same period, same outcomes

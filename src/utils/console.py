@@ -1,6 +1,6 @@
 """What a run prints: the same lines for every stage, step and dataset.
 
-    21:04:10 source 4/6 complete                          a step of a stage (``Steps.start``)
+    21:04:10 questions 4/6 complete                       a step of a stage (``Steps.start``)
     21:04:10   reform         588/679 documents ...       its result for one dataset (``line``)
     21:04:10     first pass: 0 to do; skipped {...}       how it got there (``detail``)
                  found       12                           the counts of a step (``block``): the names and

@@ -1,4 +1,4 @@
-"""Stage source for WorldReasoner: the release from its gated HF repo (``download``), and as it is, in our
+"""Stage questions for WorldReasoner: the release from its gated HF repo (``download``), and as it is, in our
 format (``load``).
 
 Files used, in data_raw/worldreasoner/:
@@ -154,3 +154,9 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
     kept = [d for d in docs.values() if d.doc_id in used]
     correct_dates(cases, kept)
     return cases, kept
+
+
+def market_id(case: Case) -> str | None:
+    """The Polymarket event or market a case is about (None: a news question): stage questions does not draw it again."""
+    qid = case.meta["qid"]
+    return qid.removeprefix("polymarket_").removeprefix("event_") if qid.startswith("polymarket_") else None

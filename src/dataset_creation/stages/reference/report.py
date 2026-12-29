@@ -3,7 +3,7 @@ again; its file to read, cases/<case>.json), the blocks of funnel.json, which ca
 step write (``write``): the files, in data_build/2_reference/<dataset>/. Each thing is written once.
 
     reference.jsonl    one row per case the stage worked on, with what it decided and nothing the case
-                       already holds (0_source/<dataset>/cases.jsonl): the exclusion, y, y_hat, T0, the
+                       already holds (0_questions/<dataset>/cases.jsonl): the exclusion, y, y_hat, T0, the
                        deviation (``row``). The stages after read the cases with these rows laid
                        over them (``apply``)
     cases/<case>.json  one file per case of reference.jsonl, to read by hand: the question, the decision,

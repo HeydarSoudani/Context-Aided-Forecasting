@@ -20,7 +20,7 @@ src/
 │   │                        samples, the stage folders (paths.py), --status, LLM calls and their prompts
 │   ├── stages/<stage>/      one package per stage: __init__ (its spec; runs its steps), one module per step,
 │   │                        contract.py (what a dataset provides for it), report.py (what it prints and writes)
-│   ├── datasets/<name>/     one package per source dataset, one part per stage: source.py (download, load),
+│   ├── datasets/<name>/     one package per source dataset, one part per stage: questions.py (download, load),
 │   │                        complete.py and its helpers, reference.py (its rules and judge), causes.py
 │   ├── shared/              what several stages use: pool/ (the merged pool, read: store.py its files and texts, documents.py
 │   │                        the documents of a case between two days), text.py (words, copies, excerpts), passages.py,
@@ -33,8 +33,8 @@ experiments/
 ├── dataset_creation/        build_dataset.py, the one command, and its README
 └── configs/                 build_dataset.yaml, market_matches/<dataset>.yaml (confirmed by hand)
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
-data_raw/                    what stage source downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
-data_build/                  the output of every stage, one folder per stage: 0_source/<dataset>/, 1_pool/ (the articles
+data_raw/                    what stage questions downloads and fetches: the releases (<dataset>/), forecast-news (corpora/)
+data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_articles/ (the articles
                              the stages read), 2_reference/<dataset>/, ..., 5_corpus/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
 annotations/                 what people answered, one file per person (stage human; tracked by git)
 research/                    reports/, research_notes/, papers/, thesis/: not code
@@ -42,7 +42,7 @@ research/                    reports/, research_notes/, papers/, thesis/: not co
 
 `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-Each part of `src/dataset_creation` imports only the parts before it: `registry`, `schema`, `windows` → `pipeline`, `external` → `shared` → `stages`. `pipeline` and `external` do not know each other, and the runner reaches stages and datasets by name only. A dataset package implements the contracts of the stages (`stages/<stage>/contract.py`). The merged pool is built by `stages/pool/`; everything after it reads it through `shared/pool/`. `tests/test_layers.py` checks these rules.
+Each part of `src/dataset_creation` imports only the parts before it: `registry`, `schema`, `windows` → `pipeline`, `external` → `shared` → `stages`. `pipeline` and `external` do not know each other, and the runner reaches stages and datasets by name only. A dataset package implements the contracts of the stages (`stages/<stage>/contract.py`). The merged pool is built by `stages/articles/`; everything after it reads it through `shared/pool/`. `tests/test_layers.py` checks these rules.
 
 ## Installation
 
@@ -52,7 +52,7 @@ source scripts/_activate.sh         # venv + src/ on PYTHONPATH (+ Snellius modu
 cp .env.example .env                # paths and OPENROUTER_API_KEY
 ```
 
-`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The two tools you start by hand sit beside the code they use and need `_activate.sh` (or `PYTHONPATH=src`): `python -m dataset_creation.stages.human` (the page people answer on) and `python -m dataset_creation.stages.source.match_markets` (which market is about which question). The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`):
+`build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The two tools you start by hand sit beside the code they use and need `_activate.sh` (or `PYTHONPATH=src`): `python -m dataset_creation.stages.human` (the page people answer on) and `python -m dataset_creation.stages.questions.match_markets` (which market is about which question). The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`):
 
 - `CAF_RAW_ROOT` defaults to `data_raw/`.
 - `CAF_BUILD_ROOT` defaults to `data_build/`.
@@ -64,11 +64,12 @@ A value in the environment wins over `.env`, and `.env` wins over the default.
 ## Building a dataset
 
 ```bash
-python experiments/dataset_creation/build_dataset.py --stage source                      # all datasets; needs internet
-python experiments/dataset_creation/build_dataset.py --stage pool                        # all datasets
+python experiments/dataset_creation/build_dataset.py --stage questions                      # the existing datasets; needs internet
+python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
+python experiments/dataset_creation/build_dataset.py --stage articles                        # all datasets with cases; again after questions
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform
 python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
-STAGE=source bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job
+STAGE=questions bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job
 ```
 
 Everything runs through this one command and this one launcher.
@@ -76,14 +77,15 @@ The stages, the files they write and the current status are described in [experi
 
 ## Source datasets
 
-Stage `source` brings all five into one format. Counts are from the run of 2026-12-20 (`forecast_dojo`: 2026-12-28).
+Stage `questions` brings all of them into one format: the five existing datasets whole, and Polymarket's own events N at a time (`--source polymarket --limit N`). Counts are from the run of 2026-12-20 (`forecast_dojo`: 2026-12-28).
 
 | Dataset | Source | Cases | Documents | What it lacks |
 |---|---|---|---|---|
 | `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
-| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `source` where the page can still be found) |
-| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (both fetched by stage `source`) |
+| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `questions` where the page can still be found) |
+| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (both fetched by stage `questions`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/drcik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 | `forecast_dojo` | HF `liqinye/Forecast-Dojo` (CC BY 4.0), resolved Polymarket events | 1,568 | none | documents, also the one that reports the outcome (all from forecast-news) |
+| `polymarket` | Polymarket's public API, events closed from June 2025 to September 2026 | as many as drawn | none | documents (all from forecast-news) |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

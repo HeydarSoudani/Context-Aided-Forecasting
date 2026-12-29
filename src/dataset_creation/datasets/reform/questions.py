@@ -1,4 +1,4 @@
-"""Stage source for ReFoRM: ``download`` (no public download we know of: it is placed by hand), and the
+"""Stage questions for ReFoRM: ``download`` (no public download we know of: it is placed by hand), and the
 release as it is, in our format (``load``).
 
 The documents named by URL only (the resolution documents and the memory split's evidence) have

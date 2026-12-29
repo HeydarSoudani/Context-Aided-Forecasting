@@ -1,11 +1,11 @@
 # ============================================================================
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
-# --stage and --dataset are CLI flags and are not listed here. Stages source and pool run on all datasets.
+# --stage and --dataset are CLI flags and are not listed here. Stage questions runs on the datasets of --source, stage articles on all with cases.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
-# (stage source records more: its splits, its forecast-news window and the resolved options of step complete).
+# (stage questions records more: its splits, its forecast-news window and the resolved options of step complete).
 # ============================================================================
 
 defaults:
@@ -38,40 +38,37 @@ defaults:
     sample_size: 50        # reference: every case with a y_hat, and this many of the excluded ones
     seed: 0
 
-  # ── source: step complete has one time budget for all datasets ──────────────
-  source:
+  # ── questions: step complete has one time budget for all datasets ──────────────
+  questions:
     max_hours: 24          # at most; null = no limit. Inside a Slurm job never more than the job's
     reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
 
-  # ── pool (stage 1): the articles the later stages read (data_build/1_pool/pool.jsonl), and coverage ─
+  # ── articles (stage 1): the articles the later stages read (data_build/1_articles/pool.jsonl), and coverage ─
   # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
-  pool:
+  articles:
     external: [forecast_news]   # external corpora added after the datasets' own documents
     select: true                # this dataset's cases choose forecast-news articles (false: undated datasets)
-    skip_never_wrong: false     # true: a case whose dataset says the expectation never missed the outcome
+    skip_never_wrong: false     # true: a case whose dataset says there was no clear wrong expectation
                                 #   (meta.never_wrong) gets no articles: it cannot be a Task 2 case
     require_full_selection: true   # false: build from the months selected so far (pilot)
-    rebuild: false              # true: rebuild pool.jsonl even if no input changed
     workers: 4                  # months of forecast-news selected at once (memory: up to ~15 GB each)
-    # forecast-news selection (stages/pool/select.py); read from `defaults` only, shared by all datasets
+    # forecast-news selection (stages/articles/select.py); read from `defaults` only, shared by all datasets
     per_case_per_month: 100     # best BM25 articles a case keeps per month of its window
-    background: false           # true: plus as many random English articles of the same days (no case reads them)
     english_min_prob: 0.8       # fastText lid.176 P(English)
     min_words: 50               # shorter articles never enter
     score_words: 400            # words of an article (after its title) that BM25 scores
-    seed: 0                     # background sample
     own_lookup_days: 3          # selection recall: a dataset document's forecast-news copy is looked up by URL
-                                #   on the days [its date - n, its date + n] (stages/pool/coverage.py)
+                                #   on the days [its date - n, its date + n] (stages/articles/coverage.py)
 
   # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   reference:
-    # the passages the judge reads: the case's own, the articles stage pool selected for it (no search)
+    # the passages the judge reads: the case's own, the articles stage articles selected for it (no search)
     own_roles: [supporting, unlabelled, distractor]   # never outcome
     # dated from T1 - days_before (--days-before of build_dataset.py; own documents: no lower bound) ...
     buffer_days: 2         # ... to buffer_days before the outcome was known (<= T1)
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
     max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage pool first):
+    max_corpus_docs: 20    # ... and selected articles (best BM25 of stage articles first):
     recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews),
     recent_days: 60
     max_per_month: 4       #   the rest from the whole window, at most this many per month
@@ -132,10 +129,10 @@ datasets:
 
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
-    # stage source, step complete: the text of the documents the release names by URL only
+    # stage questions, step complete: the text of the documents the release names by URL only
     # (datasets/reform/complete.py; every option and its default: DEFAULTS there). FRED series
     # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
-    source:
+    questions:
       complete:
         enabled: true          # false: fetch nothing; what was recovered before is still used
         skip_hosts: [fred.stlouisfed.org]
@@ -148,10 +145,10 @@ datasets:
         min_title_match: 0.6   # ... and this share of the title's words
 
   worldreasoner:
-    # stage source, step complete: what the release withholds (datasets/worldreasoner/complete.py;
+    # stage questions, step complete: what the release withholds (datasets/worldreasoner/complete.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
     # stopped (funnel: complete.finished = false when the time budget ended it). Needs internet.
-    source:
+    questions:
       complete:
         enabled: true          # false: fetch nothing; what was recovered before is still used
         markets: true          # the wording of the 88 Polymarket questions
@@ -169,7 +166,7 @@ datasets:
       outcome_max_days_before: 60   # the news questions: they have no real opening day (the markets do)
 
   drcik:
-    pool:
+    articles:
       select: false        # synthetic, undated documents and synthetic T1s: no forecast-news window
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
       own_roles: [distractor]   # the in-world forecasts are in its distractor documents
@@ -177,9 +174,13 @@ datasets:
 
   forecast_dojo:
     splits: [train, eval]    # the release's own: 1,338 and 230 events
-    pool:
-      skip_never_wrong: true   # 853 of the 1,568 events: articles only for the 715 whose favourite was wrong on a date
+    articles:
+      skip_never_wrong: true   # articles only for the 354 of the 1,568 events with a wrong favourite over 0.5 on a date
     # the events that are also cases of worldreasoner, by Polymarket's event id (looked up on 2026-12-28 for its 88
     # Polymarket questions). They stay in and are marked (meta.also_in): leave them out of one of the two when the datasets are put together
     also_in_worldreasoner: ["32435", "33495", "39670", "45599", "53697", "56661", "60686", "78423",
                             "80239", "80706", "87083", "89657", "89662", "100199", "117692", "177721"]
+
+  polymarket:              # --source polymarket --limit N (src/dataset_creation/datasets/polymarket/)
+    # the days the market closed (T1). Those of the existing datasets: 93% of their cases (without Dr-CiK) are in it
+    period: ["2025-06-01", "2026-09-30"]

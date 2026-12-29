@@ -3,7 +3,7 @@
 
 A case's candidates come only from what it already has (shared/pool/documents.py, as in stages causes and relevance):
   - its own documents (the dataset's; ``own_roles``, never the outcome role), with text;
-  - the forecast-news articles stage pool selected for it (data_build/1_pool/selected.jsonl).
+  - the forecast-news articles stage articles selected for it (data_build/1_articles/selected.jsonl).
 
 A document is a candidate when
   - it is dated by the hook's latest date (default: buffer_days before the outcome became known) and,
@@ -15,7 +15,7 @@ A document is a candidate when
   - the dataset reads it for the case (``judge_reads``, on its whole text; default: all).
 Only then the caps: the own documents first (supporting before the others, newest first, at most
 ``max_own_docs``), then up to ``max_corpus_docs`` selected articles by their BM25 score from stage
-pool: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
+articles: ``recent_share`` of them from the last ``recent_days`` before the outcome (previews of the
 event: where expectations are, and where T0 lands), the rest from the whole window, at most
 ``max_per_month`` per month (``pick_corpus``). Of the copies of one article (same title and text) the
 earliest with an expectation word is read, ranked by the best score of them: its date is the day the
@@ -97,7 +97,7 @@ def with_expectation(d: Document, pool: Pool, min_cues: int) -> Document | None:
 
 
 def load_selected(cases: list[Case], hooks: Hooks) -> dict[str, dict]:
-    """case_id -> its row of stage pool's selection (none when the dataset uses no articles)."""
+    """case_id -> its row of stage articles's selection (none when the dataset uses no articles)."""
     return selected_for(f"{cases[0].dataset}/") if cases and hooks.USE_CORPUS else {}
 
 

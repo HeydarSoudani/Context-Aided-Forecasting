@@ -16,7 +16,7 @@ the labels. The annotations were made knowing the outcome; so code uses the date
 to a judge of documents.
 
 A dataset gives its leads in ``datasets/<name>/leads.py``: ``leads(case) -> list[Lead]``, of every kind it has (default:
-none). It reads ``case.intermediate``, which stage source fills.
+none). It reads ``case.intermediate``, which stage questions fills.
 """
 
 import re

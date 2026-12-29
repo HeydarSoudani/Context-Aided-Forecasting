@@ -1,4 +1,4 @@
-"""Stage source, step 6, check: the validity checks, rule-based, no LLM.
+"""Stage questions, step 6, check: the validity checks, rule-based, no LLM.
 
 Each check returns a removal reason or None. A case that fails one is valid for
 neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.
@@ -14,7 +14,7 @@ neither task, so it is written to ``removed.jsonl`` and not to ``cases.jsonl``.
 
 A missing answer does not remove a case: a release may withhold the outcome of its
 test cases while still giving their documents. Such a case is kept and taken out of
-Task 2 (``task2_excluded = "source/no_answer"``), which needs y to compare with ŷ.
+Task 2 (``task2_excluded = "questions/no_answer"``), which needs y to compare with ŷ.
 
 Not required: a question date (stage reference sets T0) or documents (they can come
 from the merged pool).

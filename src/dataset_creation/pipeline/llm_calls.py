@@ -25,6 +25,7 @@ import hashlib
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from typing import Any, Callable, Sequence, TypeVar
 
 from pydantic import BaseModel
@@ -65,24 +66,49 @@ def auto_workers(gen) -> tuple[int, str]:
     return per_copy * server.dp, f"{per_copy} per copy x {server.dp} ({note})"
 
 
+@lru_cache(maxsize=None)
+def schema_of(schema: type[BaseModel]) -> dict:
+    return schema.model_json_schema()
+
+
+class Cache:
+    """The answers of a stage and dataset: its file, read once and added to as they come."""
+
+    def __init__(self, file):
+        self.file, self.lock, self.out = file, threading.Lock(), None   # out: the file, opened at the first new answer
+        self.answers: dict[str, dict] = {row["key"]: row["answer"] for row in iter_appended(file)} if file.is_file() else {}
+
+    def add(self, key: str, row: dict) -> None:
+        with self.lock:
+            self.answers[key] = row["answer"]
+            if self.out is None:
+                self.out = open_to_append(self.file)
+            append_row(self.out, {"key": key, **row})   # an interrupted run keeps what it paid for
+
+    def close(self) -> None:
+        with self.lock:
+            if self.out is not None:
+                self.out.close()
+                self.out = None
+
+
 class LLMUnavailable(RuntimeError):
     """The model does not open, or no longer answers. It ends the run: the other datasets would ask the same one."""
 
 
 class LLMCalls:
-    def __init__(self, ctx, llm_cfg: dict, say=console.detail):
+    """``cache_of``: other calls of the same stage and dataset, with other settings, whose cache is this one's too: the
+    file is read once."""
+
+    def __init__(self, ctx, llm_cfg: dict, say=console.detail, cache_of: "LLMCalls | None" = None):
         self.cfg, self.say = llm_cfg, say
         self.model = (llm_cfg.get("model") or "").removeprefix("vllm/")
         self._gen = None
         self._lock = threading.Lock()
         self.workers = max(0, int(llm_cfg.get("workers") or 0))   # 0: auto, set at the first run that calls the model
         self.workers_note = "set by --llm-workers" if self.workers else ""
-        self.file = ctx.paths.llm_cache(ctx.stage)
-        self._out = None   # the cache file, opened at the first answer and kept open
-        self.cache: dict[str, dict] = {}
-        if self.file.is_file():
-            for row in iter_appended(self.file):
-                self.cache[row["key"]] = row["answer"]
+        self.store = cache_of.store if cache_of else Cache(ctx.paths.llm_cache(ctx.stage))
+        self.file, self.cache = self.store.file, self.store.answers
         self.counts = {"cached": 0, "called": 0, "failed": 0}
         self.errors: dict[str, int] = {}
         self._service_failed = 0
@@ -109,15 +135,8 @@ class LLMCalls:
         return self._gen
 
     def key(self, step: str, messages: list[dict], schema: type[BaseModel]) -> str:
-        blob = json.dumps([self.model, {k: self.cfg.get(k) for k in KEYED}, step, messages, schema.model_json_schema()], sort_keys=True)
+        blob = json.dumps([self.model, {k: self.cfg.get(k) for k in KEYED}, step, messages, schema_of(schema)], sort_keys=True)
         return hashlib.sha1(blob.encode()).hexdigest()
-
-    def _save(self, key: str, step: str, answer: dict) -> None:
-        with self._lock:
-            self.cache[key] = answer
-            if self._out is None:
-                self._out = open_to_append(self.file)
-            append_row(self._out, {"key": key, "step": step, "model": self.model, "answer": answer})   # an interrupted run keeps what it paid for
 
     def one(self, step: str, messages: list[dict], schema: type[T]) -> T | None:
         key = self.key(step, messages, schema)
@@ -140,7 +159,7 @@ class LLMCalls:
                 self._last_error = f"{name}: {str(e)[:200]}"
             console.detail(f"{step}: call failed: {name}: {str(e)[:200]}")
             return None
-        self._save(key, step, answer.model_dump())
+        self.store.add(key, {"step": step, "model": self.model, "answer": answer.model_dump()})
         with self._lock:
             self.counts["called"] += 1
             self._answered, self._failed_in_a_row = True, 0
@@ -197,6 +216,7 @@ class LLMCalls:
                 list(pool.map(work, range(len(items))))
         finally:
             bars.close()
+            self.store.close()
             self._count_tokens()
         failed, called = (self.counts[k] - before[k] for k in ("failed", "called"))
         if stop.is_set() or (self._service_failed >= STOP_ALL and not called):

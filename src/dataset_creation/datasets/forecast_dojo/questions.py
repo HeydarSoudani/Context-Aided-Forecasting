@@ -1,4 +1,4 @@
-"""Stage source for Forecast-Dojo: the file of each split in the config (``download``), and the release in our
+"""Stage questions for Forecast-Dojo: the file of each split in the config (``download``), and the release in our
 format (``load``).
 
 Fields used: event_id, slug, belief_kind, label, and of ``metadata``: question (title, body, close_date), forecast_dates,
@@ -6,11 +6,10 @@ crowd_distributions, domain, domains, tags. Not used: ``prompt`` (the question a
 outcome that came true: they are in crowd_distributions).
 """
 
-import re
 from collections import Counter
 from pathlib import Path
 
-from dataset_creation.datasets.common import download_splits
+from dataset_creation.datasets.common import download_splits, series_key
 from dataset_creation.datasets.forecast_dojo import HF_REPO, RAW
 from dataset_creation.schema import Case, Doc
 from dataset_creation.stages.reference import markets
@@ -19,7 +18,6 @@ from utils.normalize import day
 
 SPLITS = ("train", "eval")
 YES_NO = {"YES": "Yes", "NO": "No"}
-MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec"
 
 
 def split_name(split: str) -> str:
@@ -38,12 +36,6 @@ def download(cfg: dict) -> str:
     return download_splits(HF_REPO, RAW, [split_name(s) for s in splits(cfg)])
 
 
-def series_key(title: str) -> str:
-    """The title without its dates and numbers: the same for a question asked again for another week or threshold."""
-    text = re.sub(rf"\b(?:{MONTHS})\b", " ", title.lower())
-    return " ".join(re.sub(r"[^a-z]+", " ", re.sub(r"\S*\d\S*", " ", text)).split())
-
-
 def prices(row: dict) -> dict[str, list]:
     """{outcome: [[day, price], ...]}, as the rules of stage reference read a market; a date without prices is left out."""
     out: dict[str, list] = {}
@@ -57,8 +49,8 @@ def prices(row: dict) -> dict[str, list]:
 
 
 def never_wrong(market: dict[str, list], answer: str) -> bool:
-    """Was the outcome the favourite (or tied for it) on every forecast date? As the rules of stage reference see it."""
-    return all(favourite in (None, answer) for _, favourite, _, _ in markets.timeline(market, "9999-12-31"))
+    """Was there no forecast date with a clear favourite that was not the outcome? As the rules of stage reference see it."""
+    return all(favourite in (None, answer) or price <= markets.CLEAR for _, favourite, price, _ in markets.timeline(market, "9999-12-31"))
 
 
 def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
@@ -91,8 +83,13 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 "tags": meta["tags"],
                 "series": key if asked[key] > 1 else None,
                 "also_in": "worldreasoner" if row["event_id"] in shared else None,
-                "never_wrong": never_wrong(market, answer),   # read by stage pool (pool.skip_never_wrong)
+                "never_wrong": never_wrong(market, answer),   # read by stage articles (articles.skip_never_wrong)
                 "market": {"slug": row["slug"], "prices": market},
             },
         ))
     return cases, []
+
+
+def market_id(case: Case) -> str:
+    """The Polymarket event a case is about: stage questions does not draw it again."""
+    return case.meta["qid"]

@@ -1,7 +1,7 @@
 """Where the stages write: data_build/<n>_<stage>/, with one folder per dataset.
 
 A stage's folder is "<its number>_<its name>" in the run order of ``registry.STAGES``:
-data_build/0_source, 1_pool, 2_reference, ... What a stage shares sits at the folder's root, what
+data_build/0_questions, 1_articles, 2_reference, ... What a stage shares sits at the folder's root, what
 it writes per dataset in ``<dataset>/``. A ``--limit`` run writes there too: the next N cases, added
 to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...) are in utils/paths.py.
 """
@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.registry import STAGES
+from dataset_creation.registry import DATASETS, SOURCES, STAGES
 from utils.paths import BUILD_ROOT
 
 
@@ -37,8 +37,8 @@ def case_name(case_id: str) -> str:
     return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
-POOL_ROOT = stage_root("pool")     # the merged pool (pool.jsonl) and the forecast-news selection
-POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage pool, build.py)
+POOL_ROOT = stage_root("articles")     # the merged pool (pool.jsonl) and the forecast-news selection
+POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage articles, build.py)
 
 
 @dataclass(frozen=True)
@@ -51,16 +51,16 @@ class DatasetPaths:
         return stage_root(stage) / self.name
 
     def stage_file(self, stage: str) -> Path:
-        """What a stage wrote per case: the cases themselves for source (cases.jsonl), for a later stage
+        """What a stage wrote per case: the cases themselves for questions (cases.jsonl), for a later stage
         one row per case with what it decided (<stage>.jsonl: 2_reference/<dataset>/reference.jsonl)."""
-        return self.stage_dir(stage) / ("cases.jsonl" if stage == "source" else f"{stage}.jsonl")
+        return self.stage_dir(stage) / ("cases.jsonl" if stage == "questions" else f"{stage}.jsonl")
 
     def funnel_file(self, stage: str) -> Path:
         """The stage's counts, metrics and config for this dataset."""
         return self.stage_dir(stage) / "funnel.json"
 
-    def docs_file(self, stage: str = "source") -> Path:
-        """The documents a stage wrote (stage source: the dataset's own documents)."""
+    def docs_file(self, stage: str = "questions") -> Path:
+        """The documents a stage wrote (stage questions: the dataset's own documents)."""
         return self.stage_dir(stage) / "documents.jsonl"
 
     def sample_file(self, stage: str) -> Path:
@@ -73,3 +73,15 @@ class DatasetPaths:
     def llm_cache(self, stage: str) -> Path:
         """The cache of the stage's LLM calls (pipeline/llm_calls.py): not a result."""
         return self.stage_dir(stage) / "llm_cache.jsonl"
+
+
+def with_cases() -> tuple[str, ...]:
+    """The datasets the stages after questions work on: those stage questions has written cases of. Before any run: the
+    existing datasets (a stage then says that their cases are missing)."""
+    return tuple(d for d in DATASETS if DatasetPaths(d).stage_file("questions").is_file()) or SOURCES["existing_datasets"]
+
+
+def without_cases() -> tuple[str, ...]:
+    """The datasets of a source stage questions has run for that have no cases: it failed for them, or has not run yet."""
+    have = set(with_cases())
+    return tuple(d for own in SOURCES.values() if have & set(own) for d in own if d not in have)

@@ -1,20 +1,19 @@
-"""Companies' own revenue guidance for the current quarter, quoted from the merged pool.
+"""Companies' own revenue guidance for the current quarter, quoted from ReFoRM's part of the merged pool.
 
 Nvidia, Meta and Amazon give a figure or a range for the next quarter with every report; reports, call
-transcripts, filings and news that repeat it are in the pool. One pass over pool.jsonl finds the
-sentences in documents that name the company in their title, in a form only guidance has: a range of
+transcripts, filings and news that repeat it are in the pool. One pass over ReFoRM's documents and the articles its cases
+selected (not what other datasets brought: y_hat would change with them) finds the sentences in documents that name the company in their title, in a form only guidance has: a range of
 total revenue (Meta, Amazon), "$X billion, plus or minus 2%" (Nvidia). Revenue of a part of the company
-or of a full year is left out. The result is kept per pool version (1_pool/guidance/<version>.jsonl).
+or of a full year is left out. The result is kept for the present version of this part (1_articles/guidance/<version>.jsonl).
 A single article can be wrong or late: ``of_quarter`` takes the range most documents give.
 """
 
-import json
 import re
 from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
-from dataset_creation.shared.pool.store import MANIFEST_FILE, POOL_FILE, POOL_ROOT
+from dataset_creation.shared.pool.store import POOL_ROOT, Texts, ids_of, part_version, pool_index
 from utils.io import iter_jsonl, write_jsonl
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),
@@ -51,28 +50,30 @@ def _find(text: str, company: str) -> dict | None:
 
 
 def _scan() -> list[dict]:
-    out = []
-    with open(POOL_FILE, "rb") as f:
-        for raw in f:
-            if b"illion" not in raw or not any(n in raw for n in (b"vidia", b"VIDIA", b"NVDA", b"Meta", b"META", b"mazon", b"AMZN")):
-                continue
-            row = json.loads(raw)
-            for company, name in COMPANIES.items():
-                if row.get("date") and name.search(row.get("title") or ""):
-                    hit = _find(row["content"], company)
-                    if hit:
-                        out.append({"company": company, "date": row["date"], "doc_id": row["id"], "title": row["title"], **hit})
-    return sorted(out, key=lambda r: (r["company"], r["date"]))
+    index, out = pool_index(ids_of("reform")), []
+    texts = Texts(index)
+    for doc_id, entry in index.items():
+        companies = [company for company, name in COMPANIES.items() if name.search(entry.title or "")]
+        row = texts.row(doc_id) if companies else {}
+        for company in companies if row.get("date") else ():
+            hit = _find(row["content"], company)
+            if hit:
+                out.append({"company": company, "date": row["date"], "doc_id": doc_id, "title": row["title"], **hit})
+    texts.close()
+    return sorted(out, key=lambda r: (r["company"], r["date"], r["doc_id"]))
 
 
 @lru_cache(maxsize=1)
 def statements() -> list[dict]:
-    """Every guidance statement of the pool: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
-    if not MANIFEST_FILE.is_file():
+    """Every guidance statement of ReFoRM's part of the pool: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
+    version = part_version("reform")
+    if version is None:
         return []
-    path = POOL_ROOT / "guidance" / f"{json.loads(MANIFEST_FILE.read_text())['version']}.jsonl"
+    path = POOL_ROOT / "guidance" / f"{version}.jsonl"
     if not path.is_file():
         write_jsonl(path, _scan())
+        for old in set(path.parent.glob("*.jsonl")) - {path}:   # of a pool that is no more
+            old.unlink(missing_ok=True)
     return list(iter_jsonl(path))
 
 

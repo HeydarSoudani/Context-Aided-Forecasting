@@ -2,7 +2,7 @@
 
     with open_pool(ctx, cases) as pool:
         pool.own(case, start, end)          # the dataset's own documents of the case
-        pool.articles(case, start, end)     # the forecast-news articles stage pool selected for it
+        pool.articles(case, start, end)     # the forecast-news articles stage articles selected for it
         pool.documents(case, start, end)    # both
 
 No search and no ranking: a case has the documents it has, and a stage names the days. What else a stage wants
@@ -35,7 +35,7 @@ class Document:
     role: str                      # the dataset's role (own documents)
     title: str
     read: Callable[[], str] = field(repr=False)    # its text: read from the pool when it is asked for
-    score: float = 0.0             # BM25 of stage pool, against the question (articles)
+    score: float = 0.0             # BM25 of stage articles, against the question (articles)
     copies: list["Document"] = field(default_factory=list)   # the later ones
 
     @cached_property

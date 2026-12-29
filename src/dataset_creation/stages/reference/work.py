@@ -34,7 +34,7 @@ class Work:
 class State(StageState):
     hooks: Hooks
     docs: dict[str, Doc]             # the dataset's documents
-    selected: dict[str, dict]        # case_id -> the articles stage pool selected for it
+    selected: dict[str, dict]        # case_id -> the articles stage articles selected for it
     dates: dict[str, list[str]]      # case_id -> the sorted dates of its documents
     todo: list[Work] = field(default_factory=list)      # step prepare
     judged: list[Work] = field(default_factory=list)    # step judge: the cases it read

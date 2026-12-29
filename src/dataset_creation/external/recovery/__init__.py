@@ -1,4 +1,4 @@
-"""Recovering text a release names by URL only: what the datasets share in step ``complete`` of stage source.
+"""Recovering text a release names by URL only: what the datasets share in step ``complete`` of stage questions.
 
     wayback.py  the Wayback captures of a page: the CDX index, else the availability API
     extract.py  the text of a fetched page (HTML, PDF), and whether it is the document looked for

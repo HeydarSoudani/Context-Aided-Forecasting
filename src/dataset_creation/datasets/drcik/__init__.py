@@ -3,7 +3,7 @@
 279 time-series forecasting tasks, each with its own documents: supporting ones that
 carry the context a forecaster needs, and distractors of five subtypes.
 
-In stage source:
+In stage questions:
   download   LICENSE, task_source_map.csv and Dr-CiK_public.tar.gz from the HF repo; the archive
              is unpacked (Dr-CiK_public/: tasks/, documents/, benchmark_manifest.json);
   load       one case per task, with its documents and their roles;

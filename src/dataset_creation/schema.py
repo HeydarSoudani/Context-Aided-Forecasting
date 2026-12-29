@@ -1,12 +1,12 @@
 """The records every stage works on: ``Case`` and ``Doc`` (documents.jsonl).
 
-Stage source fills the dataset's own fields, leaves what the dataset lacks empty and writes the cases
-(0_source/<dataset>/cases.jsonl). Later stages fill the rest in order; each writes only what it filled,
+Stage questions fills the dataset's own fields, leaves what the dataset lacks empty and writes the cases
+(0_questions/<dataset>/cases.jsonl). Later stages fill the rest in order; each writes only what it filled,
 one row per case (<stage>.jsonl), and the case is put together again when it is read
 (pipeline/context.py).
 
-    source     case_id .. intermediate, meta; the documents
-    pool       meta["coverage"]
+    questions  case_id .. intermediate, meta; the documents
+    articles   nothing: a case's coverage is in 1_articles/coverage.jsonl, and later stages do not get it
     reference  reference, t0, deviation, meta["reference"]
     causes     causes, with their developments
     relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
@@ -25,7 +25,7 @@ from typing import Any
 # the options came true; the answer is a JSON list of them, in the order of the options.
 ANSWER_TYPES = ("binary", "mcq", "multi", "entity", "numeric", "range", "timeframe", "time_series", "text")
 
-# The role a dataset gives a document for a case. Source records it and does not
+# The role a dataset gives a document for a case. Stage questions records it and does not
 # interpret it: whether a document is before or after T0 is decided later.
 #   outcome      reports or resolves the outcome
 #   supporting   the dataset's own relevant / evidence document

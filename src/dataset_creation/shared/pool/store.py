@@ -1,13 +1,13 @@
-"""The files of the merged pool, which stage pool leaves in data_build/1_pool/, and the text of its documents.
+"""The files of the merged pool, which stage articles leaves in data_build/1_articles/, and the text of its documents.
 
-    pool.jsonl        the merged pool, one row per document                       (stages/pool/build.py)
-    selected.jsonl    per case, the forecast-news documents selected for it       (stages/pool/build.py)
-    manifest.json     counts, inputs, days and the pool's ``version``             (stages/pool/build.py)
+    pool.jsonl        the merged pool, one row per document                       (stages/articles/build.py)
+    selected.jsonl    per case, the forecast-news documents selected for it       (stages/articles/build.py)
+    manifest.json     counts, inputs, days, the pool's ``version`` and that of each dataset's part (stages/articles/build.py)
     coverage.jsonl    one row per case of every dataset: {case_id, dataset, coverage}
     sample.jsonl      cases to read by hand, of every dataset
 
 ``pool_index`` and ``Texts`` read single documents: through an index made once per pool version
-(data_build/1_pool/reference_index/<version>.jsonl: per document its place in pool.jsonl, its
+(data_build/1_articles/index/<version>.jsonl: per document its place in pool.jsonl, its
 expectation words and its title), so a run reads only the articles it needs.
 """
 
@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT
+from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT, DatasetPaths
 from dataset_creation.shared.text import cue_count
 from utils import console
 from utils.io import iter_jsonl, read_json, write_jsonl
@@ -36,7 +36,7 @@ def version() -> str:
     """The version of the pool; an error when it is not built."""
     found = (manifest() or {}).get("version")
     if not found or not POOL_FILE.is_file():
-        raise FileNotFoundError(f"{POOL_FILE} or its manifest missing: run stage 'pool' first")
+        raise FileNotFoundError(f"{POOL_FILE} or its manifest missing: run stage 'articles' first")
     return found
 
 
@@ -47,7 +47,18 @@ def selected_for(prefix: str = "") -> dict[str, dict]:
     return {r["case_id"]: r for r in iter_jsonl(SELECTED_FILE) if r["case_id"].startswith(prefix)}
 
 
-INDEX_DIR = POOL_ROOT / "reference_index"   # the index of pool.jsonl, one file per pool version
+def part_version(dataset: str) -> str | None:
+    """The version of a dataset's part of the pool (``ids_of``); None when the pool was built without it."""
+    return ((manifest() or {}).get("datasets") or {}).get(dataset, {}).get("version")
+
+
+def ids_of(dataset: str) -> set[str]:
+    """A dataset's part of the pool: its own documents and those its cases selected."""
+    own = {row["doc_id"] for row in iter_jsonl(DatasetPaths(dataset).docs_file("questions"))}
+    return own | {d[0] for row in selected_for(f"{dataset}/").values() for d in row["docs"]}
+
+
+INDEX_DIR = POOL_ROOT / "index"   # the index of pool.jsonl, one file per pool version
 
 @dataclass
 class Entry:

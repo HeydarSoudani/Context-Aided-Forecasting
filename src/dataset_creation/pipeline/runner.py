@@ -1,12 +1,12 @@
 """Runs stages of ``registry.STAGES`` in order, and says how far they are (``show_status``).
 
-``source`` and ``pool`` run once over all datasets (``run_all(run)``); the later stages run per
+``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the later stages run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
-(source: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
+(questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
 a sample to read by hand in sample.jsonl (not of a stage that leaves its own files to read:
 ``StageResult.sample``; stage reference writes one file per case), and its counts and config in
-funnel.json. Stage pool writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/1_pool/ (``registry.NO_CASES``). With ``--limit N`` a stage after pool takes the next N
+funnel.json. Stage articles writes nothing per case: its coverage, funnel and sample sit at the root of
+data_build/1_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage after articles takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
 
 What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
@@ -23,7 +23,7 @@ from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from dataset_creation.pipeline.llm_calls import LLMUnavailable
-from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root
+from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases, without_cases
 from utils import console
 from utils.io import read_json, write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
@@ -68,12 +68,14 @@ def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
 
 @dataclass
 class Run:
-    """One shared stage over all datasets. A dataset that fails a step is reported and left out
+    """One shared stage over its datasets. A dataset that fails a step is reported and left out
     of the following steps; the others go on."""
 
     stage: str
     config: Path
     contexts: dict[str, StageContext]
+    source: str = "existing_datasets"   # stage questions: where the questions come from (registry.SOURCES)
+    limit: int | None = None            # stage questions, Polymarket: how many new questions
     failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
     summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
     samples: dict[str, list[dict]] = field(default_factory=dict)   # dataset -> its sample rows (``collect``)
@@ -139,28 +141,31 @@ def describe(summary: dict) -> str:
             + (f"; {left:,} cases left" if left else ""))
 
 
-def run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None = None,
-        overrides: dict | None = None) -> dict[str, str]:
+def run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit: int | None = None,
+        overrides: dict | None = None, source: str = "existing_datasets") -> dict[str, str]:
     """Run the stages; returns the failures (dataset -> what failed), empty when all went well. After a failure in
     a shared stage the run ends; a dataset that fails a later stage is left out of the stages after it, and the
     others go on (but not without the model: ``LLMUnavailable`` ends the run).
-    ``datasets`` are those of the per-dataset stages; the shared stages always take all, and all their
-    cases (``limit`` is for the stages after them). An LLM the
-    stages opened (a vLLM server) is closed at the end, also on an error."""
+    ``datasets`` are those of the per-dataset stages (None: all that have cases). Stage questions takes the
+    datasets of ``source``, stage articles all that have cases. ``limit`` is for the stages after them, and for
+    stage questions the number of new questions when they are drawn (Polymarket). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
     import generator
 
     try:
-        return _run(stages, datasets, config, limit, overrides)
+        return _run(stages, datasets, config, limit, overrides, source)
     finally:
         generator.close_shared()
 
 
-def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int | None,
-         overrides: dict | None) -> dict[str, str]:
+def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit: int | None,
+         overrides: dict | None, source: str = "existing_datasets") -> dict[str, str]:
     failed: dict[str, str] = {}
     for name in stages:
         if name in registry.SHARED:
-            shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in registry.DATASETS})
+            own = registry.SOURCES[source] if name == "questions" else with_cases()
+            if name == "articles" and without_cases():
+                console.say(f"    WARNING: no cases of {', '.join(without_cases())}: the pool is built without them. Run stage questions, then this again")
+            shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit)
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
@@ -168,12 +173,12 @@ def _run(stages: list[str], datasets: tuple[str, ...], config: Path, limit: int 
             continue
         console.say(f"{name}")
         module = registry.stage(name)
-        for dataset in datasets:
+        for dataset in datasets or with_cases():
             if dataset in failed:
                 continue
             try:
                 ctx = context(dataset, name, config, limit, overrides)
-                check_days(ctx)
+                check_pool(ctx)
                 console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
             except LLMUnavailable:
                 raise
@@ -191,9 +196,13 @@ def report_failure(dataset: str, e: Exception) -> None:
     console.detail(traceback.format_exc().rstrip().replace("\n", "\n    "))
 
 
-def check_days(ctx: StageContext) -> None:
-    """A dataset that selects articles: does the pool reach as far as this stage reads (windows.py)?"""
-    if ctx.cfg["pool"].get("select", True) and POOL_MANIFEST.is_file():
+def check_pool(ctx: StageContext) -> None:
+    """For a stage that works on the pool: was it built for the dataset's present cases (else an error)? And for a dataset
+    that selects articles: does it reach as far as the stage reads (windows.py)?"""
+    if not funnel.uses_pool(ctx.stage):
+        return
+    funnel.check_pool(ctx.paths)
+    if ctx.cfg["articles"].get("select", True):
         warning = windows.check(ctx.stage, ctx.cfg.get(ctx.stage) or {}, read_json(POOL_MANIFEST).get("days"))
         if warning:
             console.say(f"    WARNING: {ctx.dataset}: {warning}")
@@ -207,7 +216,7 @@ def show_status(stages: list[str], config: Path, overrides: dict) -> None:
         if hasattr(module, "status"):   # the shared stages describe their own steps
             module.status(config, overrides)
         rows = []
-        for dataset in registry.DATASETS:
+        for dataset in with_cases():
             paths = DatasetPaths(dataset)
             entry = funnel.read(paths, name)
             if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):

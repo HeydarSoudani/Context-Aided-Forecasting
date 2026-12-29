@@ -1,12 +1,18 @@
-"""What a dataset gives stage source: the modules ``source.py`` and ``complete.py`` of
+"""What a dataset gives stage questions: the modules ``questions.py`` and ``complete.py`` of
 ``datasets/<name>/``.
 
-    source.py     download(cfg) -> str               step 1: the release into data_raw/<name>/; returns the
+    questions.py     download(cfg) -> str               step 1: the release into data_raw/<name>/; returns the
                                                      line to print. A release without a download says what
                                                      to place where.
                   load(cfg) -> (cases, documents)    step 2: the release as it is, in our format
+                  market_id(case) -> str | None      optional, of a dataset with questions from Polymarket: the event or
+                                                     market a case is about, so that it is not drawn again
+    A dataset that is drawn, not taken whole (polymarket), has in questions.py, in the place of ``download``:
+                  retrieve(cfg, say) -> (events, counts)         what is there, and passes the rules
+                  draw(events, limit, taken, cfg, say) -> dict   adds ``limit`` of them to those drawn; the counts.
+                                                     ``load`` gives the cases of all drawn so far
     complete.py   optional, step 4: what the release withholds, fetched again and verified
-        DEFAULTS                                     its options (``datasets.<name>.source.complete`` of
+        DEFAULTS                                     its options (``datasets.<name>.questions.complete`` of
                                                      the config goes over them); ``enabled`` is one
         FETCHES = False                              optional: nothing is fetched, only ``apply`` runs
         fetch(cases, docs, opts, budget, online) -> dict   everything that needs our forecast-news download
@@ -29,9 +35,9 @@ COMPLETE = ("DEFAULTS", "fetch", "apply", "report", "summary")
 
 
 def _required(dataset: str, name: str) -> Callable:
-    module = registry.module(dataset, "source")
+    module = registry.module(dataset, "questions")
     if module is None or not hasattr(module, name):
-        raise ImportError(f"datasets/{dataset}/source.py must define {name}(cfg)")
+        raise ImportError(f"datasets/{dataset}/questions.py must define {name}(cfg)")
     return getattr(module, name)
 
 
@@ -41,6 +47,18 @@ def download(dataset: str):
 
 def load(dataset: str):
     return _required(dataset, "load")
+
+
+def retrieve(dataset: str):
+    return _required(dataset, "retrieve")
+
+
+def draw(dataset: str):
+    return _required(dataset, "draw")
+
+
+def market_id(dataset: str) -> Callable | None:
+    return getattr(registry.module(dataset, "questions"), "market_id", None)
 
 
 def complete(dataset: str) -> ModuleType | None:

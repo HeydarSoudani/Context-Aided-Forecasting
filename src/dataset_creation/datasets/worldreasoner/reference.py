@@ -25,7 +25,7 @@ A market says what traders expected each day, so its prices are the expectations
                                             pass?"): there is no single y
                 market_opened_too_late      no price up to T1 - min_gap_days: no day can be T0
                 answer_disagrees_with_market   the closing favourite is not y: a label to check, not a
-                                            miss (stage source already takes the market's answer)
+                                            miss (stage questions already takes the market's answer)
 
 Step select then takes the wrong day the market gave y the lowest price as T0 and its favourite as
 y_hat; a market that was never wrong is ``expectation_right_throughout``. The favourite is by definition

@@ -1,28 +1,27 @@
-"""Stage pool, step 1, select: which forecast-news articles enter the merged pool, by topic,
+"""Stage articles, step 1, select: which forecast-news articles enter the merged pool, by topic,
 time and language only.
 
-One month at a time; the months not done yet run in a pool of ``pool.workers`` processes:
+One month at a time; the months not done yet run in a pool of ``articles.workers`` processes:
 
-  1. Cases: every case of a dataset with ``pool.select: true`` (data_build/0_source/<dataset>/cases.jsonl),
-     without those ``pool.skip_never_wrong`` leaves out (``selects`` of windows.py), whose window (``Days.pool`` of windows.py: T1 - 2 x days_before to T1 + days_after) overlaps the month.
+  1. Cases: every case of a dataset with ``articles.select: true`` (data_build/0_questions/<dataset>/cases.jsonl),
+     without those ``articles.skip_never_wrong`` leaves out (``selects`` of windows.py), whose window (``Days.pool`` of windows.py: T1 - 2 x days_before to T1 + days_after) overlaps the month.
   2. Articles: the month's downloaded articles with at least ``min_words`` words whose language
-     fastText (lid.176) identifies as English with P >= ``english_min_prob``.
+     fastText (lid.176) identifies as English with P >= ``english_min_prob``. The probabilities are kept
+     (``english_probs``), so a month is read by the model once.
   3. Topic: a BM25 model of these articles (title + first ``score_words`` words) is built in
      memory and thrown away; each case's query (``query_of``: the question three times, the background and
      the first paragraph of the resolution criteria; never y, y_hat or causes) keeps its ``per_case_per_month`` best articles dated inside its
      window (a share of it when the window covers part of the month). Only articles with a
      positive score count.
-  4. Background (``background: true``): as many random English articles of the same days as
-     topic-selected ones, so the pool is not only on-topic.
-
-Writes data_build/1_pool/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
-row format of the pool (build.py) plus ``selected_by`` ([case_id, rank, score], ...) or
-``background: true``; and <YYYY-MM>.stats.json with the counts and the signature of the cases
-it used. A month is ``done`` while its cases, their queries and windows, the options, the date rule
-(``schema.DATE_RULE``) and its downloaded days are the ones it was selected with; else it is ``stale`` and selected again.
+Writes data_build/1_articles/selection/forecast_news/<YYYY-MM>.jsonl, one row per article, in the
+row format of the pool (build.py) plus ``selected_by`` ([case_id, rank, score], ...); and <YYYY-MM>.stats.json with the
+counts, what the month was selected with (``settings``: the options, the date rule ``schema.DATE_RULE``, its downloaded
+days) and the ``signature`` of each case's query and window. A month is ``done`` while these are the present ones. Which
+articles a case gets does not depend on the other cases, so when only the cases changed (``more_cases``) the month is
+read for the new or changed ones, and the rows of the others stay; with other settings it is selected again for all.
 
 Memory: a month holds its English articles and their BM25 index in memory; the pilot month (88k
-articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``pool.workers`` months
+articles) peaked at ~2 GB, the largest (581k) is estimated at ~15 GB. ``articles.workers`` months
 run at once.
 """
 
@@ -31,7 +30,6 @@ import json
 import logging
 import math
 import os
-import random
 import re
 import time
 from calendar import monthrange
@@ -42,7 +40,7 @@ from pathlib import Path
 import yaml
 
 from dataset_creation.external import forecast_news
-from dataset_creation.pipeline.paths import POOL_ROOT, DatasetPaths
+from dataset_creation.pipeline.paths import POOL_ROOT, DatasetPaths, with_cases
 from dataset_creation.schema import DATE_RULE
 from dataset_creation.windows import Days, selects
 from utils import console
@@ -50,17 +48,16 @@ from utils import progress
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 
 SELECTION_DIR = POOL_ROOT / "selection" / "forecast_news"
+ENGLISH_DIR = POOL_ROOT / "selection" / "english"   # per month, P(English) of its long-enough articles
 
-# Used when the config's defaults.pool does not set them.
+# Used when the config's defaults.articles does not set them.
 DEFAULT_OPTIONS = {
     "per_case_per_month": 100,   # best articles a case keeps per month of its window
-    "background": False,         # add as many random same-day English articles
     "english_min_prob": 0.8,     # fastText P(English)
     "min_words": 50,             # shorter articles (stubs, captions, paywalls) never enter
     "score_words": 400,          # words of the content scored with BM25 (after the title)
-    "seed": 0,
 }
-WORKERS = 4   # months selected at once (pool.workers)
+WORKERS = 4   # months selected at once (articles.workers)
 QUESTION_WEIGHT = 3   # times the question is in the query (BM25 counts a repeated word again)
 _TAG = re.compile(r"</?[a-zA-Z][^<>]*>")   # an HTML tag; not the "<5%" of a threshold
 
@@ -74,9 +71,9 @@ class CaseWindow:
 
 
 def options(config: Path) -> dict:
-    """The selection options: ``defaults.pool`` of the config over DEFAULT_OPTIONS."""
+    """The selection options: ``defaults.articles`` of the config over DEFAULT_OPTIONS."""
     with open(config, encoding="utf-8") as f:
-        pool = ((yaml.safe_load(f) or {}).get("defaults") or {}).get("pool") or {}
+        pool = ((yaml.safe_load(f) or {}).get("defaults") or {}).get("articles") or {}
     return {k: pool.get(k, v) for k, v in DEFAULT_OPTIONS.items()}
 
 
@@ -95,17 +92,16 @@ def query_of(case: dict) -> str:
 
 def case_windows(config: Path, days: Days) -> list[CaseWindow]:
     """The window of every case that selects articles (``selects`` of windows.py)."""
-    from dataset_creation import registry
     from utils.yaml_config import load_config
 
     out = []
-    for dataset in registry.DATASETS:
-        cfg = load_config(config, dataset)["pool"]
+    for dataset in with_cases():
+        cfg = load_config(config, dataset)["articles"]
         if not cfg.get("select", True):
             continue
-        path = DatasetPaths(dataset).stage_file("source")
+        path = DatasetPaths(dataset).stage_file("questions")
         if not path.is_file():
-            raise FileNotFoundError(f"{path} missing: run stage source first")
+            raise FileNotFoundError(f"{path} missing: run stage questions first")
         for case in iter_jsonl(path):
             if not case.get("t1") or not selects(cfg, case.get("meta") or {}):
                 continue
@@ -132,13 +128,14 @@ def cases_of_month(windows: list[CaseWindow], month: str) -> list[CaseWindow]:
     return [w for w in windows if w.start <= last and w.end >= first]
 
 
-def signature(windows: list[CaseWindow], opts: dict) -> str:
-    """Changes when a case, its query or its window changes, an option does, or the date rule
-    (``schema.DATE_RULE``: the articles' dates decide which are inside a window)."""
-    h = hashlib.sha1(json.dumps({**opts, "date_rule": DATE_RULE}, sort_keys=True).encode())
-    for w in sorted(windows, key=lambda w: w.case_id):
-        h.update(f"{w.case_id}\t{w.start}\t{w.end}\t{w.query}\n".encode())
-    return h.hexdigest()
+def signature(w: CaseWindow) -> str:
+    """Changes when the query or the window of a case does."""
+    return hashlib.sha1(f"{w.start}\t{w.end}\t{w.query}".encode()).hexdigest()[:12]
+
+
+def settings(opts: dict, days: list[str]) -> dict:
+    """What a month's selection depends on, beside its cases (the date rule decides which articles are inside a window)."""
+    return {"options": opts, "date_rule": DATE_RULE, "days": days}
 
 
 def month_file(month: str) -> Path:
@@ -149,14 +146,18 @@ def stats_file(month: str) -> Path:
     return SELECTION_DIR / f"{month}.stats.json"
 
 
+def days_of(month: str, local_days: list[str]) -> list[str]:
+    return [d for d in local_days if d[:7] == month]
+
+
 def month_state(windows: list[CaseWindow], month: str, opts: dict, local_days: list[str] | None = None) -> str:
-    """``done``, ``stale`` (selected for other cases or options, or from other days) or ``missing``."""
+    """``done``, ``more_cases`` (cases are new, changed or gone), ``stale`` (other options or days) or ``missing``."""
     if not (month_file(month).is_file() and stats_file(month).is_file()):
         return "missing"
-    stats = read_json(stats_file(month))
-    days = sum(d[:7] == month for d in (forecast_news.local_days() if local_days is None else local_days))
-    same = stats.get("signature") == signature(cases_of_month(windows, month), opts) and stats.get("days") == days
-    return "done" if same else "stale"
+    stats, local = read_json(stats_file(month)), forecast_news.local_days() if local_days is None else local_days
+    if stats.get("settings") != settings(opts, days_of(month, local)):
+        return "stale"
+    return "done" if stats["signatures"] == {w.case_id: signature(w) for w in cases_of_month(windows, month)} else "more_cases"
 
 
 def _quota(w: CaseWindow, month: str, per_month: int) -> int:
@@ -184,28 +185,61 @@ def bm25_index(texts: list[str]) -> tuple:
     return tokenizer, bm25
 
 
-def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int = 1) -> dict:
-    """Select the articles of one month; writes its rows and stats; returns the stats."""
+def english_probs(month: str, days: list[str], min_words: int, articles: list) -> list[float]:
+    """P(English) of the month's long-enough articles, in their order: from its file, else from the model. The file holds
+    for the same days and the same least length."""
     import numpy as np
 
     from dataset_creation.external import language
 
+    path = ENGLISH_DIR / f"{month}.npz"
+    made_of = json.dumps([language.MODEL_NAME, min_words, days])
+    if path.is_file():
+        with np.load(path) as kept:
+            if str(kept["made_of"]) == made_of and len(kept["probs"]) == len(articles):
+                return kept["probs"].tolist()
+    probs, chunk = [], 20000
+    bar = console.step_bar(len(articles), f"{month}: language ID", unit="art")
+    for i in range(0, len(articles), chunk):
+        probs += language.english_prob([f"{d.title} {d.text}" for _, d in articles[i:i + chunk]])
+        bar.update(len(articles[i:i + chunk]))
+    bar.close()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.npz")
+    np.savez(tmp, made_of=made_of, probs=np.array(probs, dtype=np.float64))
+    tmp.replace(path)
+    return probs
+
+
+def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int = 1) -> dict:
+    """Select the articles of one month, for the cases it was not selected for yet; writes its rows and stats; returns the stats."""
+    import numpy as np
+
     t_start = time.time()
     tag = f"{month}:"
-    say, StepBar = console.detail, lambda total, desc, unit, report_every: console.step_bar(total, desc, unit)
+    say = console.detail
 
     def took() -> str:
         return time.strftime("%H:%M:%S", time.gmtime(time.time() - t_start))
-    cases = cases_of_month(windows, month)
-    days = [d for d in forecast_news.local_days() if d[:7] == month]
-    stats = {"month": month, "days": len(days), "cases": len(cases), "options": opts,
-             "signature": signature(cases, opts)}
+    days = days_of(month, forecast_news.local_days())
+    wanted = {w.case_id: signature(w) for w in cases_of_month(windows, month)}
+    have = read_json(stats_file(month)) if month_state(windows, month, opts) == "more_cases" else {}
+    same = {c for c, s in (have.get("signatures") or {}).items() if wanted.get(c) == s}   # these keep their rows
+    cases = [w for w in cases_of_month(windows, month) if w.case_id not in same]
+    rows: dict[str, dict] = {}   # doc_id -> its row, with the cases that selected it
+    for row in iter_jsonl(month_file(month)) if same else ():
+        row["selected_by"] = [s for s in row["selected_by"] if s[0] in same]
+        if row["selected_by"]:
+            rows[row["id"]] = row
+    stats = {"month": month, "cases": len(wanted), "new_cases": len(cases), "settings": settings(opts, days), "signatures": wanted,
+             **{k: have.get(k, 0) for k in ("articles", "long_enough", "english")}}
 
     # 2. the month's long-enough English articles
-    say(f"{tag} {len(cases)} cases, {len(days)} days")
+    say(f"{tag} {len(cases)} cases" + (f" beside the {len(same)} done" if same else "") + f", {len(days)} days")
     articles, n_all, n_long = [], 0, 0
-    bar = StepBar(len(days), f"{tag} reading days", unit="day", report_every=0.25)
-    for day in days:
+    reading = days if cases else []   # only cases that are gone: nothing to read
+    bar = console.step_bar(len(reading), f"{tag} reading days", unit="day")
+    for day in reading:
         for doc in forecast_news.iter_day(day):
             n_all += 1
             if len(doc.text.split()) < opts["min_words"]:
@@ -215,16 +249,10 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
         bar.note = f"{n_all:,} articles, {n_long:,} long enough"
         bar.update()
     bar.close()
-    probs, chunk = [], 20000
-    bar = StepBar(len(articles), f"{tag} language ID", unit="art", report_every=0.25)
-    for i in range(0, len(articles), chunk):
-        part = articles[i:i + chunk]
-        probs += language.english_prob([f"{d.title} {d.text}" for _, d in part])
-        bar.note = f"{sum(p >= opts['english_min_prob'] for p in probs):,} English"
-        bar.update(len(part))
-    bar.close()
-    articles = [a for a, p in zip(articles, probs) if p >= opts["english_min_prob"]]
-    stats.update(articles=n_all, long_enough=n_long, english=len(articles))
+    if cases:
+        probs = english_probs(month, days, opts["min_words"], articles)
+        articles = [a for a, p in zip(articles, probs) if p >= opts["english_min_prob"]]
+        stats.update(articles=n_all, long_enough=n_long, english=len(articles))
 
     # 3. topic: in-memory BM25, best articles of each case inside its window
     selected: dict[int, list] = {}
@@ -238,7 +266,7 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
         groups: dict[tuple[str, str], list[CaseWindow]] = {}
         for w in cases:
             groups.setdefault((w.start, w.end), []).append(w)
-        bar = StepBar(len(cases), f"{tag} scoring cases", unit="case", report_every=0.25)
+        bar = console.step_bar(len(cases), f"{tag} scoring cases", unit="case")
         for (start, end), group in groups.items():
             mask = (dates >= start) & (dates <= end)
             if not mask.any():
@@ -262,40 +290,21 @@ def select_month(month: str, windows: list[CaseWindow], opts: dict, threads: int
                 bar.update(len(chunk))
         bar.note = f"{len(selected):,} articles selected"
         bar.close()
-    stats["cases_with_articles"] = len({c[0] for v in selected.values() for c in v})
-    stats["selected"] = len(selected)
-
-    # 4. background: as many random English articles of the same days
-    background: list[int] = []
-    if opts["background"] and selected:
-        rng = random.Random(f"{opts['seed']}-{month}")
-        per_day: dict[str, list[int]] = {}
-        for i, (day, _) in enumerate(articles):
-            per_day.setdefault(day, []).append(i)
-        wanted: dict[str, int] = {}
-        for i in selected:
-            wanted[articles[i][0]] = wanted.get(articles[i][0], 0) + 1
-        for day, n in sorted(wanted.items()):
-            pool = [i for i in per_day[day] if i not in selected]
-            background += rng.sample(pool, min(n, len(pool)))
-    stats["background"] = len(background)
-
-    def row(i: int) -> dict:
-        _, doc = articles[i]
-        out = {"id": doc.doc_id, "title": doc.title, "content": doc.text, "date": doc.available,
-               "url": doc.url, "part": "forecast_news", "available_by_design": False}
-        if i in selected:
-            out["selected_by"] = selected[i]
-        else:
-            out["background"] = True
-        return out
-
-    order = sorted([*selected, *background], key=lambda i: (articles[i][1].available or "", articles[i][1].doc_id))
-    write_jsonl(month_file(month), (row(i) for i in order))
+    for i, chosen in selected.items():
+        doc = articles[i][1]
+        row = rows.setdefault(doc.doc_id, {"id": doc.doc_id, "title": doc.title, "content": doc.text, "date": doc.available, "url": doc.url,
+                                           "part": "forecast_news", "available_by_design": False, "selected_by": []})
+        row["selected_by"] += chosen
+    for row in rows.values():
+        row["selected_by"].sort()   # the same file, whichever cases came first
+    stats["cases_with_articles"] = len({c[0] for row in rows.values() for c in row["selected_by"]})
+    stats["selected"] = len(rows)
+    # the stats go last: a run that stops between the two leaves a month that is done again
+    stats_file(month).unlink(missing_ok=True)
+    write_jsonl(month_file(month), sorted(rows.values(), key=lambda r: (r["date"] or "", r["id"])))
     stats["seconds"] = round(time.time() - t_start, 1)
     write_json(stats_file(month), stats)
-    say(f"{tag} done: {stats['selected']:,} selected for {stats['cases_with_articles']} cases, "
-        f"{stats['background']:,} background [{took()}]")
+    say(f"{tag} done: {stats['selected']:,} articles for {stats['cases_with_articles']} cases [{took()}]")
     return stats
 
 
@@ -323,17 +332,16 @@ def run(config: Path, days: Days, workers: int = WORKERS) -> str:
     elif todo:
         console.detail(f"{len(todo)} of {len(months)} months to select, {workers} at once")
         bar = console.step_bar(len(todo), "months", unit="month")
-        counts = {"selected": 0, "background": 0}
+        n_selected = 0
         with ProcessPoolExecutor(workers, initializer=_quiet) as pool:
             futures = {pool.submit(select_month, m, [w for w in cases_of_month(windows, m)], opts,
                                    max(1, cpus // workers)): m for m in todo}
             for future in as_completed(futures):
                 stats = future.result()
-                counts = {k: counts[k] + stats[k] for k in counts}
-                bar.note = f"last {futures[future]}; {counts['selected']:,} selected, {counts['background']:,} background"
+                n_selected += stats["selected"]
+                bar.note = f"last {futures[future]}; {n_selected:,} articles"
                 bar.update()
         bar.close()
     stats = [read_json(stats_file(m)) for m in months]
     return (f"{len(months)} months for {len(windows):,} cases: {len(todo)} selected now, "
-            f"{len(months) - len(todo)} already done; {sum(s['selected'] for s in stats):,} selected + "
-            f"{sum(s['background'] for s in stats):,} background articles (before duplicates)")
+            f"{len(months) - len(todo)} already done; {sum(s['selected'] for s in stats):,} articles (before duplicates)")

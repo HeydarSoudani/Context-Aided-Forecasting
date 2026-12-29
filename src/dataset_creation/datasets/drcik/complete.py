@@ -1,4 +1,4 @@
-"""Stage source, step complete, for Dr-CiK: a date for every document (nothing is fetched).
+"""Stage questions, step complete, for Dr-CiK: a date for every document (nothing is fetched).
 
 The release gives its synthetic documents no date; the benchmark hands them all to the forecaster at
 forecast time (``available_by_design``). Many state an in-world date in their header ("DATE: October
@@ -27,7 +27,7 @@ from datetime import datetime
 from dataset_creation.schema import Case, Doc
 
 DEFAULTS = {"enabled": True}
-FETCHES = False   # nothing to fetch: stage source's step complete only applies
+FETCHES = False   # nothing to fetch: stage questions's step complete only applies
 
 HEADER = re.compile(r"(?im)^[\s#*_>|-]*(?:date(?: of (?:issue|report))?|dated|issued(?: on)?|report date|"
                     r"effective date|as of)\s*[:*_\-–]+\s*[*_]*\s*([^\n|]{4,60})")

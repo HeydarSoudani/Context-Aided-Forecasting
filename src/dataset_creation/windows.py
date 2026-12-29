@@ -1,7 +1,7 @@
 """The days a case's documents may have: two numbers, the same for every stage (--days-before and --days-after
 of build_dataset.py), each counted from a day of the case.
 
-    pool        T1 - 2 x before  ..  T1 + after                       what stage pool selects, before T0 is known
+    articles    T1 - 2 x before  ..  T1 + after                       what stage articles selects, before T0 is known
     reference   T1 - before      ..  shortly before the outcome       where y_hat is looked for; T0 is not before it
     causes      outcome known    ..  outcome known + after            (annotated events: T0 - before .. T0)
     relevance   T0 - before      ..  T0 - buffer_days                 what is judged, and so the corpus of the case
@@ -16,7 +16,7 @@ from utils.normalize import shift
 
 BEFORE, AFTER = 120, 30   # the defaults of the two flags. 120: back to the report of the quarter before, not to older ones
 
-#: The number that decides what a stage after pool reads.
+#: The number that decides what a stage after articles reads.
 READS = {"reference": "days_before", "causes": "days_after", "relevance": "days_before"}
 
 
@@ -36,20 +36,20 @@ class Days:
     def overrides(self) -> dict:
         """The sections of the config that need them: the command line sets them, the config file does not."""
         both = self.as_dict()
-        return {"pool": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
+        return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
 
     def pool(self, t1: str) -> tuple[str, str]:
-        """The first and the last day of the articles stage pool selects for a case."""
+        """The first and the last day of the articles stage articles selects for a case."""
         return shift(t1, -2 * self.before), shift(t1, self.after)
 
 
-def selects(pool: dict, meta: dict) -> bool:
-    """Does stage pool select forecast-news articles for a case? ``pool``: its section of the config; ``meta``: the case's.
+def selects(articles: dict, meta: dict) -> bool:
+    """Does stage articles select forecast-news articles for a case? ``articles``: its section of the config; ``meta``: the case's.
 
-    ``skip_never_wrong`` leaves out the cases whose dataset says that the expectation never missed the outcome
+    ``skip_never_wrong`` leaves out the cases whose dataset says that there was no clear wrong expectation
     (``meta.never_wrong``): they cannot be Task 2 cases. This looks at the outcome, but only to say which cases get
     articles; which articles a case gets never depends on it."""
-    return bool(pool.get("select", True)) and not (pool.get("skip_never_wrong") and meta.get("never_wrong"))
+    return bool(articles.get("select", True)) and not (articles.get("skip_never_wrong") and meta.get("never_wrong"))
 
 
 def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
@@ -64,10 +64,10 @@ def check(stage: str, section: dict, built: dict | None) -> str:
     if name is None:
         return ""
     if not built:
-        raise RuntimeError("the pool was built before --days-before and --days-after: run stage pool again")
+        raise RuntimeError("the pool was built before --days-before and --days-after: run stage articles again")
     wanted, have = int(section[name]), int(built[name])
     flag = f"--{name.replace('_', '-')}"
     if wanted > have:
-        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but the pool was built with {have}: run stage pool with "
+        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but the pool was built with {have}: run stage articles with "
                            f"{flag} {wanted} first, or this stage with {flag} {have}")
     return f"{flag} {wanted} is less than the {have} the pool was built with" if wanted < have else ""

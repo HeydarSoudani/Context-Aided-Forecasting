@@ -5,11 +5,11 @@
 which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
-We do not copy the whole corpus. Stage source downloads the parquet files of the days the cases
-need (``days_needed``: the union of the days stage pool selects from, windows.py, over the
+We do not copy the whole corpus. Stage questions downloads the parquet files of the days the cases
+need (``days_needed``: the union of the days stage articles selects from, windows.py, over the
 dated datasets) into ``CAF_CORPUS_ROOT/forecast-news/YYYY/MM/DD/``; it then looks the datasets'
-own documents up in them (``external/lookup.py``). Stage pool chooses from these days the
-articles that enter the merged pool (``stages/pool/select.py``).
+own documents up in them (``external/lookup.py``). Stage articles chooses from these days the
+articles that enter the merged pool (``stages/articles/select.py``).
 """
 
 import json
@@ -26,7 +26,7 @@ INFO = {"hf_repo": HF_REPO, "license": "Apache-2.0", "first_day": "2016-08-26", 
 FIRST_DAY, LAST_DAY = date.fromisoformat(INFO["first_day"]), date.fromisoformat(INFO["last_day"])
 ROOT = CORPUS_ROOT / "forecast-news"
 ABSENT_FILE = ROOT / "not_in_repository.json"   # days the repository does not have (gaps in the crawl)
-COLUMNS = ["id", "title", "source", "date", "date_publish", "url", "content", "description"]
+COLUMNS = ["id", "title", "source", "date", "date_publish", "url", "content"]
 
 
 def _iso(d) -> str | None:
@@ -113,7 +113,7 @@ def doc_of(row: dict, day: str) -> Doc:
         source=row["source"] or "",
         published=_iso(row["date_publish"]),
         crawled=_iso(row["date"]),
-        meta={"partition": day, **({"description": row["description"]} if row["description"] else {})},
+        meta={"partition": day},
     )
 
 

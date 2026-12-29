@@ -5,7 +5,7 @@ search and no LLM: it collects.
   2. write     the files below, and cases/<case>.json (to read)                             (report.py)
 
 Files, in data_build/5_corpus/<dataset>/:
-  documents.jsonl   every document of a case's corpus, once: a row of the pool (stages/pool/build.py)
+  documents.jsonl   every document of a case's corpus, once: a row of the pool (stages/articles/build.py)
   corpus.jsonl      one row per case: {"case_id", "task2_excluded", "docs" (its document ids, by date), "info"}
 
 A case is searched in its own ``docs`` only. Another case's document has no label for it, and may be from after its T0.

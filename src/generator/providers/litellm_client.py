@@ -281,8 +281,8 @@ class LiteLLMClient:
     async def acomplete_with_structured_output(self, messages: List[Dict[str, Any]], response_format: Type[T],
                                                **kwargs) -> T:
         """The reply to *messages* parsed into *response_format*. A reply that is not valid JSON for
-        it is asked again, up to :data:`STRUCTURED_PARSE_ATTEMPTS` requests, then raises
-        ``ValueError``."""
+        it is asked again, up to :data:`STRUCTURED_PARSE_ATTEMPTS` requests (at temperature 0 it is not:
+        the reply would be the same), then raises ``ValueError``."""
         fields = {"response_format": json_schema_format(response_format)} if self._schema_ok else {}
         request = self._request(messages, kwargs, **fields)
 
@@ -293,14 +293,15 @@ class LiteLLMClient:
             return parse_structured(reply_text(choice.message, getattr(choice, "finish_reason", None), request["model"]),
                                     response_format)
 
-        for attempt in range(1, STRUCTURED_PARSE_ATTEMPTS + 1):
+        attempts = 1 if request.get("temperature") == 0 else STRUCTURED_PARSE_ATTEMPTS
+        for attempt in range(1, attempts + 1):
             try:
                 return await _with_retries(call, attempt_timeout=_attempt_timeout(request))
             except ValueError:
-                if attempt == STRUCTURED_PARSE_ATTEMPTS:
+                if attempt == attempts:
                     raise
                 logger.warning("Structured reply not valid for %s (attempt %d of %d); asking again",
-                               response_format.__name__, attempt, STRUCTURED_PARSE_ATTEMPTS)
+                               response_format.__name__, attempt, attempts)
         raise AssertionError("unreachable")
 
     # ── Cleanup ─────────────────────────────────────────────────────────────
