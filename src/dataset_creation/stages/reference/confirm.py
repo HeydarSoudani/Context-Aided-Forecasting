@@ -1,7 +1,7 @@
 """Stage reference, step confirm: a y_hat the judge found in a text counts once a person has confirmed it.
 
 A market's price or an official forecast is a record. What a judge read in an article is a reading, so a person looks at it:
-experiments/configs/y_hat_checks/<dataset>.yaml, a list of
+annotations/reference/y_hat_checks/<dataset>.yaml, a list of
 
     case, question, y       the case (for the reader)
     y_hat, t0, statements   what the stage found: the expectation, its day, how many documents state it
@@ -20,9 +20,9 @@ Not asked for a dataset with a T0 of its own (Dr-CiK): more than half of the sta
 import yaml
 
 from dataset_creation.stages.reference.work import State, Work
-from utils.paths import CONFIG_DIR
+from utils.paths import CHECKED_ROOT
 
-FOLDER = CONFIG_DIR / "y_hat_checks"
+FOLDER = CHECKED_ROOT / "reference" / "y_hat_checks"
 FOUND = ("y_hat", "t0", "quote")   # what a person confirmed: another one is asked again
 HEADER = """# What the judge of stage reference found people expected, to be checked by a person.
 # See src/dataset_creation/stages/reference/confirm.py. Set "confirmed" of each: true (before the outcome this was the

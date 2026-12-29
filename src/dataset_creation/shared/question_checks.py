@@ -1,5 +1,5 @@
 """What a person decides on the questions drawn from a market (stage questions, ``--source polymarket``), before they are used for Task 2:
-experiments/configs/question_checks/<dataset>.yaml, a list of
+annotations/questions/question_checks/<dataset>.yaml, a list of
 
     case, question, y, y_hat, t0, closed   the question, how it ended, and what the market expected on T0
     explainable     could a specific event, decision or development explain why it became y and not y_hat? true, false,
@@ -19,9 +19,9 @@ from functools import lru_cache
 import yaml
 
 from utils.io import file_signature, replacing
-from utils.paths import CONFIG_DIR
+from utils.paths import CHECKED_ROOT
 
-FOLDER = CONFIG_DIR / "question_checks"
+FOLDER = CHECKED_ROOT / "questions" / "question_checks"
 SEEN = ("y", "y_hat")   # what a person looked at: another one is asked again
 HEADER = """# The questions drawn from the market, to be checked by a person. See src/dataset_creation/shared/question_checks.py.
 #   explainable: could a specific event, decision or development explain why it became y and not y_hat? true or false

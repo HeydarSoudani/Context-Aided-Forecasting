@@ -3,7 +3,7 @@
     GET  /                  page.html
     GET  /api/people        the names there are
     GET  /api/work?name=    the items, the questions in order, the person's own answers
-    POST /api/answer        one click: written to annotations/<name>.jsonl at once
+    POST /api/answer        one click: written to annotations/human/<name>.jsonl at once
 
 The page gets human.jsonl alone: the server never opens llm.jsonl. It does not show who else answered what; it only
 lists the questions people disagree on (section "Disagreements"), without their answers.

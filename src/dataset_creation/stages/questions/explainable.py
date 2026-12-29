@@ -6,7 +6,7 @@ Needs src/ on the path (source scripts/_activate.sh, or PYTHONPATH=src) and the 
     python -m dataset_creation.stages.questions.explainable compare                                         # LLM against person; no LLM call
 
 One call per question, on its text, how it is settled, y_hat and y (prompts/explainable/). The answer goes to ``llm`` and ``llm_why`` of
-experiments/configs/question_checks/<dataset>.yaml (shared/question_checks.py) and decides nothing: ``explainable`` is a
+annotations/questions/question_checks/<dataset>.yaml (shared/question_checks.py) and decides nothing: ``explainable`` is a
 person's. Decide first and ask then, so that the LLM does not lead: without ``--all`` only decided questions are asked.
 """
 

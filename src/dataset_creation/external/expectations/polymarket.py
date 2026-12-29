@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
+from utils import console
 from utils.io import append_jsonl, iter_appended, write_gzip
 from utils.normalize import day, decode_json
 from utils.web import USER_AGENT, Throttle, fetch as get
@@ -201,18 +202,18 @@ def labels_of(match: dict, event: dict) -> list[str]:
 def fetch(matches: list[dict], say, workers: int = 6) -> dict:
     """The events and prices of ``matches`` not there yet."""
     client, counts = Client(0.08), defaultdict(int)
-    for match in matches:
-        eid = str(match["event"])
-        if eid in events():
-            continue
-        found = client.json(f"{GAMMA}/events/{eid}")
-        if not found:
-            say(f"polymarket event {eid} not read")
-            counts["failed"] += 1
-            continue
-        append_jsonl(OUT / "events.jsonl", slim(found))
-        events.cache_clear()
-        counts["events"] += 1
+    new = [eid for eid in dict.fromkeys(str(m["event"]) for m in matches) if eid not in events()]
+    with console.step_bar(len(new), "polymarket: events", unit="event") as bar:
+        for eid in new:
+            found = client.json(f"{GAMMA}/events/{eid}")
+            bar.update(1)
+            if not found:
+                say(f"polymarket event {eid} not read")
+                counts["failed"] += 1
+                continue
+            append_jsonl(OUT / "events.jsonl", slim(found))
+            counts["events"] += 1
+    events.cache_clear()
 
     def one(item: tuple[dict, dict]) -> tuple[dict, dict, dict | None]:
         event, outcome = item
@@ -231,8 +232,10 @@ def fetch(matches: list[dict], say, workers: int = 6) -> dict:
                 counts["no_such_outcome"] += 1
             elif (event["id"], label) not in prices():
                 todo[(event["id"], label)] = (event, by_label[label])
-    with ThreadPoolExecutor(workers) as pool:
+    bar = console.step_bar(len(todo), "polymarket: daily prices", unit="outcome")
+    with bar, ThreadPoolExecutor(workers) as pool:
         for event, outcome, points in pool.map(one, todo.values()):
+            bar.update(1)
             if points is None:
                 counts["failed"] += 1
                 continue

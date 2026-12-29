@@ -1,6 +1,6 @@
 """Stage questions, step expectations: what people expected, from outside records, once for all datasets.
 
-The prices of the markets matched to a case (experiments/configs/market_matches/<dataset>.yaml) and the official
+The prices of the markets matched to a case (annotations/reference/market_matches/<dataset>.yaml) and the official
 forecasts and monthly markets a dataset asks for (``expectations_needed`` of its reference module),
 into data_raw/expectations/ (``dataset_creation/external/expectations``). The rules of stage reference read them
 from there. Resumable: what is there is skipped. An outside service that fails does not stop the

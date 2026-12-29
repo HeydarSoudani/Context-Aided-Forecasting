@@ -9,9 +9,13 @@ from dataset_creation.shared import question_checks
 from utils.normalize import day
 
 
-def retrieve(cfg: dict) -> tuple[list[dict], dict]:
+def _period(cfg: dict) -> tuple[str, str]:
     first, last = map(day, cfg["period"])
-    return events.retrieve((first, last))
+    return first, last
+
+
+def retrieve(cfg: dict) -> tuple[list[dict], dict]:
+    return events.retrieve(_period(cfg))
 
 
 def case_id(event: dict) -> str:
@@ -33,7 +37,7 @@ def to_check(rows: list[dict]) -> list[dict]:
 
 
 def draw(found: list[dict], limit: int, taken: set[str], cfg: dict) -> dict:
-    counts = drawing.draw(found, limit, taken, cfg["reference"])
+    counts = drawing.draw(found, limit, taken, cfg["reference"], _period(cfg))
     rows = to_check(drawing.drawn())
     question_checks.add("polymarket", rows)
     checks = question_checks.load("polymarket")

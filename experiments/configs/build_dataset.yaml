@@ -43,7 +43,7 @@ defaults:
     max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
     reserve_minutes: 30    #   time left minus this reserve, so that steps check and write still run
     unchecked: false       # true: also use the questions drawn from Polymarket that nobody has checked yet
-                           #   (experiments/configs/question_checks/polymarket.yaml), for a trial only
+                           #   (annotations/questions/question_checks/polymarket.yaml), for a trial only
 
   # ── news: the articles of forecast-news, and the search among them (src/dataset_creation/external/news_search.py) ──
   # Stage articles downloads the days of the cases with a T0 and takes every usable one before it. The search, by topic, is for the judge of stage reference (--judge) and
@@ -74,7 +74,7 @@ defaults:
     #                                 day the outcome can be reported (earliest_outcome of its reference.py)
     # step rules
     unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
-    #                              (experiments/configs/market_matches/<dataset>.yaml), for a trial only
+    #                              (annotations/reference/market_matches/<dataset>.yaml), for a trial only
     # step select
     wrong_days_in_a_row: 3 # a market: its clear favourite was wrong on T0 and on the days before it, so many in all
     view_days: 30          # the prevailing expectation on a day, when single sources state it: over the statements of the last view_days
@@ -85,7 +85,7 @@ defaults:
     ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
     # step confirm
     unconfirmed_y_hat: false     # true: also use what the judge found and nobody has confirmed yet
-    #                              (experiments/configs/y_hat_checks/<dataset>.yaml), for a trial only
+    #                              (annotations/reference/y_hat_checks/<dataset>.yaml), for a trial only
 
   # ── articles (stage 2). What is usable: `news`; the days: the two flags and relevance.buffer_days ───────────
   # Step texts (the text of documents a release names by URL only) has one time budget for all datasets
@@ -189,5 +189,6 @@ datasets:
                             "80239", "80706", "87083", "89657", "89662", "100199", "117692", "177721"]
 
   polymarket:              # --source polymarket --limit N (src/dataset_creation/datasets/polymarket/)
-    # the days the market closed (T1). Those of the existing datasets: 93% of their cases (without Dr-CiK) are in it
+    # the days the outcome became known (the price of y settled; at the latest T1, the day the market closed). The end is the last
+    # day of forecast-news: the causes are read from the news after the outcome was known. Those of the existing datasets: 93% of their cases (without Dr-CiK) are in it
     period: ["2025-06-01", "2026-09-30"]

@@ -139,7 +139,7 @@ if __name__ == "__main__":
 # ============================================================================
 
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
-#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 20   # then the stages reference and articles again
+#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 10   # then the stages reference and articles again
 
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 1   # rules only; + --judge: an LLM too
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1

@@ -31,12 +31,15 @@ src/
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
 ├── dataset_creation/        build_dataset.py, the one command, and its README
-└── configs/                 build_dataset.yaml, market_matches/, y_hat_checks/ and question_checks/<dataset>.yaml (confirmed by hand)
+└── configs/                 build_dataset.yaml: the settings of the pipeline
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what is downloaded and fetched: the releases (<dataset>/) by stage questions, forecast-news (corpora/) by stage articles
 data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_reference/<dataset>/, 2_articles/ (the
                              articles of all cases), ..., 5_corpus/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
-annotations/                 what people answered, one file per person (stage human; tracked by git)
+annotations/                 what is decided or checked by hand, per stage that uses it (tracked by git)
+├── questions/               question_checks/ (can a miss be explained), article_dates/ (corrected publication dates): <dataset>.yaml
+├── reference/               market_matches/, y_hat_checks/ (once there are any), earnings_dates/: <dataset>.yaml
+└── human/                   what people answered in stage human, one file per person: <name>.jsonl
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
@@ -55,7 +58,7 @@ cp .env.example .env                # paths and OPENROUTER_API_KEY
 `build_dataset.py` also runs without `_activate.sh`, because it puts `src/` on the path itself. The two tools you start by hand sit beside the code they use and need `_activate.sh` (or `PYTHONPATH=src`): `python -m dataset_creation.stages.human` (the page people answer on) and `python -m dataset_creation.stages.questions.match_markets` (which market is about which question). The data roots are set in `src/utils/paths.py` (the stage folders inside the build root: `src/dataset_creation/pipeline/paths.py`). Downloads are always in `data_raw/` (external corpora such as forecast-news in `data_raw/corpora/`); to keep them on another disk, make `data_raw` a symlink. Two roots can be changed:
 
 - `CAF_BUILD_ROOT` defaults to `data_build/`.
-- `CAF_ANNOTATION_ROOT` (the answers of people) defaults to `annotations/`.
+- `CAF_ANNOTATION_ROOT` (the answers of people in stage human) defaults to `annotations/human/`. The other folders of `annotations/` do not move with it.
 
 A value in the environment wins over `.env`, and `.env` wins over the default.
 
@@ -84,6 +87,6 @@ Stage `questions` brings all of them into one format: the five existing datasets
 | `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (fetched by stage `articles`, for the cases with a T0, and by stage `questions`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/drcik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 | `forecast_dojo` | HF `liqinye/Forecast-Dojo` (CC BY 4.0), resolved Polymarket events | 1,568 | none | documents, also the one that reports the outcome (all from forecast-news); daily prices (fetched by stage `questions`) |
-| `polymarket` | Polymarket's public API, events closed from June 2025 to September 2026 | as many as drawn | none | documents (all from forecast-news) |
+| `polymarket` | Polymarket's public API, events whose outcome was known from June 2025 to September 2026 | as many as drawn | none | documents (all from forecast-news) |
 
 The notes per dataset are in [experiments/dataset_creation/README.md](experiments/dataset_creation/README.md).

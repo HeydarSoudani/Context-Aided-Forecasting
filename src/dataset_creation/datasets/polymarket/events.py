@@ -6,10 +6,12 @@ The rules need only the list, no prices, so they are cheap:
   - exactly one outcome won (a market can also end 50-50);
   - open for more than a week, so that there was an expectation to be wrong;
   - at least ``MIN_VOLUME`` dollars traded, so that the price means something;
-  - closed inside the period;
+  - closed inside the period, or up to ``CLOSE_LATE`` days after it: a market can close days after its outcome was known. That day must
+    be inside the period; it needs the prices, so the draw checks it (draw.py);
   - the outcome that won has a name: not "Other" or "None" (outcomes.py). There is nothing specific to explain in those;
   - not of a kind whose outcome the news before it hardly explains (``SKIP``): sports, counts of posts, margins and
-    turnout of elections, price levels. By tag, and by title for the events without the tag. Binary questions stay.
+    turnout of elections, price levels. By tag, and by title for the events without the tag. Binary questions stay. Of sports,
+    the decisions off the field stay (``DECISIONS``: transfers, coaches, retirements, bans, sales), as a category of their own.
 
 The last three are applied when the list is read, so changing them does not list the days again. The kinds of ``SKIP`` are a cheap first
 pass: whether a miss can be explained is asked of every drawn question (shared/question_checks.py).
@@ -34,6 +36,7 @@ from utils.normalize import decode_json, shift
 
 MIN_VOLUME = INDEX_VOLUME
 MIN_DAYS = 8       # open for more than a week
+CLOSE_LATE = 30    # days after the period an event may close: its outcome can have been known inside it
 REACH = 184        # days after the period: to the end of the year, for a period that ends in summer
 RULES = {"min_volume": MIN_VOLUME, "min_days": MIN_DAYS, "version": 1}   # a day listed under other rules is listed again
 
@@ -62,6 +65,16 @@ SKIP = {
         {"crypto-prices", "stock-prices", "hit-price", "up-or-down", "derivatives"},
         r"\bup or down\b|\bcloses? (week|above|below|at)\b|\bsettle (at|above|below|over|under)\b|\ball[- ]time high\b|\bderivative\b|^nothing ever happens"),
 }
+
+#: The category of the sports events that stay: somebody decides, and the news says why. By title; the single matches never.
+SPORTS_DECISIONS = "sports_decisions"
+DECISIONS = re.compile(
+    r"\bnext\b.*\b(coach|manager|team|club|contract)\b(?! of the year)|\b(coach|manager)\b.*\b(fired|sacked|out)\b|(?<!come )\bout as\b"
+    r"|\bwhere will\b.*\b(play|sign|transfer|traded)\b|\bwhich (team|club|league) will\b.*\b(join|play|sign)\b"
+    r"|\b(be|is|gets?) traded\b|\btraded (before|by|this)\b|\bwill the .* trade\b|\btransfer to\b|\bsign with\b|\bleave\b"
+    r"|\bretire(s|ment)?\b|\bbanned\b|\bban or suspend\b|\bsuspended\b|\brelocated\b"
+    r"|\bsold (by|before)\b|\bsale announced\b|\bbuy a sports team\b|\bnew\b.*\bowner\b", re.IGNORECASE)
+_MATCH = re.compile(r"\bvs\b", re.IGNORECASE)
 
 
 def category(tags: list[str]) -> str:
@@ -104,10 +117,20 @@ def reject(event: dict) -> str | None:
     return None
 
 
+def _is(kind: str, event: dict) -> bool:
+    tags, title = SKIP[kind]
+    return bool(tags & set(event["tags"]) or re.search(title, event["title"], re.IGNORECASE))
+
+
+def sports_decision(event: dict) -> bool:
+    """Is it an event of sports on a decision off the field (``DECISIONS``)?"""
+    return (_is("sports", event) and "games" not in event["tags"] and _MATCH.search(event["title"]) is None
+            and DECISIONS.search(event["title"]) is not None)
+
+
 def skipped(event: dict) -> str | None:
-    """The kind of ``SKIP`` an event is of; None when it is of none."""
-    return next((kind for kind, (tags, title) in SKIP.items()
-                 if tags & set(event["tags"]) or re.search(title, event["title"], re.IGNORECASE)), None)
+    """The kind of ``SKIP`` an event is of; None when it is of none, or a decision of sports."""
+    return next((kind for kind in SKIP if _is(kind, event) and not (kind == "sports" and sports_decision(event))), None)
 
 
 #: The reasons an event is no question, in the order the rules are applied: the first that holds is the one counted.
@@ -165,7 +188,7 @@ def _list_day(client: Client, day_: str) -> None:
 
 
 def retrieve(period: tuple[str, str], workers: int = 4) -> tuple[list[dict], dict]:
-    """(the events that pass the rules and closed inside ``period``, the counts). A day listed before is not asked
+    """(the events that pass the rules and closed inside ``period`` or up to ``CLOSE_LATE`` days after it, the counts). A day listed before is not asked
     again, unless it was too recent then (``_done``)."""
     first, last = period
     today = date.today().isoformat()
@@ -191,14 +214,15 @@ def retrieve(period: tuple[str, str], workers: int = 4) -> tuple[list[dict], dic
         for reason, n in found["rejected"].items():
             rejected[reason] = rejected.get(reason, 0) + n
         for event in found["events"]:
-            if not first <= event["closed"] <= last:
+            if not first <= event["closed"] <= shift(last, CLOSE_LATE) or event["start"] > last:
                 reason = "closed_outside_the_period"
             else:
                 reason = skipped(event) or (None if named(answer_of(event)) else "answer_not_named")
             if reason:
                 rejected[reason] = rejected.get(reason, 0) + 1
             else:
-                out[event["id"]] = event
+                # set here, not in the files of the days: a change of DECISIONS does not list them again
+                out[event["id"]] = {**event, "category": SPORTS_DECISIONS} if sports_decision(event) else event
     counts["rejected"] = dict(sorted(rejected.items(), key=lambda kv: -kv[1]))
     counts["funnel"] = funnel(counts["listed"], REASONS, rejected)
     counts["passed"] = len(out)

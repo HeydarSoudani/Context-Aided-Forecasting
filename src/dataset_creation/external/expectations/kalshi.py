@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
+from utils import console
 from utils.io import append_jsonl, iter_appended, iter_jsonl, write_jsonl
 from utils.web import USER_AGENT, Throttle, fetch as get
 
@@ -125,19 +126,22 @@ def fetch(needed: set[tuple[str, str]], say) -> dict:
             return dict(counts)
         write_jsonl(OUT / "markets.jsonl", rows)
         events.cache_clear()
-    have = set(_quotes())
+    have, todo = set(_quotes()), []
     for key in sorted(needed):
         event = events().get(key)
         if event is None:
             counts["no_event"] += 1
             continue
-        for m in event["markets"]:
-            if m["ticker"] in have:
-                counts["already_done"] += 1
-                continue
+        new = [m for m in event["markets"] if m["ticker"] not in have]
+        if len(new) < len(event["markets"]):
+            counts["already_done"] += len(event["markets"]) - len(new)
+        todo += new
+    with console.step_bar(len(todo), "kalshi: daily quotes", unit="market") as bar:
+        for m in todo:
             start, end = (int(datetime.fromisoformat(m[k].replace("Z", "+00:00")).timestamp()) for k in ("open_time", "close_time"))
             r, status = get(session, f"{API}/historical/markets/{m['ticker']}/candlesticks", throttle,
                             params={"start_ts": start - 86400, "end_ts": end + 86400, "period_interval": 1440})
+            bar.update(1)
             if r is None:
                 counts["failed" if status == "error" else "no_quotes"] += 1
                 continue

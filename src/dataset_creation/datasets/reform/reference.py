@@ -47,7 +47,7 @@ revised for years): the case is about a revision, not a miss.
 
 T1 is when the release considers the figure available, up to weeks after it was published. ``known`` is the
 day it came out:
-  revenue                     the day of the results (experiments/configs/earnings_dates_reform.yaml)
+  revenue                     the day of the results (annotations/reference/earnings_dates/reform.yaml)
   prices, yields and other    the end of the month: the series is there to see every day or week (``WATCHED``)
   daily or weekly series
   a statistic of the month    the market's last day, or the first day the nowcast shows it; without them the
@@ -71,7 +71,7 @@ from dataset_creation.stages.reference import values
 from dataset_creation.stages.reference.contract import Expectation, Found, found, impossible, still_open
 from dataset_creation.stages.reference.markets import from_prices
 from utils.normalize import shift
-from utils.paths import CONFIG_DIR
+from utils.paths import CHECKED_ROOT
 
 KALSHI = {"us_cpi_monthly_change": "cpi", "us_core_cpi_monthly_change": "core_cpi", "us_payroll_monthly_growth": "payrolls",
           "us_unemployment_rate_change": "unemployment", "fed_funds_monthly_change": "fed_funds",
@@ -414,7 +414,7 @@ USUAL = {"us_payroll_monthly_growth": 0, "us_unemployment_rate_change": 0, "us_c
 @lru_cache(maxsize=1)
 def earnings_dates() -> dict[str, dict[str, str]]:
     """company (as in ``family_id``) -> {end of the quarter: the day of its results}."""
-    return yaml.safe_load((CONFIG_DIR / "earnings_dates_reform.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((CHECKED_ROOT / "reference" / "earnings_dates" / "reform.yaml").read_text(encoding="utf-8"))
 
 
 def _usual_day(family: str, month: str) -> str | None:

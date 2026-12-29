@@ -3,9 +3,9 @@
     python -m dataset_creation.stages.human
     python -m dataset_creation.stages.human --dataset openforesight --port 8800
 
-Needs src/ on the path (source scripts/_activate.sh, or PYTHONPATH=src) and the sample (build_dataset.py --stage human). The answers go to annotations/<name>.jsonl, click by click; stop
+Needs src/ on the path (source scripts/_activate.sh, or PYTHONPATH=src) and the sample (build_dataset.py --stage human). The answers go to annotations/human/<name>.jsonl, click by click; stop
 with Ctrl+C at any time. Someone on another computer needs this repository and the folder data_build/6_human, and
-sends back their file of annotations/. Then build_dataset.py --stage human writes the report.
+sends back their file of annotations/human/. Then build_dataset.py --stage human writes the report.
 """
 
 import argparse

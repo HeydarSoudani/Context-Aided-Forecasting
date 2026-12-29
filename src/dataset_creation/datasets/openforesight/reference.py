@@ -1,7 +1,7 @@
 """Stage reference for OpenForesight: the questions a prediction market also asked.
 
 The release has nothing on what was expected, and its answers are names. For a question matched to a
-Polymarket event (experiments/configs/market_matches/openforesight.yaml: who wins a race, an election, an
+Polymarket event (annotations/reference/market_matches/openforesight.yaml: who wins a race, an election, an
 award), the event's daily favourite is what was expected. The others are open: the judge
 (stages/reference/judge.py, prompts/judge/openforesight.txt) is asked the question as it is.
 """

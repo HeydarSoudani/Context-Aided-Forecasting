@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 
 from dataset_creation.external.expectations import ROOT
+from utils import console
 from utils.web import USER_AGENT, Throttle, fetch as get
 
 STEO = ROOT / "steo"
@@ -110,21 +111,22 @@ def fetch(months: set[str], say) -> dict:
             counts["nowcast"] += 1
     throttle = Throttle(1.0)
     STEO.mkdir(parents=True, exist_ok=True)
-    for month in sorted(months):
-        path = STEO / f"{issue_of(month)}.xlsx"
-        if path.is_file():
-            counts["already_done"] += 1
-            continue
-        # the capture nearest to the end of the next month: an issue does not change once published
-        r, status = get(session, f"https://web.archive.org/web/{next_month(month).replace('-', '')}28id_/"
-                        + STEO_URL.format(issue=issue_of(month)), throttle, tries=3)
-        if r is None or r.content[:2] != b"PK":
-            absent = status == "gone"   # the archive answered and has no such issue: running again would not help
-            say(f"steo {issue_of(month)}: " + ("not in the archive" if absent else f"not read ({status})"))
-            counts["absent" if absent else "failed"] += 1
-            continue
-        path.write_bytes(r.content)
-        counts["steo"] += 1
+    todo = [m for m in sorted(months) if not (STEO / f"{issue_of(m)}.xlsx").is_file()]
+    if len(todo) < len(months):
+        counts["already_done"] += len(months) - len(todo)
+    with console.step_bar(len(todo), "steo: monthly forecasts", unit="issue") as bar:
+        for month in todo:
+            # the capture nearest to the end of the next month: an issue does not change once published
+            r, status = get(session, f"https://web.archive.org/web/{next_month(month).replace('-', '')}28id_/"
+                            + STEO_URL.format(issue=issue_of(month)), throttle, tries=3)
+            bar.update(1)
+            if r is None or r.content[:2] != b"PK":
+                absent = status == "gone"   # the archive answered and has no such issue: running again would not help
+                say(f"steo {issue_of(month)}: " + ("not in the archive" if absent else f"not read ({status})"))
+                counts["absent" if absent else "failed"] += 1
+                continue
+            (STEO / f"{issue_of(month)}.xlsx").write_bytes(r.content)
+            counts["steo"] += 1
     steo.cache_clear()
     _nowcasts.cache_clear()
     return dict(counts)

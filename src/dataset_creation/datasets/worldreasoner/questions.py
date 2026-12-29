@@ -12,7 +12,7 @@ Files used, in data_raw/worldreasoner/:
   rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
 Wrong publication dates found by hand are corrected (``correct_dates``, from
-experiments/configs/article_dates_worldreasoner.yaml): an article dated too early would count as known
+annotations/questions/article_dates/worldreasoner.yaml): an article dated too early would count as known
 before T0 while it tells what came after. The documents have no text and the Polymarket questions no wording
 here: step complete adds the wording (complete.py), stage articles the text, for the cases with a T0 (texts.py).
 """
@@ -28,7 +28,7 @@ from dataset_creation.datasets.worldreasoner import INFO, RAW
 from dataset_creation.schema import Case, Doc, DocRef
 from utils.io import iter_jsonl, read_json
 from utils.normalize import day, decode_json
-from utils.paths import CONFIG_DIR
+from utils.paths import CHECKED_ROOT
 
 def download(cfg: dict) -> str:
     """Accept the terms on huggingface.co and log in first (``hf auth login``)."""
@@ -47,7 +47,7 @@ def download(cfg: dict) -> str:
 
 
 ANSWER_TYPE = {"binary": "binary", "mcq": "mcq", "quantity": "numeric", "timeframe": "timeframe"}
-DATES_FILE = CONFIG_DIR / "article_dates_worldreasoner.yaml"
+DATES_FILE = CHECKED_ROOT / "questions" / "article_dates" / "worldreasoner.yaml"
 
 
 def correct_dates(cases: list[Case], docs: list[Doc]) -> None:

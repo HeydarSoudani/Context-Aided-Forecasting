@@ -1,7 +1,7 @@
 """Stage reference for WorldReasoner.
 
 ``rules`` covers the 88 Polymarket questions, and of the 186 news questions those that a Polymarket event
-also asked: experiments/configs/market_matches/worldreasoner.yaml says which and how its outcomes give the
+also asked: annotations/reference/market_matches/worldreasoner.yaml says which and how its outcomes give the
 question's options; the favourite of each day is what was expected (stages/reference/markets.py). The
 other news questions stay open: the judge (stages/reference/judge.py, prompts/judge/worldreasoner.txt) is
 asked the question as it is. The gold key events are not given to it: they often state the outcome.

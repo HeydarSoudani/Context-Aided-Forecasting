@@ -3,9 +3,10 @@
 Not a release: there is no fixed set of cases. Each run of stage questions adds N new questions to those drawn before.
 
 In stage questions:
-  retrieve   the closed events of the config's ``period``, one file per day (events.py);
+  retrieve   the closed events of the config's ``period`` and of the month after it, one file per day (events.py);
   filter     the rules an event must pass to be a question for us (events.py), then the draw: N of those on which the
-             crowd was clearly wrong (a favourite of 0.7 or more), in turns over the categories, with their daily prices (draw.py).
+             crowd was clearly wrong (a favourite of 0.7 or more) and whose outcome was known inside the period, in turns
+             over the categories, with their daily prices (draw.py).
              Then a person says of each whether its miss can be explained (shared/question_checks.py);
   load       one case per event drawn so far; no documents: everything comes from forecast-news (questions.py).
 

@@ -1,6 +1,6 @@
 """Which Polymarket event is about which question, checked by hand.
 
-One file per dataset, experiments/configs/market_matches/<dataset>.yaml, a list of
+One file per dataset, annotations/reference/market_matches/<dataset>.yaml, a list of
 
     case, question, answer, t1   the case (for the reader)
     event, title, closed, won    the event: its id, title, last day, and the outcome that won
@@ -29,9 +29,9 @@ import yaml
 from dataset_creation.external.expectations import polymarket
 from dataset_creation.schema import Case
 from utils.normalize import name_key
-from utils.paths import CONFIG_DIR
+from utils.paths import CHECKED_ROOT
 
-FOLDER = CONFIG_DIR / "market_matches"
+FOLDER = CHECKED_ROOT / "reference" / "market_matches"
 BEFORE, AFTER = 10, 45   # days the event may close before and after T1
 MIN_OVERLAP = 0.35       # share of the question's words (weighted by rarity) the event's titles have
 STOP = set("a an and any as at be been before being by did do does during end for from had has have how if in into is it its "
