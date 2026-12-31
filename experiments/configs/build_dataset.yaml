@@ -46,7 +46,7 @@ defaults:
                            #   (src/dataset_creation/annotations/questions/question_checks/polymarket.yaml), for a trial only
 
   # ── news: the articles of forecast-news, and the search among them (src/dataset_creation/external/news_search.py) ──
-  # Stage articles downloads the days of the cases with a T0 and takes every usable one before it. The search, by topic, is for the judge of stage reference (--judge) and
+  # Stage articles downloads the days of the cases with a T0 and takes every usable one before it. The search, by topic, is for the judge of stage reference and
   # for the articles on the outcome (stage causes). The same for all datasets; a dataset only sets `use`
   news:
     use: true                   # false: the dataset has its own documents only
@@ -59,19 +59,23 @@ defaults:
   # ── reference (stage 1): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
   reference:
-    # the passages the judge reads (only with --judge of build_dataset.py): the case's own, and the articles step search found
+    # the passages the judge reads (the LLM, of the cases the rules leave open): the case's own, and the articles step search found
     own_roles: [supporting, unlabelled, distractor]   # never outcome
     # dated from days_before before the outcome was known (own documents: no lower bound) ...
     buffer_days: 2         # ... to buffer_days before it
     min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
     max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 20    # ... and articles (best BM25 first):
+    max_corpus_docs: 20    # ... and articles (best BM25 first, raised for an expectation word near the question's words):
     recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews), the rest from all the days
     recent_days: 10
     max_doc_chars: 5000    # the excerpt the judge reads
     outcome_max_days_before: null   # a passage that reports the outcome longer before it was known is about an
     #                                 earlier event (null: no limit). Only for questions whose dataset gives no first
     #                                 day the outcome can be reported (earliest_outcome of its reference.py)
+    # step search: the time to fetch the text of the own documents a release names by URL only (the options: articles.texts)
+    texts:
+      max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
+      reserve_minutes: 180   #   time left minus this reserve: the search still runs after it
     # step rules
     unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
     #                              (src/dataset_creation/annotations/reference/market_matches/<dataset>.yaml), for a trial only

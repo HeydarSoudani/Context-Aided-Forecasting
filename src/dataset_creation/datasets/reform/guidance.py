@@ -8,7 +8,7 @@ or of a full year is left out. The result is kept while these files stay the sam
 A single article can be wrong or late: ``of_quarter`` takes the range most documents give.
 
 Guidance is given with the results of the quarter before, some 85 to 110 days before those it is about. With fewer
-``--days-before`` than that, it is too early to be T0 (``t0_too_early``, stages/reference/select.py).
+``--days-before`` than that, it is too early to be T0 and is not used: the case is open (reference.py).
 """
 
 import re

@@ -17,13 +17,22 @@ class Work:
     y: str                           # y in that form
     known: str                       # the day the outcome became known
     rules: Found | None = None       # step rules: what the dataset's rules said (kept when the judge takes the case over)
-    found: Found | None = None       # step rules, then step judge: found, impossible or open
-    part: str = "rules"              # which of the two said so
-    asked: tuple[str, str] | None = None   # step judge: (the question, the answer form) its passages are read for
+    found: Found | None = None       # step rules, then the LLM steps: found, impossible or open
+    part: str = "rules"              # which of them said so: rules, filter or judge
+    asked: tuple[str, str] | None = None   # step rules, of a case that needs an LLM: (the question, the answer form)
+    saved: dict | None = None        # ... its row of an earlier run, when what an LLM found then is kept as it is
+    held: bool = False               # ... it is over --limit: no LLM is asked about it in this run
+    llm: str | None = None           # the model that worked on it in this run
+    filter: dict | None = None       # step filter: its answer
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
     unit: float = 1.0                # the unit a numeric y is in (1,000: "142" stands for 142,000)
+
+    @property
+    def waiting(self) -> bool:
+        """It needs an LLM, and none has worked on it."""
+        return self.asked is not None and self.llm is None and self.saved is None
 
     @property
     def answer_type(self) -> str:
@@ -36,9 +45,10 @@ class State(StageState):
     docs: dict[str, Doc]             # the dataset's documents
     articles: object = None          # step search: the articles found for the cases (shared.pool.store.Articles)
     todo: list[Work] = field(default_factory=list)      # step prepare
+    asked: list = field(default_factory=list)           # step passages: (the case, its passages) of those that wait for an LLM
+    passages: list = field(default_factory=list)        # ... all of them (judge.Passage), prepared also when no LLM runs
+    calls: object = None             # the LLM calls (pipeline.llm_calls.LLMCalls); None in a run without an LLM
     judged: list[Work] = field(default_factory=list)    # step judge: the cases it read
-    passages: list = field(default_factory=list)        # what it reads (judge.Passage), prepared also when it does not run
-    calls: object = None             # its LLM calls (pipeline.llm_calls.LLMCalls); None when it did not run
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat
     kept: list[Case] = field(default_factory=list)      # step check, then confirm: those that pass
     kept_works: list[Work] = field(default_factory=list)   # the same, as their ``Work``

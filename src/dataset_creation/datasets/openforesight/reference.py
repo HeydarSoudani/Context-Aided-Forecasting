@@ -10,6 +10,8 @@ from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets
 from dataset_creation.stages.reference.contract import Found
 
+QUESTION_FILTER = True   # some questions are about events nobody saw coming
+
 
 def earliest_outcome(case: Case) -> str | None:
     """The question's own start date: the release asks what is not known yet then."""

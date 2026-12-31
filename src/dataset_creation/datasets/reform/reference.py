@@ -41,7 +41,8 @@ the previous value is the resolved value less its change (``intermediate.resolut
              y, the case is impossible (``conversion_does_not_give_y``); without that issue it is used
              unchecked (``conversion_checked``: false). ``margin``: how far, in points, the expected
              change is from the nearest border between two options.
-  guidance   the middle of the company's range; which options its ends fall in is recorded.
+  guidance   only when it is not older than T0 may be (``days_before``), else the case is open;
+             the middle of the company's range; which options its ends fall in is recorded.
 ``answer_disagrees_with_market``: the figure as first published gives another option than y (payrolls are
 revised for years): the case is about a revision, not a miss.
 
@@ -301,7 +302,7 @@ def _revenue_option(case: Case, billions: float) -> str | None:
     return _option(case, expected if not isinstance(case.intermediate["thresholds"], dict) else expected - (growth - faster))
 
 
-def _from_guidance(case: Case, company: str) -> Found | None:
+def _from_guidance(case: Case, company: str, cfg: dict) -> Found | None:
     r = case.intermediate["resolution"]
     if _revenue_option(case, 1.0) is None:
         return None
@@ -310,6 +311,8 @@ def _from_guidance(case: Case, company: str) -> Found | None:
     said = guidance.of_quarter(company, end)
     if not said:
         return None
+    if max(s["date"] for s in said) < shift(known(case), -int(cfg["days_before"])):
+        return None   # no day of it can be T0: the judge looks for what was expected later, the analysts' consensus
     low, high = said[0]["low"], said[0]["high"]
     return found([Expectation(date=s["date"], value=option((low + high) / 2), source="corpus", kind="guidance",
                               holder=case.meta["finance"]["entity"], doc_id=s["doc_id"], quote=s["quote"]) for s in said],
@@ -320,7 +323,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     family = _family(case)
     for source, call in ((KALSHI, lambda s: _from_kalshi(case, s, cfg)), (NOWCAST, lambda s: _from_nowcast(case, s, cfg)),
                          (STEO, lambda s: _from_steo(case, s)),
-                         (GUIDANCE, lambda s: _from_guidance(case, s))):
+                         (GUIDANCE, lambda s: _from_guidance(case, s, cfg))):
         key = family.split("_")[0] if source is GUIDANCE else family
         result = call(source[key]) if key in source else None
         if result is not None:

@@ -14,6 +14,10 @@ done yet (no row of theirs in its file), in the order of questions, and adds the
 the new ones and writes its files whole, so they always describe every case done so far, by one version
 of the code; the LLM answers of the done cases come from the cache. A stage reads only the cases the
 stage before has finished. To start a stage over, delete its folder of the dataset.
+
+A case can be done but ``UNFINISHED``: it waits for an LLM, or some of its LLM calls failed (stage reference). A run with
+an LLM takes these first, then new ones, and ``--limit`` counts both; those over it are ``on_hold``: they come along, so
+that their rows stay, and no LLM is asked about them. For a run without an LLM they are done.
 """
 
 from collections import Counter
@@ -30,6 +34,10 @@ from utils import console
 from utils.io import iter_jsonl, write_jsonl
 
 
+WAITING = "waiting_for_llm"             # the reason of a case that needs an LLM, in a run without one
+UNFINISHED = (WAITING, "judge_failed")  # the reasons of the cases a run with an LLM takes up again
+
+
 @dataclass
 class StageContext:
     dataset: str
@@ -40,6 +48,7 @@ class StageContext:
     limit: int | None = None      # at most this many cases not done yet (None: all that are left)
     written: list[Case] = field(default_factory=list)   # the cases of write_output or write_rows (for the sample)
     progress: dict | None = None  # ``read_input``: {"done", "new", "left"}, in cases on the way to Task 2
+    on_hold: set[str] = field(default_factory=set)      # ``read_input``: the unfinished cases over the limit
 
     def input_file(self) -> Path | None:
         """The build file this stage reads (None for questions)."""
@@ -67,10 +76,24 @@ class StageContext:
                     apply(c, rows[c.case_id])
             if name == "reference" and registry.STAGES.index(self.stage) > registry.STAGES.index("articles"):
                 self._left_at_articles(cases)
-        own = self.paths.stage_file(self.stage)
-        done = {row["case_id"] for row in iter_jsonl(own)} if own.is_file() else set()
-        cases, self.progress = take(cases, done, self.limit)
+        rows = self.own_rows()
+        limit, held = self.limit, []
+        if self.stage == "reference" and self.cfg["llm"].get("backend"):   # the only stage that can run without an LLM
+            again = {i for i, row in rows.items() if unfinished(row)}
+            first = [c.case_id for c in cases if c.case_id in again and c.task2_excluded is None]
+            if limit is not None:
+                held, limit = first[limit:], max(0, limit - len(first))
+        self.on_hold = set(held)
+        cases, self.progress = take(cases, set(rows), limit)
+        if held:
+            self.progress["done"] -= len(held)
+            self.progress["left"] += len(held)
         return cases
+
+    def own_rows(self) -> dict[str, dict]:
+        """case_id -> the row this stage wrote about it before."""
+        own = self.paths.stage_file(self.stage)
+        return {row["case_id"]: row for row in iter_jsonl(own)} if own.is_file() else {}
 
     @staticmethod
     def _left_at_articles(cases: list[Case]) -> None:
@@ -129,6 +152,11 @@ class StageContext:
         return StageResult(n_in=len(cases_in), n_out=len(cases_out),
                            task2_in=task2_in, task2_out=len(self.eligible(cases_out)),
                            excluded=excluded, metrics=metrics or {})
+
+
+def unfinished(row: dict) -> bool:
+    """Does the case of this row still need an LLM?"""
+    return (row.get("task2_excluded") or "").split("/", 1)[-1] in UNFINISHED
 
 
 def take(cases: list[Case], done: set[str], limit: int | None) -> tuple[list[Case], dict]:

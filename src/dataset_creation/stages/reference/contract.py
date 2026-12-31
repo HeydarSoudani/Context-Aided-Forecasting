@@ -6,7 +6,7 @@ The two parts that find what was expected:
     rules(case, cfg, docs) -> Found   from the dataset's gold fields, prices, annotations and the outside
                            records of dataset_creation/external/expectations, no LLM. ``docs``: doc_id -> Doc, the
                            dataset's documents. It may see y. Without it every case is open.
-The judge (step 3, judge.py) is one task for every dataset; a dataset only says what it is asked about:
+The judge (judge.py) is one task for every dataset; a dataset only says what it is asked about:
 
     judge_question(case) -> dict | None   the values of the question's wording in prompts/judge/<dataset>.txt
                            (``$name`` of its ``---question---``; with "kind": of ``---question_<kind>---``
@@ -25,8 +25,10 @@ open; the judge turns a case into found or leaves it open. Neither picks T0 or y
 
 What it can say about its cases (the default is below):
 
-    JUDGE_MAJORITY         True: when the judge ran, y_hat must be what more than half of its statements say, also
-                           a y_hat of the rules (default False: the rules keep theirs)
+    JUDGE_MAJORITY         True: y_hat must be what more than half of the judge's statements say, also
+                           a y_hat of the rules, so the judge reads those cases too (default False: it reads the open ones only)
+    QUESTION_FILTER        True: before its passages are read, an LLM says whether anybody could have expected an answer to
+                           the question (question_filter.py; default False)
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
     unit(case)             the unit a numeric answer is in: 1,000 when "142" stands for 142,000 (default:
@@ -113,6 +115,7 @@ def default_question(case: Case) -> dict:
 class Hooks(registry.DatasetHooks):
     MODULE = "reference"
     JUDGE_MAJORITY = False
+    QUESTION_FILTER = False
 
     @staticmethod
     def rules(case: Case, cfg: dict, docs: dict) -> Found:

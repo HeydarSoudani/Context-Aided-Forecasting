@@ -21,7 +21,7 @@ Passage: Server room project: closing report
 Electricity consumption at Harlow Court Offices rose through February while the server rooms were being installed. With the work complete, consumption is expected to decline steadily over the coming days.
 
 Output:
-{"reason": "It forecasts the consumption of the offices for the coming days, which is the series and the window asked about.", "quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected"}
+{"reason": "It forecasts the consumption of the offices for the coming days, which is the series and the window asked about.", "quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected", "held_by": "general"}
 
 
 ### Example 2
@@ -30,7 +30,7 @@ Passage: Peak load outlook
 Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week. The report does not cover use outside peak hours.
 
 Output:
-{"reason": "It forecasts only the afternoon peaks, a part of the consumption asked about.", "quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null}
+{"reason": "It forecasts only the afternoon peaks, a part of the consumption asked about.", "quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null, "held_by": null}
 
 
 ### Example 3
@@ -39,4 +39,4 @@ Passage: Monthly energy review
 Electricity consumption at Harlow Court Offices rose by 12% in February, after two server rooms were added. It is now higher than at any time last year.
 
 Output:
-{"reason": "It reports the consumption in February, before the window asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null}
+{"reason": "It reports the consumption in February, before the window asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null, "held_by": null}

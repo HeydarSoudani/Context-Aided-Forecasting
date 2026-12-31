@@ -49,6 +49,8 @@ from dataset_creation.stages.reference.contract import Expectation, Found, found
 from dataset_creation.stages.reference.markets import timeline
 from utils.normalize import shift
 
+QUESTION_FILTER = True   # some questions are about events nobody saw coming
+
 # The numeric answers in a unit their question does not name (else: ``values.declared_unit``).
 UNITS = {"worldreasoner/benchmark/q_finance_20260131_065_75efd641": 1e12}   # student loan debt: "1.8" (trillion dollars)
 SEVERAL_SUM = 1.5   # outcome prices summing to more at close: several options won (not one answer)

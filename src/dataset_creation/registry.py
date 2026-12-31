@@ -29,7 +29,7 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved with the prices and forecasts that say what was expected, labelled, in our format",
-    "reference": "stage 1: y_hat, T0, y != y_hat, by rule (--judge: also by an LLM); only what is certain goes on",
+    "reference": "stage 1: y_hat, T0, y != y_hat, by rule, else by an LLM; only what is certain goes on",
     "articles": "stage 2: for the cases with a T0, downloads and pools every article of the days before it, by date only, and those on the outcome after it (writes no cases)",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",

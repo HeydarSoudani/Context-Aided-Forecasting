@@ -9,7 +9,9 @@
   y_hat: 'No'
   t0: '2026-02-26'
   closed: '2026-03-04'
-  explainable: null
+  explainable: true
+  why: His removal is a major political event
+  checked_by: claude
 
 - case: polymarket/events/527505
   question: Who will win the Democratic nomination for Ann Arbor Mayor?
@@ -17,7 +19,9 @@
   y_hat: Christopher Taylor
   t0: '2026-07-28'
   closed: '2026-08-06'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/232629
   question: February Unemployment Rate - Mexico
@@ -25,7 +29,9 @@
   y_hat: ≤2.4%
   t0: '2026-03-24'
   closed: '2026-03-27'
-  explainable: null
+  explainable: false
+  why: A small step of a published monthly figure
+  checked_by: claude
 
 - case: polymarket/events/96015
   question: 'Which company has the #3 AI model end of March? (Style Control On)'
@@ -33,7 +39,9 @@
   y_hat: xAI
   t0: '2026-03-16'
   closed: '2026-03-31'
-  explainable: null
+  explainable: true
+  why: New model releases change the ranking
+  checked_by: claude
 
 - case: polymarket/events/153778
   question: 'BAFTA Film Awards: Children''s & Family Film Winner'
@@ -41,7 +49,9 @@
   y_hat: Zootropolis 2
   t0: '2026-02-20'
   closed: '2026-02-22'
-  explainable: null
+  explainable: true
+  why: The jury chose another film
+  checked_by: claude
 
 - case: polymarket/events/811047
   question: How many 6.5 or above earthquakes August 10 - August 16?
@@ -49,7 +59,9 @@
   y_hat: '1'
   t0: '2026-08-14'
   closed: '2026-08-17'
-  explainable: null
+  explainable: false
+  why: 'Number of earthquakes in one week: chance'
+  checked_by: claude
 
 - case: polymarket/events/38902
   question: Democrats 66 (D66) win 10% or more of votes in Netherlands election?
@@ -57,7 +69,9 @@
   y_hat: 'No'
   t0: '2025-09-30'
   closed: '2025-11-03'
-  explainable: null
+  explainable: true
+  why: The campaign moved voters
+  checked_by: claude
 
 - case: polymarket/events/663183
   question: Putin meets with Iranian officials by August 31?
@@ -65,7 +79,9 @@
   y_hat: 'No'
   t0: '2026-08-21'
   closed: '2026-09-04'
-  explainable: null
+  explainable: true
+  why: A meeting is a decision, prepared by diplomacy
+  checked_by: claude
 
 - case: polymarket/events/304528
   question: Which league will Mo Salah play in next?
@@ -73,7 +89,9 @@
   y_hat: Saudi Pro League
   t0: '2026-07-12'
   closed: '2026-08-06'
-  explainable: null
+  explainable: true
+  why: The player and the clubs decided on the transfer
+  checked_by: claude
 
 - case: polymarket/events/30625
   question: Palmer Luckey Erebor Bank chartered in 2025?
@@ -81,4 +99,412 @@
   y_hat: 'No'
   t0: '2025-09-22'
   closed: '2025-10-16'
-  explainable: null
+  explainable: true
+  why: The regulator decided to grant the charter
+  checked_by: claude
+
+- case: polymarket/events/160707
+  question: Russia x Ukraine ceasefire by June 30, 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-29'
+  closed: '2026-05-09'
+  explainable: true
+  why: The two sides agreed; talks could be followed
+  checked_by: claude
+
+- case: polymarket/events/119483
+  question: Kerala Legislative Assembly Election Winner
+  y: INC
+  y_hat: CPI(M)
+  t0: '2026-04-11'
+  closed: '2026-05-04'
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/524943
+  question: Bank of Israel decision in August?
+  y: 25 bps cut
+  y_hat: No Change
+  t0: '2026-08-26'
+  closed: '2026-09-01'
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/63198
+  question: '#1 Searched Movie on Google this year?'
+  y: Anora
+  y_hat: KPop Demon Hunters
+  t0: '2025-11-24'
+  closed: '2025-12-04'
+  explainable: false
+  why: Depends on how Google makes its yearly list
+  checked_by: claude
+
+- case: polymarket/events/164121
+  question: 'Grammys: Best Compilation Soundtrack For Visual Media Winner'
+  y: Sinners
+  y_hat: KPop Demon Hunters
+  t0: '2026-01-28'
+  closed: '2026-02-02'
+  explainable: true
+  why: The voters of the award chose another soundtrack
+  checked_by: claude
+
+- case: polymarket/events/336042
+  question: How many 7.0 or above earthquakes by June 30? (Higher Strikes)
+  y: '10'
+  y_hat: ≤8
+  t0: '2026-06-04'
+  closed: '2026-07-01'
+  explainable: false
+  why: 'Number of earthquakes: chance'
+  checked_by: claude
+
+- case: polymarket/events/33866
+  question: Will China lift rare earths export ban by December 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-24'
+  closed: '2025-11-03'
+  explainable: true
+  why: The government decided on it, in trade talks
+  checked_by: claude
+
+- case: polymarket/events/23429
+  question: Wisconsin judge convicted for obstructing immigration operation?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-11-25'
+  closed: '2025-12-19'
+  explainable: true
+  why: A jury decided after a trial
+  checked_by: claude
+
+- case: polymarket/events/563282
+  question: 'Pro Football: Aaron Donald to sign with any team before 2026-27 Regular Season?'
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-08-01'
+  closed: '2026-08-31'
+  explainable: true
+  why: The player and a team decided on it
+  checked_by: claude
+
+- case: polymarket/events/200576
+  question: Did a crypto hedge fund blow up?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-05-13'
+  closed: '2026-05-18'
+  explainable: false
+  why: Depends on what funds list in one filing, not on an event people followed
+  checked_by: claude
+
+- case: polymarket/events/536225
+  question: Congress passes Iran war powers resolution by June 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-06-19'
+  closed: '2026-06-23'
+  explainable: true
+  why: Congress voted on it
+  checked_by: claude
+
+- case: polymarket/events/453170
+  question: US x China tariff agreement by May 31?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-05-14'
+  closed: '2026-06-01'
+  explainable: true
+  why: The talks did not end in an agreement in time
+  checked_by: claude
+
+- case: polymarket/events/194015
+  question: 3rd richest person on March 31?
+  y: Jeff Bezos
+  y_hat: Sergey Brin
+  t0: '2026-03-21'
+  closed: '2026-04-01'
+  explainable: false
+  why: 'Rank between two close fortunes on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/33698
+  question: Will iPhone 17 cost more than iPhone 16?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-08-13'
+  closed: '2025-09-13'
+  explainable: true
+  why: Apple decided on the price
+  checked_by: claude
+
+- case: polymarket/events/119777
+  question: 'The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
+  y: Michelle Williams
+  y_hat: Erin Doherty
+  t0: '2026-02-16'
+  closed: '2026-03-02'
+  explainable: true
+  why: The voters of the award chose another actress
+  checked_by: claude
+
+- case: polymarket/events/19052
+  question: Megaquake in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-07-15'
+  closed: '2025-07-30'
+  explainable: false
+  why: 'An earthquake: its time is random'
+  checked_by: claude
+
+- case: polymarket/events/33664
+  question: Will Jair Bolsonaro be arrested in Brazil by August 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-03'
+  closed: '2025-08-09'
+  explainable: true
+  why: A court ordered the arrest
+  checked_by: claude
+
+- case: polymarket/events/660167
+  question: 'NBA: LeBron to Sign With Former Team?'
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-07-14'
+  closed: '2026-07-27'
+  explainable: true
+  why: The player decided for another team
+  checked_by: claude
+
+- case: polymarket/events/57719
+  question: Will Trump pardon CZ by October 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-20'
+  closed: '2025-10-23'
+  explainable: true
+  why: The president decided on it
+  checked_by: claude
+
+- case: polymarket/events/52390
+  question: Will Ukraine recapture territory in Kucheriv Yar by October 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-13'
+  closed: '2025-10-22'
+  explainable: true
+  why: A military operation took the ground
+  checked_by: claude
+
+- case: polymarket/events/22981
+  question: Trump declassifies UFO files in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-12-07'
+  closed: '2025-12-10'
+  explainable: true
+  why: The administration decided on it
+  checked_by: claude
+
+- case: polymarket/events/212140
+  question: Will Beyond Meat (BYND) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-03-02'
+  closed: '2026-03-31'
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/488268
+  question: When will GPT-5.6 be released?
+  y: Not released by June 28
+  y_hat: June 22–June 28
+  t0: '2026-06-20'
+  closed: '2026-06-29'
+  explainable: true
+  why: The company decided on the date
+  checked_by: claude
+
+- case: polymarket/events/43327
+  question: Will Taylor Swift release a new original song by October 2?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-28'
+  closed: '2025-10-03'
+  explainable: false
+  why: The album was planned for October 3; the answer turns on the time zone of the deadline
+  checked_by: claude
+
+- case: polymarket/events/174503
+  question: CDC issues Level 4 warning by December 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-08-01'
+  closed: '2026-08-04'
+  explainable: true
+  why: An outbreak led to the warning
+  checked_by: claude
+
+- case: polymarket/events/303863
+  question: Arne Slot out as Liverpool Head Coach by May 31, 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-05-27'
+  closed: '2026-05-30'
+  explainable: true
+  why: The club or the coach decided on it
+  checked_by: claude
+
+- case: polymarket/events/38711
+  question: Will BasedApp daily builder revenue hit $100k in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-04'
+  closed: '2025-09-10'
+  explainable: false
+  why: A daily revenue figure of a small app crossing a threshold; no reported cause to expect
+  checked_by: claude
+
+- case: polymarket/events/37254
+  question: EU sanctions on Iran by September 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-17'
+  closed: '2025-09-29'
+  explainable: true
+  why: The EU decided on it
+  checked_by: claude
+
+- case: polymarket/events/33868
+  question: Trump revokes any US citizenship by December 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-14'
+  closed: '2025-09-04'
+  explainable: true
+  why: The authorities or a court decided on it
+  checked_by: claude
+
+- case: polymarket/events/199812
+  question: Bank of Mexico Decision in May
+  y: Decrease
+  y_hat: No change
+  t0: '2026-04-22'
+  closed: '2026-05-07'
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/745626
+  question: Second-Best Chinese AI Company end of September?
+  y: Alibaba
+  y_hat: Z.ai
+  t0: '2026-09-22'
+  closed: '2026-09-30'
+  explainable: true
+  why: New model releases change the ranking
+  checked_by: claude
+
+- case: polymarket/events/527991
+  question: Highest Domestically Grossing May Film on June 30?
+  y: Obsession
+  y_hat: The Devil Wears Prada 2
+  t0: '2026-06-02'
+  closed: '2026-07-03'
+  explainable: true
+  why: How audiences received the films decided it
+  checked_by: claude
+
+- case: polymarket/events/424360
+  question: 2026 May 1st, 2nd, 3rd hottest on record?
+  y: 2nd hottest
+  y_hat: 1st hottest
+  t0: '2026-05-12'
+  closed: '2026-06-10'
+  explainable: false
+  why: 'First or second warmest May: a tiny step of a measured temperature'
+  checked_by: claude
+
+- case: polymarket/events/145458
+  question: Will FalleN retire by June 1?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-10'
+  closed: '2026-04-17'
+  explainable: true
+  why: The player decided on it
+  checked_by: claude
+
+- case: polymarket/events/41859
+  question: Hypurr NFT airdrop by November 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-26'
+  closed: '2025-09-29'
+  explainable: true
+  why: The project decided on the date
+  checked_by: claude
+
+- case: polymarket/events/36712
+  question: North Korea missile test by August 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-21'
+  closed: '2025-08-24'
+  explainable: true
+  why: The government decided on the test
+  checked_by: claude
+
+- case: polymarket/events/73221
+  question: Trump declassifies UFO files before 2027?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-11-13'
+  closed: '2025-12-11'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/22981: Trump declassifies UFO files in 2025?'
+  same_event: true
+  why: The administration decided on it
+  checked_by: claude
+
+- case: polymarket/events/245970
+  question: Will General Mills (GIS) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-03-13'
+  closed: '2026-03-18'
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/190343
+  question: Which company has the second best AI model end of February?
+  y: Anthropic
+  y_hat: Google
+  t0: '2026-02-04'
+  closed: '2026-02-28'
+  explainable: true
+  why: New model releases change the ranking
+  checked_by: claude
+
+- case: polymarket/events/192857
+  question: 'PGA Awards: Best Producer Winner - TV Movie'
+  y: 'John Candy: I Like Me'
+  y_hat: 'Bridget Jones: Mad About the Boy'
+  t0: '2026-02-11'
+  closed: '2026-03-01'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/119777: The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
+  same_event: false
+  why: The voters of the award chose another film
+  checked_by: claude

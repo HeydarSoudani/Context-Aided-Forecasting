@@ -19,6 +19,7 @@ MAX_SUM = 1.5   # prices of outcomes that exclude each other add up to about 1; 
 
 
 CLEAR = 0.5      # a favourite with a higher price is more likely than all the other outcomes together
+MIN_FAVOURITE = 0.6   # the price of the wrong favourite on a day that can be T0: that one at 0.53 does not come true is no surprise
 SETTLED = 0.99   # y's price once the outcome is known. Lower (0.95), a near certainty days before the event counts too
 
 
@@ -88,8 +89,10 @@ def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
     info = {"market": market["slug"], "category": case.meta["category"]}
     if not market["prices"]:
         return impossible("no_market_prices", **info)
-    return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
-                       doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
+    out = from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
+                      doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
+    out.min_favourite = MIN_FAVOURITE
+    return out
 
 
 def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool, min_favourite: float = 0.0) -> tuple["select.Day | None", list, str | None]:
@@ -133,5 +136,5 @@ def matched(case: Case, cfg: dict) -> Found:
     known = known_of(prices, y, case.t1)
     out = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), doc_id=f"polymarket/{match['event']}",
                       source=f"Polymarket ({match['title']})", holder="Polymarket traders", strict=True, **info)
-    out.known = known
+    out.known, out.min_favourite = known, MIN_FAVOURITE
     return out

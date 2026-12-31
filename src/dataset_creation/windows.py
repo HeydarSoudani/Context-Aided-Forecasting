@@ -2,7 +2,7 @@
 of build_dataset.py), each counted from a day of the case. ``known`` is the day the outcome became known (stage
 reference), T0 the day of the forecast.
 
-    reference   known - before      ..  shortly before known    where the judge looks for y_hat (--judge); T0 is not before it
+    reference   known - before      ..  shortly before known    where the judge looks for y_hat; T0 is not before it
     articles    T0 - before         ..  T0 - buffer_days  the corpus of the case: every article of these days
                 known               ..  known + after     what stage causes reads, chosen by topic
     causes      known               ..  known + after     (annotated events: T0 - before .. T0)

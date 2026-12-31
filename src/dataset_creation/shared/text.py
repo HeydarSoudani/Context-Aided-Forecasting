@@ -2,6 +2,7 @@
 the excerpt a judge gets (``excerpt``: the whole text when it is short, else the best paragraphs).
 """
 
+import bisect
 import re
 
 from dataset_creation.schema import Case
@@ -26,6 +27,20 @@ def cue_count(text: str) -> int:
 def content_words(text: str) -> set[str]:
     """The words of a text that say what it is about."""
     return {w for w in WORD.findall(text.lower()) if w not in STOP}
+
+
+def closeness(text: str, question: str, reach: int = 25) -> float:
+    """How near an expectation word of the text is to the subject of the question: the largest share of the question's
+    words (and its three-letter names: CPI, VIX) found within ``reach`` words of one. 0 to 1."""
+    words = content_words(question) | {w.lower() for w in re.findall(r"\b[A-Z]{3}\b", question)}
+    if not words:
+        return 0.0
+    tokens = list(re.finditer(r"[a-z0-9]+", text.lower()))
+    starts, best = [t.start() for t in tokens], 0
+    for cue in CUES.finditer(text):
+        i = bisect.bisect_left(starts, cue.start())
+        best = max(best, len(words & {t.group() for t in tokens[max(0, i - reach):i + reach + 1]}))
+    return best / len(words)
 
 
 def question_words(case: Case) -> set[str]:

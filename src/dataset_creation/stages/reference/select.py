@@ -1,6 +1,7 @@
 """Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
 every dataset, whether the rules or the judge found them (``run``; a case that is not found leaves Task 2
-here, with the dataset's reason, ``open``, or ``judge_failed``: open, and some of its passages were not read).
+here, with the dataset's reason, ``open``, ``waiting_for_llm``: it needs an LLM and none worked on it, or ``judge_failed``:
+open, and some of its passages were not read). A case whose result of an earlier run is kept (``Work.saved``) gets that.
 
 ``days_of`` turns the expectations into a timeline of the prevailing expectation, one ``Day`` each:
   daily        the expectation of the day as it is (a market's favourite);
@@ -47,7 +48,8 @@ import bisect
 from collections import Counter
 from dataclasses import dataclass
 
-from dataset_creation.stages.reference import values
+from dataset_creation.pipeline.context import WAITING
+from dataset_creation.stages.reference import report, values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found
 from dataset_creation.stages.reference.work import State
 from utils.normalize import shift
@@ -210,9 +212,15 @@ def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     for w in state.todo:
         case, r = w.case, w.found
+        if w.saved is not None:
+            report.apply(case, w.saved)
+            w.part = w.saved["part"]
+            continue
         # what the stage records of the case (report.row, report.case_view); the judge's own findings go under "judge"
         info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part,
-                                         **w.rules.info, "y": w.y, "known": w.known}
+                                         **w.rules.info, "y": w.y, "known": w.known, "llm": w.llm}
+        if w.filter:
+            info["filter"] = w.filter
         if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
             info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
         if w.unit != 1:
@@ -220,6 +228,9 @@ def run(state: State) -> None:
         if w.asked:   # the judge's question for the case and, when it ran, what it read (also when the rules decide)
             info["judge"] = {"question": w.asked[0], "answer_form": w.asked[1],
                              **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
+        if w.waiting:
+            state.exclude(case, WAITING)
+            continue
         if r.status != FOUND:
             state.exclude(case, r.reason if r.status == IMPOSSIBLE else "judge_failed" if r.info.get("failed") else "open")
             continue
@@ -242,4 +253,4 @@ def run(state: State) -> None:
             continue
         case.t0 = fixed or w.day.date
         state.chosen.append(w)
-    state.steps["select"] = {"cases": len(state.todo), "with_t0": len(state.chosen)}
+    state.steps["select"] = {"cases": sum(w.saved is None for w in state.todo), "with_t0": len(state.chosen)}

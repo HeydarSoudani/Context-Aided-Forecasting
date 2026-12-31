@@ -12,8 +12,10 @@ A document is a candidate when
   - its title or text has an expectation word (``text.CUES``: expected, forecast, consensus, odds, favourite,
     poll, guidance, ...) at least ``min_cues`` times;
   - the dataset reads it for the case (``judge_reads``, on its whole text; default: all).
+An article ranks by its BM25 score, raised by up to twice for an expectation word close to the words of the question
+(``text.closeness``): "expected" somewhere in an article on the subject says little.
 Only then the caps: the own documents first (supporting before the others, newest first, at most
-``max_own_docs``), then up to ``max_corpus_docs`` articles by their BM25 score: ``recent_share`` of them from the last
+``max_own_docs``), then up to ``max_corpus_docs`` articles in that order: ``recent_share`` of them from the last
 ``recent_days`` before the outcome (previews of the event: where expectations are, and where T0 lands), the rest from all
 the days (``pick_corpus``). Of the copies of one article (same title and text) the
 earliest with an expectation word is read, ranked by the best score of them: its date is the day the
@@ -30,7 +32,7 @@ paragraphs with the most expectation words and question words, in document order
 from collections import Counter
 from dataclasses import replace
 
-from dataset_creation.shared.text import cue_count, excerpt, question_words
+from dataset_creation.shared.text import closeness, content_words, cue_count, excerpt
 from dataset_creation.shared.pool.documents import Document, Pool
 from dataset_creation.shared.leads import Lead
 from dataset_creation.shared.passages import Passage
@@ -41,14 +43,14 @@ from utils.normalize import shift
 
 
 def pick_corpus(found: list[Document], known: str, cfg: dict, reads=None, counts: Counter | None = None,
-                first=lambda d: False) -> list[Document]:
+                first=lambda d: False, score=lambda d: d.best_score) -> list[Document]:
     """The articles to read, of ``found``: ``recent_share`` of ``max_corpus_docs`` from the last
     ``recent_days`` before the outcome was known (where expectations about the event are), the rest
-    from all the days; best BM25 score first in each.
+    from all the days; best ``score`` first in each (default: BM25).
     ``reads(document)``: does the dataset read it for the case (asked only of an article about to be
     taken; None: all). ``first(document)``: those that come before the others, whatever their score."""
     counts = Counter() if counts is None else counts
-    ok = sorted(found, key=lambda d: (not first(d), -d.best_score, d.doc_id))
+    ok = sorted(found, key=lambda d: (not first(d), -score(d), d.doc_id))
     asked: dict[str, bool] = {}
 
     def read(d: Document) -> bool:
@@ -85,10 +87,11 @@ def with_expectation(d: Document, min_cues: int) -> Document | None:
 
 
 def gather(cases: list[Case], pool: Pool, cfg: dict, hooks: Hooks, known: dict[str, str],
-           leads: dict[str, list[Lead]] | None = None) -> tuple[dict, dict]:
+           leads: dict[str, list[Lead]] | None = None, reworded: dict[str, str] | None = None) -> tuple[dict, dict]:
     """(case_id -> [Passage], metrics). ``cases``: as the judge's side gets them (judge.blind); ``pool``: made of the
     whole cases, so that it knows their outcome documents; ``known``: case_id -> the day the outcome became known;
-    ``leads``: case_id -> what its annotations say was expected (None: nothing)."""
+    ``leads``: case_id -> what its annotations say was expected (None: nothing);
+    ``reworded``: case_id -> its question in the words of the prompt, when these are not its own."""
     window, max_chars, min_cues = int(cfg["days_before"]), int(cfg["max_doc_chars"]), int(cfg["min_cues"])
     roles = set(cfg["own_roles"])
     narrowed = hooks.judge_reads is not Hooks.judge_reads   # the dataset reads only some documents of a case
@@ -103,7 +106,8 @@ def gather(cases: list[Case], pool: Pool, cfg: dict, hooks: Hooks, known: dict[s
             if not case.t1:
                 continue
             start, last = shift(known[case.case_id], -window), hooks.latest_date(case, cfg, known[case.case_id])
-            words = question_words(case)
+            question = (reworded or {}).get(case.case_id) or case.question
+            words = content_words(question)
             said = (leads or {}).get(case.case_id) or []
 
             def is_led(d: Document) -> bool:
@@ -130,9 +134,13 @@ def gather(cases: list[Case], pool: Pool, cfg: dict, hooks: Hooks, known: dict[s
             counts["corpus_copies"] += copies
             counts["corpus_without_cues"] += len(found) - len(with_cues)
             reads = (lambda d: hooks.judge_reads(case, d.title, d.text)) if narrowed else None   # noqa: B023
-            corpus = pick_corpus(with_cues, known[case.case_id], cfg, reads, counts, is_led)
+            scores = {d.doc_id: d.best_score * (1 + closeness(f"{d.title}\n{d.text}", question)) for d in with_cues}
+
+            def score(d: Document) -> float:
+                return scores[d.doc_id]   # noqa: B023
+            corpus = pick_corpus(with_cues, known[case.case_id], cfg, reads, counts, is_led, score)
             if said:
-                without |= {d.doc_id for d in pick_corpus(with_cues, known[case.case_id], cfg, reads)}
+                without |= {d.doc_id for d in pick_corpus(with_cues, known[case.case_id], cfg, reads, score=score)}
                 led = {d.doc_id for d in own + corpus if is_led(d)}
                 counts["led"] += len(led)
                 counts["led_new"] += len(led - without)

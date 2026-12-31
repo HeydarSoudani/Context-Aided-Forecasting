@@ -6,6 +6,7 @@ src/dataset_creation/annotations/questions/question_checks/<dataset>.yaml, a lis
                     or null: not looked at yet
     same_event_as   only when there are any: questions drawn before it that seem to be about the same real event (``alike``)
     same_event      only then: true: it is the same event, leave this one out; false: another event; null: not looked at yet
+    why, checked_by  optional: the reason of the label, and who gave it when it was not a person (claude)
     llm, llm_why    what the LLM said to the first question, once asked (stages/questions/explainable.py): a suggestion that decides nothing
 
 Stage questions adds the questions that are new to it (``add``) and never removes one. When y or y_hat of a question is another one

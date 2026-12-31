@@ -5,6 +5,7 @@ src/dataset_creation/annotations/reference/y_hat_checks/<dataset>.yaml, a list o
 
     case, question, y       the case (for the reader)
     y_hat, t0, statements   what the stage found: the expectation, its day, how many documents state it
+    held_by                 whose expectation it is (judge.py): market, group, official, general
     quote, title, doc_id    where the newest of them says so
     confirmed               true: used. false: not what was expected. null: not looked at yet, not used
 
@@ -14,6 +15,7 @@ judge's answers come from the cache).
 
 Excludes: ``y_hat_not_confirmed`` (null) and ``y_hat_rejected`` (false); their row keeps the T0 and y_hat that were proposed.
 ``reference.unconfirmed_y_hat: true`` uses those not looked at too, for a trial only.
+A y_hat of an earlier run that is kept (``Work.saved``) gets what the person has said since (``kept_before``), so this needs no LLM.
 Not asked for a dataset with a T0 of its own (Dr-CiK): more than half of the statements must agree there (``JUDGE_MAJORITY``).
 """
 
@@ -49,13 +51,39 @@ def save(dataset: str, rows: list[dict]) -> None:
 def proposed(w: Work, title: str) -> dict:
     r = w.case.reference
     return {"case": w.case.case_id, "question": w.case.question, "y": w.y, "y_hat": r.value, "t0": w.case.t0,
-            "statements": w.day.statements, "quote": r.quote, "title": title, "doc_id": r.doc_id, "confirmed": None}
+            "statements": w.day.statements, "held_by": r.holder, "quote": r.quote, "title": title, "doc_id": r.doc_id, "confirmed": None}
+
+
+def kept_before(state: State, trial: bool) -> list:
+    """The cases kept from an earlier run that pass, after what a person has said of them since."""
+    works = [w for w in state.todo if w.saved is not None]
+    checks = load(state.ctx.dataset) if works else {}
+    for w in works:
+        case, info = w.case, w.case.meta["reference"]
+        if "y_hat_confirmed" not in info or case.reference is None:   # nobody is asked about it
+            continue
+        now, said = {"y_hat": case.reference.value, "t0": case.t0, "quote": case.reference.quote}, checks.get(case.case_id) or {}
+        ok = said.get("confirmed") if all(said.get(k) == now[k] for k in FOUND) else None
+        info["y_hat_confirmed"], case.task2_excluded = ok, None
+        if ok is False or (ok is None and not trial):
+            state.exclude(case, "y_hat_rejected" if ok is False else "y_hat_not_confirmed")
+    return [w for w in works if w.case.task2_excluded is None]
 
 
 def run(state: State) -> None:
     dataset, trial = state.ctx.dataset, bool(state.cfg.get("unconfirmed_y_hat"))
     asked = [w for w in state.kept_works if w.part == "judge" and state.hooks.fixed_t0(w.case) is None]
     counts = state.steps["confirm"] = {"cases": len(state.kept), "found_by_the_judge": len(asked)}
+    before = kept_before(state, trial)
+    if before:
+        counts["kept_from_before"] = len(before)
+    decide(state, asked, counts, trial)
+    state.kept += [w.case for w in before]
+
+
+def decide(state: State, asked: list[Work], counts: dict, trial: bool) -> None:
+    """What a person said of the cases the judge found in this run; the new ones go into the file."""
+    dataset = state.ctx.dataset
     if not asked:
         return
     titles = {(p.case_id, p.doc_id): p.title for p in state.passages}
