@@ -3,7 +3,7 @@
 300 questions about a financial quantity over a target period, in two splits:
   - test (100):   two evidence sets per question, ``evidence/e0`` (small) and ``evidence/e1``
                   (larger), each a SQLite file of dated search snippets collected before the
-                  forecast cutoff. No relevance label: role "unlabelled", note e0 / e1 / e0+e1.
+                  forecast cutoff. No relevance label: role "unlabelled".
   - memory (200): a hindsight causal graph per question (``dags/<id>/graph.json``), and for
                   95 of them the evidence it cites (``evidence.json``: title, URL, date and a
                   short summary, no article text) with its audit.

@@ -13,12 +13,11 @@ In stage articles, for the cases with a T0:
 What the release gives us (checked 2026-12-17):
   - NO article text: only URLs, dates and hashes. A document has text only once ``texts``
     has recovered it (``meta.recovery``: verdict and share of the authors' text recovered).
-    ``meta.wayback`` holds the release's own capture verdict.
   - 88 Polymarket questions have no question text, context, criteria or options
     ("redistribution basis pending"); their ids carry the Polymarket market id (72) or
     event id (16, multi-outcome).
   - no question date: ``question_start`` is the earliest simulated forecast date before the
-    resolution (all simulated dates are in ``meta``).
+    resolution.
   - documents of key events are role "supporting"; the rest of the pool is "unlabelled".
   - the release's manifest says REDUCED_DRAFT_NOT_CLEARED_FOR_PUBLICATION.
 """

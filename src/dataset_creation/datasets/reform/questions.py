@@ -9,7 +9,7 @@ import sqlite3
 
 from dataset_creation.datasets.common import require, strip_html, yes_no
 from dataset_creation.datasets.reform import RAW
-from dataset_creation.schema import Case, Doc, DocRef
+from dataset_creation.schema import Case, Doc, DocRef, filled
 from utils.io import iter_jsonl, read_json
 from utils.normalize import day
 
@@ -21,11 +21,12 @@ def download(cfg: dict) -> str:
 
 EVIDENCE_SETS = ("e0", "e1")
 FINANCE = ("family_id", "category", "entity", "target_period")   # what stage reference reads
+NODE = ("id", "title", "label", "description", "occurred_date", "article_ids")   # what leads.py reads of a node
 
 
 def _snippets(qid: str, docs: dict[str, Doc]) -> list[DocRef]:
     """The dated search snippets of a test question, from its e0 and e1 files."""
-    found: dict[str, list[str]] = {}
+    found: dict[str, None] = {}
     for name in EVIDENCE_SETS:
         path = RAW / "evidence" / name / f"{qid}.sqlite"
         if not path.is_file():
@@ -34,33 +35,33 @@ def _snippets(qid: str, docs: dict[str, Doc]) -> list[DocRef]:
         con.row_factory = sqlite3.Row
         for row in con.execute("SELECT * FROM articles"):
             doc_id = f"reform/{row['id']}"
-            found.setdefault(doc_id, []).append(name)
+            found[doc_id] = None
             docs.setdefault(doc_id, Doc(
                 doc_id=doc_id, text=strip_html(row["content"]), title=row["title"] or "", url=row["url"] or "",
-                source=row["source"] or "", published=day(row["published_date"]),
-                synthetic=bool(row["is_synthetic"])))
+                published=day(row["published_date"])))
         con.close()
-    return [DocRef(doc_id, note="+".join(sets)) for doc_id, sets in found.items()]
+    return [DocRef(doc_id) for doc_id in found]
 
 
 def _graph(qid: str, docs: dict[str, Doc]) -> tuple[dict, list[DocRef]]:
-    """The nodes of the hindsight graph of a memory question, the articles it rests on, and the evidence it cites. The rest of the
-    graph (edges, impacts, explanation, audit) no stage uses: it is in the release."""
+    """The events of the hindsight graph of a memory question (its nodes that are no outcome), the titles of the articles it rests
+    on, and the evidence it cites. The rest of the graph no stage uses: it is in the release."""
     folder = RAW / "dags" / qid
     if not (folder / "graph.json").is_file():
         return {}, []
     graph = read_json(folder / "graph.json")
-    inter = {"graph": {"nodes": graph["graph"].get("nodes") or []}}
+    inter = {"graph": {"nodes": [filled({k: n.get(k) for k in NODE}) for n in graph["graph"].get("nodes") or []
+                                 if not (n.get("is_outcome") or n.get("is_actual_outcome"))]}}
     cited = graph.get("evidence")
-    inter["articles"] = [{"id": a["id"], "title": a.get("title") or "", "url": a.get("url") or "", "published": day(a.get("published_date"))}
-                         for a in (cited.get("articles") if isinstance(cited, dict) else None) or []]   # what the graph rests on: no text
+    inter["articles"] = [{"id": a["id"], "title": a["title"]}
+                         for a in (cited.get("articles") if isinstance(cited, dict) else None) or [] if a.get("title")]
     refs = []
     if (folder / "evidence.json").is_file():
         for ev in read_json(folder / "evidence.json")["evidence"]:
             doc_id = f"reform/{ev['id']}"
             docs.setdefault(doc_id, Doc(doc_id=doc_id, title=ev.get("title") or "", url=ev.get("url") or "",
-                                        source=ev.get("domain") or "", published=day(ev.get("published_date"))))
-            refs.append(DocRef(doc_id, note=",".join(ev.get("roles") or [])))
+                                        published=day(ev.get("published_date"))))
+            refs.append(DocRef(doc_id))
     return inter, refs
 
 
@@ -81,17 +82,14 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 else:
                     doc_id = f"reform/resolution/{q['id']}"
                     docs[doc_id] = Doc(doc_id=doc_id, title=res.get("title") or "", url=res["url"],
-                                       source=res.get("publisher") or "", published=day(finance.get("resolution_available_at")))
+                                       published=day(finance.get("resolution_available_at")))
                     refs.append(DocRef(doc_id, role="outcome"))
 
-            inter["resolution"] = {k: private[k] for k in ("target_change", "resolution_value", "source_observation_date")
-                                   if k in private}
+            inter["resolution"] = {k: private[k] for k in ("target_change", "resolution_value") if k in private}
             inter["resolution"]["reasoning"] = q.get("resolution_reasoning") or ""
             inter["thresholds"] = finance.get("comparison_thresholds") or finance.get("comparison_threshold")
             cases.append(Case(
                 case_id=f"reform/{split}/{q['id']}",
-                dataset="reform",
-                split=split,
                 question=(q.get("question_text") or "").strip(),
                 answer=yes_no(q.get("ground_truth")),
                 answer_type="binary" if q["question_type"] == "binary" else "range",
@@ -102,7 +100,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 question_start=day(q.get("estimated_start_time")),
                 docs=refs,
                 intermediate=inter,
-                meta={"qid": q["id"], "difficulty": q.get("difficulty"), "question_type_raw": q["question_type"],
-                      "finance": {k: finance[k] for k in FINANCE if k in finance}},
+                meta={"finance": {k: finance[k] for k in FINANCE if k in finance}},
             ))
     return cases, list(docs.values())

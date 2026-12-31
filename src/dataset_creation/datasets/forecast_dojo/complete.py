@@ -46,7 +46,7 @@ def read_event(client: Client, event_id: str) -> dict | None:
 
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget, online) -> dict:
     have = fetched()
-    todo = [c.meta["qid"] for c in cases if c.meta["qid"] not in have]
+    todo = [c.source_id for c in cases if c.source_id not in have]
     client, done, failed = Client(0.08, timeout=40), 0, 0   # one pace for all threads
     bar = console.step_bar(len(todo), "forecast_dojo: daily prices", unit="event")
     with ThreadPoolExecutor(WORKERS) as pool:
@@ -79,7 +79,7 @@ def why_not(case: Case, row: dict | None) -> str | None:
 def apply(cases: list[Case], docs: list[Doc]) -> None:
     have = fetched()
     for case in cases:
-        market, row = case.meta["market"], have.get(case.meta["qid"])
+        market, row = case.meta["market"], have.get(case.source_id)
         why = why_not(case, row)
         if why:
             market.update(daily=False, why=why)

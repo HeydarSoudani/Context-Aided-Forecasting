@@ -16,7 +16,8 @@ What the release gives us (checked 2026-12-28):
   - T1 is the day the market closed. It can be before the deadline in the question, and then it tells the outcome ("by
     December 31?" closed on December 4: yes), so it never goes into a text a model reads as the question;
   - ``start_date`` is the same day for all events (the start of the paper's retrieval window), not the day the market opened;
-  - questions asked again and again (every week, every quarter), some with the same title: ``meta.series``;
+  - questions asked again and again (every week, every quarter), some with the same title: ``common.series_key`` of the question
+    is the same for them;
   - 16 events that are also cases of WorldReasoner: ``meta.also_in`` (config: ``also_in_worldreasoner``).
 """
 

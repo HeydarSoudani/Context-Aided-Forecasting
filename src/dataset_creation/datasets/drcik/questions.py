@@ -3,7 +3,6 @@
 import csv
 import json
 import tarfile
-from datetime import datetime
 from pathlib import Path
 
 from dataset_creation.datasets.common import require
@@ -33,17 +32,6 @@ def download(cfg: dict) -> str:
 QUESTION = "What will the {variable} of {entity} be from {start} to {end} ({steps} values, one every {frequency})?"
 
 
-def dated(series: dict) -> dict:
-    """The history of a series and its days. Most have one step throughout: the first time and the step (in seconds) give the
-    others, and the question names the window. One whose step varies (months, trading days) keeps every time."""
-    history, future = ([datetime.fromisoformat(t) for t in series.get(k) or []] for k in ("history_timestamps", "future_timestamps"))
-    steps = {(b - a).total_seconds() for times in (history, future) for a, b in zip(times, times[1:])}
-    values = {"history_values": series.get("history_values")}
-    if len(steps) == 1:
-        return {"history_start": series["history_timestamps"][0], "step_seconds": int(steps.pop())} | values
-    return {k: series.get(k) for k in ("history_timestamps", "future_timestamps")} | values
-
-
 def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
     with open(RAW / "task_source_map.csv", encoding="utf-8") as f:
         split_of = {row["benchmark_id"]: row["split"] for row in csv.DictReader(f)}
@@ -56,14 +44,11 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         refs = []
         for d in t.get("documents") or []:
             doc_id = f"drcik/{d['document_id']}"
-            docs[doc_id] = Doc(doc_id=doc_id, text=(d.get("content") or "").strip(), synthetic=True,
-                               available_by_design=True)
-            refs.append(DocRef(doc_id, role=d["role"], note=d.get("subtype") or ""))
+            docs[doc_id] = Doc(doc_id=doc_id, text=(d.get("content") or "").strip(), available_by_design=True)
+            refs.append(DocRef(doc_id, role=d["role"]))
         split = split_of.get(tid, t.get("split") or "")
         cases.append(Case(
             case_id=f"drcik/{split}/{tid}",
-            dataset="drcik",
-            split=split,
             question=QUESTION.format(
                 variable=(show.get("time_series_variable") or {}).get("name") or "value",
                 entity=(show.get("entity") or {}).get("name") or "the series",
@@ -75,11 +60,7 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             t1=day(future[-1]) if future else None,
             question_start=day((series.get("history_timestamps") or [None])[-1]),
             docs=refs,
-            intermediate={"gt_evidence": (t.get("annotations") or {}).get("gt_evidence") or [],
-                          "reasoning_hops": t.get("reasoning_hops")},
-            derived=["question"],
-            meta={"task_id": tid, "origin": t.get("origin"), "labels_public": t.get("labels_public"),
-                  "entity": show.get("entity"), "task_metadata": tm,
-                  "series": dated(series)},
+            intermediate={"gt_evidence": [e["evidence"] for e in (t.get("annotations") or {}).get("gt_evidence") or []]},
+            meta={"entity": (show.get("entity") or {}).get("name"), "history_values": series.get("history_values")},
         ))
     return cases, list(docs.values())

@@ -13,7 +13,7 @@ def evidence_id(case: Case) -> str:
 
 
 def evidence_text(case: Case) -> str:
-    return " ".join(e["evidence"].strip() for e in (case.intermediate or {}).get("gt_evidence") or [])
+    return " ".join(e.strip() for e in (case.intermediate or {}).get("gt_evidence") or [])
 
 
 def leads(case: Case) -> list[Lead]:

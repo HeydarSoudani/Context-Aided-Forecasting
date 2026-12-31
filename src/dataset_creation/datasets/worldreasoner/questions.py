@@ -6,9 +6,8 @@ Files used, in data_raw/worldreasoner/:
   benchmark/events.json             dated events
   benchmark/eligibility.json        event -> question, key-event flag, evidence articles
   benchmark/forecasts.json          model forecasts; only their simulated forecast dates are used
-  benchmark/articles.json           article id, URL, outlet, publication date
+  benchmark/articles.json           article id, URL, publication date
   rehydration/*manifest.jsonl.gz    every article of a question's pool (URL, date, text hashes)
-  rehydration/wayback_pins.jsonl    whether a Wayback capture of the article was found
 
 Wrong publication dates found by hand are corrected (``correct_dates``, from
 src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml): an article dated too early would count as known
@@ -25,7 +24,7 @@ import yaml
 from dataset_creation.datasets.common import require, yes_no
 from dataset_creation.datasets.worldreasoner import INFO, RAW
 from dataset_creation.schema import Case, Doc, DocRef
-from utils.io import iter_jsonl, read_json
+from utils.io import read_json
 from utils.normalize import day, decode_json
 from utils.paths import CHECKED_ROOT
 
@@ -69,25 +68,19 @@ def correct_dates(cases: list[Case], docs: list[Doc]) -> None:
 
 def _documents() -> tuple[dict[str, Doc], dict[str, list[str]]]:
     """All articles, and the pool of each question."""
-    outlet = {a["id"]: a for a in read_json(RAW / "benchmark" / "articles.json")}
-    pins = {p["article_id"]: p["verdict"] for p in iter_jsonl(RAW / "rehydration" / "wayback_pins.jsonl")}
     docs, pool = {}, defaultdict(list)
 
-    def add(article_id: str, url: str, source: str, published) -> str:
+    def add(article_id: str, url: str, published) -> str:
         doc_id = f"worldreasoner/{article_id}"
-        docs.setdefault(doc_id, Doc(doc_id=doc_id, url=url or "", source=source or "", published=day(published),
-                                    meta={"wayback": pins.get(article_id, "")}))
+        docs.setdefault(doc_id, Doc(doc_id=doc_id, url=url or "", published=day(published)))
         return doc_id
 
     with gzip.open(RAW / "rehydration" / "copyright_safe_rehydration_manifest.jsonl.gz", "rt", encoding="utf-8") as f:
         for line in f:
             row = json.loads(line)
-            known = outlet.get(row["article_id"]) or {}
-            doc_id = add(row["article_id"], row["url"], known.get("source") or row.get("hostname"), row["published_date"])
-            docs[doc_id].meta["chars"] = row.get("normalized_char_len")
-            pool[row["question_id"]].append(doc_id)
-    for a in outlet.values():  # articles cited by events but absent from the manifest
-        add(a["id"], a.get("url"), a.get("source"), a.get("published_date"))
+            pool[row["question_id"]].append(add(row["article_id"], row["url"], row["published_date"]))
+    for a in read_json(RAW / "benchmark" / "articles.json"):  # those cited by events but absent from the manifest
+        add(a["id"], a.get("url"), a.get("published_date"))
     return docs, pool
 
 
@@ -108,16 +101,12 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         key_docs = {f"worldreasoner/{a}" for r in rows if r["is_key_event"] for a in r["evidence_article_ids"]}
         event_docs = {f"worldreasoner/{a}" for r in rows for a in r["evidence_article_ids"]}
         ordered = list(dict.fromkeys([*pool.get(qid, []), *sorted(event_docs)]))
-        refs = [DocRef(d, role="supporting" if d in key_docs else "unlabelled",
-                       note="key_event" if d in key_docs else ("event" if d in event_docs else ""))
-                for d in ordered if d in docs]
+        refs = [DocRef(d, role="supporting" if d in key_docs else "unlabelled") for d in ordered if d in docs]
 
         inter = {
             "events": [{"id": r["event_id"], "title": events[r["event_id"]]["title"],
                         "description": events[r["event_id"]]["description"],
-                        "type": events[r["event_id"]]["event_type"], "occurred": day(r["occurred_date"]),
-                        "is_key_event": r["is_key_event"], "key_event_rank": r["key_event_rank"],
-                        "key_event_score": r["key_event_score"],
+                        "occurred": day(r["occurred_date"]), "is_key_event": r["is_key_event"],
                         "doc_ids": [f"worldreasoner/{a}" for a in r["evidence_article_ids"]]}
                        for r in sorted(rows, key=lambda r: r["occurred_date"] or "")],
         }
@@ -126,8 +115,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         options = decode_json(q["options"]) or []
         cases.append(Case(
             case_id=f"worldreasoner/benchmark/{qid}",
-            dataset="worldreasoner",
-            split="benchmark",
             question=(q["question_text"] or "").strip(),
             answer=yes_no(decode_json(q["ground_truth"])),
             answer_type=ANSWER_TYPE[q["question_type"]],
@@ -138,7 +125,7 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             question_start=before[0] if before else None,
             docs=refs,
             intermediate=inter if rows else {},
-            meta={"qid": qid, "domain": q["domain"], "origin": q["source"]},
+            meta={"domain": q["domain"], "origin": q["source"]},
         ))
     used = {r.doc_id for c in cases for r in c.docs}
     kept = [d for d in docs.values() if d.doc_id in used]
@@ -148,5 +135,5 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
 
 def market_id(case: Case) -> str | None:
     """The Polymarket event or market a case is about (None: a news question): stage questions does not draw it again."""
-    qid = case.meta["qid"]
+    qid = case.source_id
     return qid.removeprefix("polymarket_").removeprefix("event_") if qid.startswith("polymarket_") else None

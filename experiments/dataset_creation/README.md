@@ -407,22 +407,21 @@ A case holds the dataset's own fields under our keys, and refers to its document
 
 | Case key | Meaning |
 |---|---|
-| `case_id`, `dataset`, `split` | `<dataset>/<split>/<source id>` |
+| `case_id` | `<dataset>/<split>/<source id>`; the three parts have no keys of their own (in the code: `case.dataset`, `case.split`, `case.source_id`) |
 | `question`, `background`, `resolution_criteria` | empty when the dataset has none |
 | `answer`, `answer_type`, `options` | y; the type is one of `binary`, `mcq`, `multi`, `entity`, `numeric`, `range`, `timeframe`, `time_series`, `text` |
 | `question_start`, `t1` | the dataset's own question date and resolution date |
-| `docs` | `{doc_id, role, note}`: the role the dataset gives the document (`outcome`, `supporting`, `distractor`, `unlabelled`) and its own finer label |
+| `docs` | `{doc_id, role}`: the role the dataset gives the document (`outcome`, `supporting`, `distractor`, `unlabelled`) |
 | `intermediate` | the dataset's reasoning that a stage uses: graph nodes, events, evidence statements, candidate causes. The rest is in the release (`data_raw/`) |
-| `derived` | the fields we built, which the dataset did not give |
-| `meta` | other dataset fields |
+| `derived` | the fields of this case that are not the release's (`worldreasoner`: an answer or a T1 taken from the market) |
+| `meta` | other fields, only those a stage or a table of results uses. The rest is in the release (`data_raw/`) |
 
 | Document key | Meaning |
 |---|---|
 | `doc_id` | `<dataset>/<local id>` |
-| `text`, `title`, `url`, `source` | `text` is empty when the release gives none |
+| `text`, `title`, `url` | `text` is empty when the release gives none |
 | `published`, `crawled` | dates; availability = the later of the two |
-| `synthetic` | generated text, not a real publication |
-| `available_by_design` | undated, but the dataset declares it available at forecast time |
+| `available_by_design` | undated, but the dataset declares it available at forecast time (`drcik`, whose documents are generated) |
 
 The loader does not interpret: it sets no T0 and does not say whether a document is before or after it. The remaining case keys (`t0`, `reference`, `causes`, ...) are filled by later stages.
 
@@ -494,8 +493,8 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 300 finance questions, 4,062 documents. All cases have a question, an answer, a question date and a resolution date.
 
 - **Answers** are a range label against pre-registered boundaries (190) or yes/no (110).
-- **Split `test` (100)** has two sets of dated search snippets per question, `e0` and `e1`, collected before the forecast cutoff (role `unlabelled`, note `e0`, `e1` or `e0+e1`).
-- **Split `memory` (200)** has a hindsight causal graph per question in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
+- **Split `test` (100)** has two sets of dated search snippets per question, `e0` and `e1`, collected before the forecast cutoff (role `unlabelled`; which set one is from is not kept).
+- **Split `memory` (200)** has a hindsight causal graph per question; its events (the nodes that are no outcome) are in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
 - **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
 - **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
 - **Text recovery.** Step texts of `articles` recovers the text of the documents named by URL only, of the cases with a T0 (`src/dataset_creation/datasets/reform/texts.py`, config `datasets.reform.articles.texts`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
@@ -506,7 +505,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 - **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step texts of `articles` fetches it for the cases with a T0 (`src/dataset_creation/datasets/worldreasoner/texts.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.articles.texts` in the config sets what runs; the time budget is `articles.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
 - **Some publication dates are wrong**, months too early. Those found are corrected in step load, with the events dated by them, from `src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml` (checked on the article's page). `texts.dates_to_check` of the `articles` funnel lists the documents whose text names a date more than 7 days after their own, to look at by hand; it misses an article that names no full date.
-- **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`datasets/worldreasoner/polymarket.py`, through the one Polymarket client in `external/expectations/polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options and marks the case `meta.hydrated_from = "polymarket"`. Without that fetch (no internet on the first run), step check marks them (`questions/no_question`).
+- **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`datasets/worldreasoner/polymarket.py`, through the one Polymarket client in `external/expectations/polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options; such a case has a `meta.market`. Without that fetch (no internet on the first run), step check marks them (`questions/no_question`).
 - **Their daily prices** are fetched too (Polymarket's data API, `v2/prices-history`, at most 15 days per request; the CLOB price history was retired), one series per outcome, into `data_raw/worldreasoner/recovered/prices.jsonl`, and put in `meta.market.prices` ({option: [[day, price], ...]}). Stage `reference` builds ŷ and T0 from them (direct path).
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
 - **Documents of key events are `supporting`** (981 references); the rest of each question's pool is `unlabelled`.
@@ -514,9 +513,9 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 ### drcik
 
-279 time-series tasks, 10,342 documents (3,367 `supporting`, 6,975 `distractor`, with the distractor subtype in `note`).
+279 time-series tasks, 10,342 documents (3,367 `supporting`, 6,975 `distractor`).
 
-- **No question in words.** It is written from a fixed template (`derived = ["question"]`).
+- **No question in words.** It is written from a fixed template. Of the series, the case keeps the values of the history (`meta.history_values`); their times are in the release.
 - **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and excluded as `questions/no_answer`: their documents and roles are usable, but Task 2 needs the outcome.
 - **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
 - **Step complete dates every document** (`datasets/drcik/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
@@ -530,7 +529,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **At most 354 events have a clear wrong favourite on the release's dates**: an outcome with a price over 0.5 that did not come true. In 361 more the favourite was wrong but never over 0.5 (events with many outcomes, such as the daily bitcoin price ranges): nobody expected it. Daily prices can add events and the 3-day rule takes some away. The others are excluded as `questions/expectation_right` or `questions/no_expectation`.
 - **There are no documents**, also none that reports the outcome. Stage `causes` depends on what stage `articles` finds in forecast-news.
 - **T1 is the day the market closed**, which can be before the deadline in the question and then tells the outcome. It is not in the question or its criteria.
-- **Questions asked again and again** (144 of the 354) have the same `meta.series`: the title without dates and numbers. Average per series, or take a few of each.
+- **Questions asked again and again** (144 of the 354) have the same title without dates and numbers (`series_key` in `datasets/common.py`). Average per series, or take a few of each.
 - **16 events are also cases of `worldreasoner`** (`meta.also_in`; the list is in the config). None has the title of an `openforesight` question.
 - `meta.category` is the release's own category (crypto, sports, geopolitics, ...).
 
@@ -539,8 +538,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 Resolved events from Polymarket's public API, drawn N at a time (see [The steps of `questions`](#the-steps-of-questions)). Not a release: the set is `data_raw/polymarket/drawn.jsonl`. Keep that file, and delete it only to start over.
 
 - **ŷ is the market's favourite of every day**, from its price history, so T0 can be any day up to `reference.min_gap_days` before the outcome was known. No judge is asked.
-- **Only questions the crowd got wrong**: the day stage `reference` takes as T0 has a favourite of at least 0.60 that did not come true (its price is in `meta.drawn`, so a stricter set can be taken from it), and on the days before it, three in all, one over 0.5. **y was used to draw the questions**: they say nothing about how often markets are wrong.
-- `meta.drawn` has the number of days the favourite was wrong (`wrong_days`) and its price.
+- **Only questions the crowd got wrong**: the day stage `reference` takes as T0 has a favourite of at least 0.60 that did not come true (its price is `support` in `reference.jsonl`, so a stricter set can be taken from it), and on the days before it, three in all, one over 0.5. **y was used to draw the questions**: they say nothing about how often markets are wrong.
 - **Only kinds of question that earlier news can explain**: about three of four events that pass the other rules are sports, where a wrong favourite is mostly chance. They are skipped, except decisions off the field (category `sports_decisions`), with counts of posts, election margins and price levels. So the set is no sample of all surprises. Weather, earthquakes and quarterly earnings are not skipped.
 - **A question drawn under older rules** stays in `drawn.jsonl` but is no case when it does not fit those of today; the funnel counts them (`drawn_before_but_left_out`).
 - A category with few events runs out first and is then passed over.

@@ -23,7 +23,7 @@ HF_REPO = "shash42/forecast-news"
 INFO = {"hf_repo": HF_REPO, "license": "Apache-2.0", "first_day": "2016-08-26", "last_day": "2026-09-30"}
 ROOT = CORPUS_ROOT / "forecast-news"
 ABSENT_FILE = ROOT / "not_in_repository.json"   # days the repository does not have (gaps in the crawl)
-COLUMNS = ["id", "title", "source", "date", "date_publish", "url", "content"]
+COLUMNS = ["id", "title", "date", "date_publish", "url", "content"]
 
 
 def _iso(d) -> str | None:
@@ -140,7 +140,6 @@ def doc_of(row: dict, day: str) -> Doc:
         text=row["content"] or "",
         title=row["title"] or "",
         url=row["url"] or "",
-        source=row["source"] or "",
         published=_iso(row["date_publish"]),
         crawled=_iso(row["date"]),
         meta={"partition": day},

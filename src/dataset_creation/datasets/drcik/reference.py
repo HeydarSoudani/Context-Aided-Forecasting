@@ -85,7 +85,7 @@ def framing(case: Case) -> tuple[str, list[str]]:
 
 def _series(case: Case) -> str:
     """The name of the series: what the question (questions.py) has before " of <entity> be from"."""
-    name, cut, _ = case.question.partition(f" of {case.meta['entity']['name']} be from ")
+    name, cut, _ = case.question.partition(f" of {case.meta['entity']} be from ")
     return name.removeprefix("What will the ") if cut else ""
 
 
@@ -102,7 +102,7 @@ def stated(sentence: str, series: str) -> str | None:
 
 
 def rules(case: Case, cfg: dict, docs: dict) -> Found:
-    series, name = _series(case), case.meta["entity"]["name"].lower()
+    series, name = _series(case), case.meta["entity"].lower()
     out = []
     for ref in case.docs:
         doc = docs.get(ref.doc_id)
@@ -127,7 +127,7 @@ def judge_question(case: Case) -> dict | None:
     m = re.search(r" be from (.+?) to (.+?) \(", case.question)
     if not series or not m:
         return None
-    return {"series": series, "entity": case.meta["entity"]["name"], "window": f"{m.group(1)} to {m.group(2)}"}
+    return {"series": series, "entity": case.meta["entity"], "window": f"{m.group(1)} to {m.group(2)}"}
 
 
 def judge_value(case: Case, value: str) -> str | None:
@@ -156,7 +156,7 @@ def direction(history: list[float], future: list[float], band_std: float, n_rece
 def outcome(case: Case, cfg: dict) -> str | None:
     try:
         future = [float(v) for v in json.loads(case.answer)]
-        history = [float(v) for v in (case.meta.get("series") or {}).get("history_values") or []]
+        history = [float(v) for v in case.meta.get("history_values") or []]
     except (ValueError, TypeError):
         return None
     return direction(history, future, float(cfg.get("ts_band_std", 0.5)), recent_values(case))

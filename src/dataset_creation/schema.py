@@ -18,7 +18,8 @@ Every case is a Task-1 case. ``status`` says where it is on the way to Task 2: `
 (not finished: it waits for an LLM or a person) or ``excluded``; ``reason`` why, "<stage>/<reason>"
 ("reference/expectation_right"). A stage works on kept cases only. The reasons: ``MERGED``.
 
-What is empty is not written: a field that is missing in a file has its default.
+What is empty is not written: a field that is missing in a file has its default. Nor is what the ``case_id`` says: the dataset, the
+split and the source's own id.
 """
 
 import re
@@ -79,11 +80,9 @@ class Doc:
     text: str = ""                 # empty when the release gives no text (to be fetched)
     title: str = ""
     url: str = ""
-    source: str = ""               # outlet or host
     published: str | None = None   # declared publication date (YYYY-MM-DD)
     crawled: str | None = None     # first crawl / capture / download date
-    synthetic: bool = False        # generated text, not a real publication
-    available_by_design: bool = False   # undated, but the dataset declares it available at forecast time
+    available_by_design: bool = False   # undated, but the dataset declares it available at forecast time (Dr-CiK, whose documents are generated)
     meta: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -111,7 +110,6 @@ class DocRef:
 
     doc_id: str
     role: str = "unlabelled"       # one of ROLES
-    note: str = ""                 # the dataset's own finer label (distractor subtype, evidence set)
 
 
 @dataclass
@@ -195,8 +193,6 @@ def _cause(d: dict) -> Cause:
 @dataclass
 class Case:
     case_id: str                   # "<dataset>/<split>/<source id>"
-    dataset: str
-    split: str
     question: str                  # empty when the dataset has none (the case then leaves Task 2)
     answer: str                    # y, the outcome at T1 (a JSON list for time_series)
     answer_type: str = ""          # one of ANSWER_TYPES
@@ -207,7 +203,7 @@ class Case:
     question_start: str | None = None   # the dataset's own question / forecast date
     docs: list[DocRef] = field(default_factory=list)   # the dataset's documents for this case
     intermediate: dict[str, Any] = field(default_factory=dict)   # the dataset's reasoning: graphs, events, causes
-    derived: list[str] = field(default_factory=list)   # fields we built, not given by the dataset
+    derived: list[str] = field(default_factory=list)   # fields of this case that are not the release's
     t0: str | None = None          # set by the reference stage
     reference: Reference | None = None
     pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the pre-T0 documents judged for the case
@@ -217,6 +213,19 @@ class Case:
     status: str = KEPT             # KEPT | PENDING | EXCLUDED: on the way to Task 2?
     reason: str | None = None      # "<stage>/<reason>" when it is not kept
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields
+
+    @property
+    def dataset(self) -> str:
+        return self.case_id.split("/", 1)[0]
+
+    @property
+    def split(self) -> str:
+        return self.case_id.split("/", 2)[1]
+
+    @property
+    def source_id(self) -> str:
+        """The question's id in its dataset."""
+        return self.case_id.split("/", 2)[-1]
 
     @property
     def kept(self) -> bool:
@@ -247,8 +256,8 @@ class Case:
 
     def to_dict(self) -> dict:
         d = asdict(self) | self.decision()
-        return filled({**d, "docs": [filled(x) for x in d["docs"]], "meta": filled(d["meta"])},
-                      always=("case_id", "dataset", "split", "question", "answer", "status"))
+        return filled({**d, "intermediate": filled(d["intermediate"]), "meta": filled(d["meta"])},
+                      always=("case_id", "question", "answer", "status"))
 
     @classmethod
     def from_dict(cls, d: dict) -> "Case":

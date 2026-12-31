@@ -76,7 +76,7 @@ def ladder_view(tl, options: list[str], y: str, how: str, start: str | None) -> 
 def market_view(case: Case, tl, y: str) -> list[tuple]:
     """The timeline as [(day, expectation or None: no favourite, its price, whether it is wrong, the price of y)]."""
     m = case.meta["market"]
-    how = (m.get("resolved") or {}).get("how") or ""
+    how = m.get("resolved") or ""
     if how.startswith("ladder_"):
         return ladder_view(tl, case.options, y, how, m.get("start"))
     return [(d, f if p > markets.CLEAR else None, p, f is not None and p > markets.CLEAR and f != y, ps.get(y, 0.0)) for d, f, p, ps in tl]
@@ -106,7 +106,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     close = timeline(prices, "9999-12-31")[-1]   # the market's last day: it shows how it resolved
     close_sum = sum(close[3].values())
     info = {"market": slug}
-    how = (m.get("resolved") or {}).get("how") or ""
+    how = m.get("resolved") or ""
     is_ladder = how.startswith("ladder_")
     if how == "several_answers":
         return impossible("several_answers", **info)

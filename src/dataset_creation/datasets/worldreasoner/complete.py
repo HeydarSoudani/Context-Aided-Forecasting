@@ -16,7 +16,7 @@ WAYBACK = False                # nothing is asked of the Wayback Machine
 
 
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: Online) -> dict:
-    wanted = [c.meta["qid"] for c in cases if c.meta.get("origin") == "polymarket"]
+    wanted = [c.source_id for c in cases if c.meta.get("origin") == "polymarket"]
     if not online.any:
         return {"finished": not set(wanted) - set(polymarket.markets())}
     out = {"markets": polymarket.fetch(wanted)}
@@ -32,10 +32,9 @@ def apply(cases: list[Case], docs: list[Doc]) -> None:
 
 
 def report(cases: list[Case], docs: list[Doc], opts: dict) -> dict:
-    return {"polymarket_questions": sum(c.meta.get("hydrated_from") == "polymarket" for c in cases),
+    return {"polymarket_questions": sum("market" in c.meta for c in cases),
             "polymarket_with_prices": sum(bool((c.meta.get("market") or {}).get("prices")) for c in cases),
-            "polymarket_resolved": dict(Counter(((c.meta.get("market") or {}).get("resolved") or {}).get("how")
-                                                for c in cases if c.meta.get("hydrated_from") == "polymarket")),
+            "polymarket_resolved": dict(Counter(c.meta["market"].get("resolved") for c in cases if "market" in c.meta)),
             "polymarket_answer_from_market": sum("answer" in c.derived for c in cases),
             "polymarket_t1_from_market": sum("t1" in c.derived for c in cases)}
 

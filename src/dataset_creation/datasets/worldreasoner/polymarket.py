@@ -6,7 +6,7 @@ data_raw/worldreasoner/recovered/markets.jsonl; ``fetch_prices`` the daily price
 over the market's life from its data API into prices.jsonl (one row per outcome token). Both ask
 through the client of external/expectations/polymarket.py. ``apply``
 fills the question, the criteria (the market's description) and the options (its outcomes) of the
-cases, marks them ``meta.hydrated_from = "polymarket"``, and puts the prices in
+cases and puts the prices in
 ``meta.market.prices``: {option: [[day, price], ...]}. A price is the market's probability of the
 option that day; stage reference takes it as y_hat (kind market). The answer becomes the market's
 own resolution where the prices show one (``resolution``), over the release's label.
@@ -259,14 +259,14 @@ def apply(cases: list[Case]) -> int:
 
     The answer is the market's resolution (``resolution``) when there is one: Polymarket's own
     outcome is the ground truth, over the release's label. A changed answer keeps the release's in
-    ``meta.answer_release`` and lists "answer" in ``case.derived``; ``meta.market.resolved`` says what
-    the market resolved to and how. T1 likewise becomes the market's when y's price settled more
+    ``meta.answer_release`` and lists "answer" in ``case.derived``; ``meta.market.resolved`` says how
+    the market resolved (``resolution``). T1 likewise becomes the market's when y's price settled more
     than a day after the release's T1 (``settled``; the release's in ``meta.t1_release``, "t1" in
     ``case.derived``)."""
     fetched, n = markets(), 0
     price_of = prices()
     for case in cases:
-        market = fetched.get(case.meta["qid"])
+        market = fetched.get(case.source_id)
         if not market:
             continue
         n += 1
@@ -275,13 +275,11 @@ def apply(cases: list[Case]) -> int:
             case.options = [str(o) for o in options]
         case.question = case.question or (market.get("question") or "").strip()
         case.resolution_criteria = case.resolution_criteria or (market.get("description") or "").strip()
-        case.meta["hydrated_from"] = "polymarket"
-        case.meta["market"] = {"slug": market.get("slug"), "start": day(market.get("startDate")),
-                               "end": day(market.get("endDate")), "closed": day(market.get("closedTime"))}
-        if price_of.get(case.meta["qid"]):
-            case.meta["market"]["prices"] = price_of[case.meta["qid"]]
+        case.meta["market"] = {"slug": market.get("slug"), "start": day(market.get("startDate"))}
+        if price_of.get(case.source_id):
+            case.meta["market"]["prices"] = price_of[case.source_id]
         answer, how = resolution(case.meta["market"].get("prices") or {}, case.options, case.meta["market"]["start"])
-        case.meta["market"]["resolved"] = {"answer": answer, "how": how}
+        case.meta["market"]["resolved"] = how
         if answer is not None and answer != case.answer:
             case.meta.setdefault("answer_release", case.answer)
             case.answer = answer
@@ -293,7 +291,6 @@ def apply(cases: list[Case]) -> int:
         # T1: the market's, where y's price settled more than a day after the release's T1 (the
         # outcome was not known yet on it); a T1 earlier than the release's is left alone
         known = settled((case.meta["market"].get("prices") or {}).get(case.answer) or [], SETTLED)
-        case.meta["market"]["y_settled_after"] = known
         if known and case.t1 and (date.fromisoformat(known) - date.fromisoformat(case.t1)).days > 1:
             case.meta.setdefault("t1_release", case.t1)
             case.t1 = known

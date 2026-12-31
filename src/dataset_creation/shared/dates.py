@@ -29,5 +29,5 @@ def dates_to_check(cases: list[Case], docs: list[Doc]) -> dict:
     """The documents whose text names a later date, the supporting ones first: their date may be wrong, or
     the text speaks of something planned. To look at by hand; nothing is changed."""
     supporting = {r.doc_id for c in cases for r in c.docs if r.role == "supporting"}
-    found = sorted((d.doc_id for d in docs if not d.synthetic and names_later_date(d)), key=lambda i: (i not in supporting, i))
+    found = sorted((d.doc_id for d in docs if not d.available_by_design and names_later_date(d)), key=lambda i: (i not in supporting, i))
     return {"n": len(found), "supporting": sum(i in supporting for i in found), "first": found[:MOST_LISTED]}

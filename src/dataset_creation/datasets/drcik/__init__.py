@@ -12,7 +12,7 @@ In stage questions:
 
 What the release gives us (checked 2026-12-17):
   - no question in words: a history, a horizon and a description of the series. The
-    question is written here from a fixed template (``derived = ["question"]``);
+    question is written here from a fixed template; of the series the history's values are kept, not their times;
   - the answer is the future series (a JSON list). It is public for the 199 synthetic
     tasks (split dev) and withheld for the 80 human tasks (split test): empty answer;
   - the documents are synthetic and undated. The benchmark gives them to the forecaster

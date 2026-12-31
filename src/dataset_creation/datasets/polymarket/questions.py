@@ -55,8 +55,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         binary = [o["label"] for o in event["outcomes"]] == ["Yes", "No"] and event["one_market"]
         cases.append(Case(
             case_id=case_id(event),
-            dataset="polymarket",
-            split="events",
             question=event["title"],
             answer=drawing.answer_of(event),
             answer_type="binary" if binary else "mcq",
@@ -65,10 +63,7 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             t1=event["closed"],
             question_start=event["start"],
             meta={
-                "qid": event["id"],
                 "category": event["category"],
-                "tags": event["tags"],
-                "series": series_key(event["title"]),
                 "volume": event["volume"],
                 "market": {"slug": event["slug"], "one_market": event["one_market"], "prices": prices},
             },

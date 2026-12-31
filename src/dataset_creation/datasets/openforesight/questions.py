@@ -3,7 +3,7 @@ release in our format (``load``).
 
 Fields used: qid, question_title, background, resolution_criteria, answer, answer_type,
 question_start_date, resolution_date, and the source article (url, article_title,
-article_maintext, article_publish_date, article_download_date, news_source).
+article_maintext, article_publish_date, article_download_date).
 """
 
 from pathlib import Path
@@ -62,13 +62,11 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 doc_id = f"openforesight/{short_hash(url or text)}"
                 docs.setdefault(doc_id, Doc(
                     doc_id=doc_id, text=text, title=_s(row.get("article_title")), url=url,
-                    source=_s(row.get("news_source")), published=day(row.get("article_publish_date")),
+                    published=day(row.get("article_publish_date")),
                     crawled=day(row.get("article_download_date"))))
                 refs.append(DocRef(doc_id, role="outcome"))
             cases.append(Case(
                 case_id=f"openforesight/{split}/{row['qid']}",
-                dataset="openforesight",
-                split=split,
                 question=_s(row.get("question_title")),
                 answer=_s(row.get("answer")),
                 answer_type=_answer_type(_s(row.get("answer_type"))),
@@ -77,9 +75,5 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 t1=day(row.get("resolution_date")),
                 question_start=day(row.get("question_start_date")),
                 docs=refs,
-                meta={
-                    "qid": _s(row.get("qid")),
-                    "answer_type_raw": _s(row.get("answer_type")),
-                },
             ))
     return cases, list(docs.values())

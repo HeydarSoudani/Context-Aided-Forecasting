@@ -16,7 +16,7 @@ where it came from:
                      the pre-forecast ones would take out gold evidence.
 
 ``published`` holds the date and ``available_by_design`` stays true; ``meta.header_date`` keeps the
-date the text states. The case lists ``"doc_dates"`` in ``derived``.
+date the text states.
 """
 
 import calendar
@@ -77,8 +77,6 @@ def apply(cases: list[Case], docs: list[Doc]) -> None:
             else:
                 doc.published = forecast
                 doc.meta["date_source"] = "in_text_after" if stated else "by_design"
-        if "doc_dates" not in case.derived:
-            case.derived.append("doc_dates")
 
 
 def report(cases: list[Case], docs: list[Doc], opts: dict) -> dict:

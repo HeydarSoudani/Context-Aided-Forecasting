@@ -7,7 +7,7 @@
 
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
-dated, synthetic, available by design; how many have ``dates_to_check``: shared/dates.py names them); document references per role; documents per case.
+dated, available by design; how many have ``dates_to_check``: shared/dates.py names them); document references per role; documents per case.
 Cases left for Task 2 per split. From the other steps: ``complete``,
 ``reasons`` (check.py: why cases cannot be used, the exact reasons), ``events``, ``draw`` (Polymarket).
 ``release``: where the release comes from and its licence.
@@ -48,7 +48,6 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
             "n": len(docs),
             "with_text": sum(bool(d.text) for d in docs),
             "dated": sum(d.available is not None for d in docs),
-            "synthetic": sum(d.synthetic for d in docs),
             "available_by_design": sum(d.available_by_design for d in docs),
             "dates_to_check": {k: v for k, v in dates_to_check(cases, docs).items() if k != "first"},
         },

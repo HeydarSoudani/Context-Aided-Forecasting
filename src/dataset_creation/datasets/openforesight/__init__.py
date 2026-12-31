@@ -3,7 +3,7 @@
 Questions generated from news articles; one parquet file per split. Fields used:
 qid, question_title, background, resolution_criteria, answer, answer_type,
 question_start_date, resolution_date, and the source article (url, article_title,
-article_maintext, article_publish_date, article_download_date, news_source).
+article_maintext, article_publish_date, article_download_date).
 
 In stage questions:
   download   the parquet file of each split in the config (``datasets.openforesight.splits``);
