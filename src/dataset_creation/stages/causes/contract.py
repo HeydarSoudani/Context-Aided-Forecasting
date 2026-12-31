@@ -3,16 +3,15 @@
 
     miss(case) -> Miss     how the miss is worded for the LLM steps: the question, the answer that came
                            true and the one that was expected (default: as they are)
-    passages(case, docs, max_chars) -> list[Passage] | None   the passages to read in place of the default ones
-                           (None: the case's own documents and the articles on its outcome from the day the outcome
-                           was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's
-                           documents; ``max_chars``: the longest passage (``max_doc_chars`` of the config)
+    documents(case, docs) -> list[Document] | None   the documents to read in place of the default ones (None: all of the case
+                           from the day the outcome was known, prepare.py). ``docs``: doc_id -> Doc, the dataset's documents
 """
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from dataset_creation import registry
 from dataset_creation.shared.passages import Passage as BasePassage
+from dataset_creation.shared.pool.documents import Document
 from dataset_creation.schema import Case, Doc
 
 MAX_CRITERIA = 600
@@ -35,9 +34,9 @@ class Passage(BasePassage):
     over_limit: int = 0            # causes dropped: more than ``max_causes``
 
     def shown(self) -> dict:
-        d = asdict(self)
-        text = d.pop("text")
-        return {**d, "answer": self.answer.model_dump() if self.answer else None, "text": text}
+        return {"place": self.place, "doc_id": self.doc_id, "date": self.date, "source": self.source, "role": self.role, "title": self.title,
+                "used": self.used, "bad_quotes": self.bad_quotes, "over_limit": self.over_limit,
+                "answer": self.answer.model_dump() if self.answer else None, "text": self.text}
 
 
 def expected_from(case: Case) -> str:
@@ -61,5 +60,5 @@ class Hooks(registry.DatasetHooks):
         return default_miss(case)
 
     @staticmethod
-    def passages(case: Case, docs: dict[str, Doc], max_chars: int) -> list[Passage] | None:
+    def documents(case: Case, docs: dict[str, Doc]) -> list[Document] | None:
         return None

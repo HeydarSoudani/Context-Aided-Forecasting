@@ -4,7 +4,6 @@ cases/<case>.json), the blocks of funnel.json, and step write, in data_build/5_c
 
 from collections import Counter
 
-from dataset_creation.shared.pool.store import Texts, pool_index
 from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
@@ -40,9 +39,7 @@ def case_view(state: State, case: Case) -> dict:
 
 def write(state: State) -> StageResult:
     ctx = state.ctx
-    texts = Texts(pool_index(set(state.about)))
-    write_jsonl(ctx.paths.docs_file(ctx.stage), (texts.row(i) for i in sorted(state.about)))
-    texts.close()
+    write_jsonl(ctx.paths.docs_file(ctx.stage), (state.lookup.row(i) for i in sorted(state.about)))
     infos = [row(state, c)["info"] for c in state.eligible if state.docs.get(c.case_id)]
     used_by = Counter(i for ids in state.docs.values() for i in ids)
     return write_stage(state, (row(state, c) for c in state.eligible), lambda c: case_view(state, c), prune({

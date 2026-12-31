@@ -37,7 +37,7 @@ def case_name(case_id: str) -> str:
     return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
-POOL_ROOT = stage_root("articles")     # the pool of articles (pool.jsonl) and what was selected after the outcome
+POOL_ROOT = stage_root("articles")     # what stage articles writes for all datasets
 POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage articles, build.py)
 
 

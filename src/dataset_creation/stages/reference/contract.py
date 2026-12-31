@@ -14,9 +14,6 @@ The judge (judge.py) is one task for every dataset; a dataset only says what it 
                            ``case`` comes without y, the dataset's reasoning and the outcome documents;
                            nothing of ``meta`` that tells the outcome may go in. Default: the question
                            and how it is resolved.
-    judge_reads(case, title, text) -> bool   is this document read for the case? (default: all of
-                           candidates.py) The place to narrow the passages with the annotations. Asked
-                           on the whole text, before the caps on the number of documents.
     judge_value(case, value) -> str | None   what the judge copied from a passage, in the form y_hat is
                            compared in (default: as it is); None: not usable
 
@@ -25,10 +22,8 @@ open; the judge turns a case into found or leaves it open. Neither picks T0 or y
 
 What it can say about its cases (the default is below):
 
-    JUDGE_MAJORITY         True: y_hat must be what more than half of the judge's statements say, also
-                           a y_hat of the rules, so the judge reads those cases too (default False: it reads the open ones only)
-    QUESTION_FILTER        True: before its passages are read, an LLM says whether anybody could have expected an answer to
-                           the question (question_filter.py; default False)
+    JUDGE_MAJORITY         True: the judge's statements must give the y_hat of the rules too, so it reads those cases as well
+                           (default False: it reads the open ones only)
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
     unit(case)             the unit a numeric answer is in: 1,000 when "142" stands for 142,000 (default:
@@ -79,12 +74,11 @@ class Expectation:
 class Found:
     status: str                    # FOUND | IMPOSSIBLE | OPEN
     expectations: list[Expectation] = field(default_factory=list)
-    daily: bool = False            # True: one expectation a day, already the prevailing one (a market's
-    #                                favourite); False: statements of single sources
+    records: bool = False          # True: each is what was expected from its day until the next one (a market's favourite, a published
+    #                                forecast, guidance); False: statements of single documents, which count together (the judge's)
     reason: str | None = None      # why it is impossible
     info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
     known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
-    min_favourite: float = 0.0     # a market: the price its wrong favourite must have on a day that can be T0
 
     def __post_init__(self):
         if self.status not in (FOUND, IMPOSSIBLE, OPEN):
@@ -95,8 +89,8 @@ class Found:
             raise ValueError("impossible without a reason")
 
 
-def found(expectations: list[Expectation], daily: bool = False, **info) -> Found:
-    return Found(FOUND, expectations, daily, info=info)
+def found(expectations: list[Expectation], records: bool = False, **info) -> Found:
+    return Found(FOUND, expectations, records, info=info)
 
 
 def impossible(reason: str, **info) -> Found:
@@ -115,7 +109,6 @@ def default_question(case: Case) -> dict:
 class Hooks(registry.DatasetHooks):
     MODULE = "reference"
     JUDGE_MAJORITY = False
-    QUESTION_FILTER = False
 
     @staticmethod
     def rules(case: Case, cfg: dict, docs: dict) -> Found:
@@ -124,10 +117,6 @@ class Hooks(registry.DatasetHooks):
     @staticmethod
     def judge_question(case: Case) -> dict | None:
         return default_question(case)
-
-    @staticmethod
-    def judge_reads(case: Case, title: str, text: str) -> bool:
-        return True
 
     @staticmethod
     def judge_value(case: Case, value: str) -> str | None:

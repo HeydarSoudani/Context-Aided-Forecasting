@@ -1,8 +1,8 @@
 """Stage reference: what a market expected each day, from the daily prices of its options. For the
-rules of any dataset (one expectation a day, ``daily``).
+rules of any dataset (one expectation a day, ``Found.records``).
 
 The favourite of a day is what was expected only when it is ``CLEAR``: more likely than all the other outcomes together.
-Step select takes a day as T0 only when the favourite was wrong for ``wrong_days_in_a_row`` days up to it (select.py).
+Step select decides on them as on every other chain of expectations (select.py).
 Forecast-Dojo and Polymarket are markets themselves (``meta.market.prices``) and share their rule, ``rules_of``; ``missed``
 says, before a case exists, what step select will say of a market.
 """
@@ -11,6 +11,7 @@ from dataset_creation.external.expectations import matches
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import select, values
 from dataset_creation.stages.reference.contract import FOUND, Expectation, Found, found, impossible, still_open
+from dataset_creation.stages.reference.select import CLEAR, MIN_FAVOURITE  # noqa: F401  (the second: datasets/polymarket/draw.py)
 from utils.normalize import shift
 
 
@@ -18,8 +19,6 @@ MAX_SUM = 1.5   # prices of outcomes that exclude each other add up to about 1; 
 #                 the prices are the middle of an empty order book
 
 
-CLEAR = 0.5      # a favourite with a higher price is more likely than all the other outcomes together
-MIN_FAVOURITE = 0.6   # the price of the wrong favourite on a day that can be T0: that one at 0.53 does not come true is no surprise
 SETTLED = 0.99   # y's price once the outcome is known. Lower (0.95), a near certainty days before the event counts too
 
 
@@ -75,7 +74,7 @@ def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = Fa
     return found([Expectation(date=d, value=favourite, source="market", doc_id=doc_id, kind="market", holder=holder,
                               quote=quote(source, d, listed), probability=round(price, 4), y_probability=listed.get(y, 0.0),
                               wrong=favourite is not None and favourite != y)
-                  for d, favourite, price, listed in view], daily=True, **info)
+                  for d, favourite, price, listed in view], records=True, **info)
 
 
 def known_of(prices: dict[str, list], y: str, closed: str) -> str:
@@ -89,20 +88,17 @@ def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
     info = {"market": market["slug"], "category": case.meta["category"]}
     if not market["prices"]:
         return impossible("no_market_prices", **info)
-    out = from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
-                      doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
-    out.min_favourite = MIN_FAVOURITE
-    return out
+    return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
+                       doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", holder="Polymarket traders", **info)
 
 
-def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool, min_favourite: float = 0.0) -> tuple["select.Day | None", list, str | None]:
+def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool) -> tuple["select.Day | None", list, str | None]:
     """(the day step select will take as T0 of a market, its days, or why there is none: ``select.pick``). ``cfg``: the
-    options of stage reference; ``min_favourite``: as the dataset's rules give it (``Found.min_favourite``)."""
+    options of stage reference."""
     known = known_of(prices, y, closed)
     seen = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), strict=strict, doc_id="", source="", holder="")
     if seen.status != FOUND:
         return None, [], seen.reason
-    seen.min_favourite = min_favourite
     return select.pick(seen, y, y, "mcq", list(prices), known, cfg, earliest=shift(known, -int(cfg["days_before"])))
 
 
@@ -136,5 +132,5 @@ def matched(case: Case, cfg: dict) -> Found:
     known = known_of(prices, y, case.t1)
     out = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), doc_id=f"polymarket/{match['event']}",
                       source=f"Polymarket ({match['title']})", holder="Polymarket traders", strict=True, **info)
-    out.known, out.min_favourite = known, MIN_FAVOURITE
+    out.known = known
     return out

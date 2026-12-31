@@ -1,46 +1,43 @@
-"""Stage articles (stage 2): the articles of the cases that have a T0, in one pool shared by every dataset, and each case's
-coverage. Runs on all datasets stage reference has worked on at once. It needs internet: everything a case needs beside its question
-and its expectations is fetched here, only for the cases with a T0.
+"""Stage articles (stage 2): the articles the stages causes and relevance read of the cases that have a T0, stored once for every
+dataset, and how many each case has. Runs on all datasets stage reference has worked on at once. It needs internet: everything a
+case needs beside its question and its expectations is fetched here, only for the cases with a T0.
 
-For a case, by the days of windows.py:
-  before T0      every usable article of the days T0 - days_before .. T0 - buffer_days, and its own documents of these
-                 days. By date only: a topic filter would leave out what is not worded like the question, and the causes nobody
-                 thought of are of that kind. This is the corpus of the case, before the stages after look at it
-  the outcome    the articles from the day the outcome was known to days_after later, chosen by topic (the question). Only stage
-                 causes reads them; they are no part of the corpus
+The documents of a case are chosen by date only, in the same way in every stage (windows.py, shared/pool/documents.py): its own and
+every usable article of
+  T0 - days_before .. T0 - buffer_days     the corpus of the case, which stage relevance judges
+  known .. known + days_after              what stage causes reads (``known``: the day the outcome became known)
+A topic filter would leave out what is not worded like the question, and the causes nobody thought of are of that kind.
 
-Usable: English, and at least ``news.min_words`` words (external/news_search.py). A dataset without news (``news.use: false``:
+Usable: English, and at least ``news.min_words`` words (external/news.py). A dataset without news (``news.use: false``:
 Dr-CiK, whose world is synthetic) has its own documents only, so its corpora are much smaller: read results per dataset.
 
-Five steps:
+Four steps:
 
   1. download   the forecast-news days of these cases, once for all datasets        (external/forecast_news.py)
   2. texts      the text of the own documents a release names by URL only            (texts.py)
-  3. search     the articles on the outcome, by topic                              (external/news_search.py)
-  4. build      pool.jsonl: every document once, however many cases have it, with its group of copies; rebuilt
-                only when something it is made of changed                           (build.py)
-  5. coverage   per case, what the pool holds for it, and the forecast-news days that are missing    (coverage.py)
+  3. build      the usable articles of these days, stored a day at a time in data_build/forecast_news/ (those stage reference
+                stored for its judge are there already), and the manifest            (build.py)
+  4. coverage   per case, how many documents it has, and the forecast-news days that are missing    (coverage.py)
 
 Without internet, or when a service does not answer, the stage goes on with what is here and says what is missing: run it again.
 
-Everything shared sits in data_build/2_articles/: the files of shared/pool/store.py, excluded.jsonl, after_outcome/ (step
-search) and funnel.json ({dataset: entry}); the documents step texts recovered in 2_articles/<dataset>/. It writes no cases, so the
+It writes to data_build/2_articles/: manifest.json, excluded.jsonl, coverage.jsonl, sample.jsonl and funnel.json ({dataset: entry});
+the documents step texts recovered in 2_articles/<dataset>/. It writes no cases, so the
 stages after it read the cases as stage reference left them (``registry.NO_CASES``), without those of excluded.jsonl. The stage
 always takes every case with a T0 (no ``--limit``).
 
-Which articles a case has never depends on y, y_hat or causes (T0 and the day the outcome was known are the days, no topic).
-The pool has a ``version`` per dataset (manifest.json). Run this stage again after stage reference: it rebuilds, and names the
+Which articles a case has never depends on y, y_hat or causes: only on T0 and the day the outcome was known.
+The manifest has a ``version`` per dataset. Run this stage again after stage reference: it names the
 stages that worked on the old version and have to run again (their LLM calls on unchanged documents come from the cache).
 
-Options: ``news`` of the config (what is usable, the search, ``workers``; the same for all datasets, but for ``use``),
+Options: ``news`` of the config (what is usable, ``workers``; the same for all datasets, but for ``use``),
 ``relevance.buffer_days``, ``articles`` (step texts). The days: --days-before and --days-after; the manifest records them, and a
 later stage that wants more days stops. The lines and the table the stage prints, and its part of ``--status``: report.py.
 
 Excludes: ``outside_news``, when the forecast-news repository has no day at all of a case's corpus, or none after its outcome
 (a case without documents is counted, not excluded).
-Metrics: ``forecast_news`` (days needed, present, missing), ``texts``; the pool's manifest (version, documents and dates per part,
-copies); cases with documents; quartiles of the own documents, the articles and the days missing before T0, and of the articles on
-the outcome.
+Metrics: ``forecast_news`` (days needed, present, missing), ``texts``; ``pool`` (the version, the articles, the dataset's own documents);
+cases with documents; ``before_t0`` and ``after_outcome``: quartiles of the own documents and the articles per case; the days missing.
 """
 
 from dataset_creation.external import forecast_news
@@ -52,7 +49,7 @@ from dataset_creation.stages.articles.report import status  # noqa: F401  (``--s
 from utils import console, web
 from utils.io import write_jsonl
 
-STEPS = ("download", "texts", "search", "build", "coverage")
+STEPS = ("download", "texts", "build", "coverage")
 
 
 def run_all(run) -> None:
@@ -60,7 +57,7 @@ def run_all(run) -> None:
     plan = build.plan(run.contexts)
 
     def shared(step: str, work) -> bool:
-        """A step on the pool itself: if it fails, no dataset can go on."""
+        """A step for all datasets at once: if it fails, no dataset can go on."""
         try:
             console.line("all datasets", work())
             return True
@@ -91,18 +88,18 @@ def run_all(run) -> None:
         return text
     run.each("texts", texts_one)
 
-    steps.start("search")
-    if not shared("search", lambda: report.searched(plan.search.run(plan.after_windows(), plan.workers))):
-        return
-
     steps.start("build")
-    if not shared("build", lambda: report.built(store.manifest(), "up to date") if build.is_current(plan)
-                  else report.built(build.build(plan), "built")):
+    manifest: dict = {}
+
+    def stored() -> str:
+        made, filled = build.build(plan)
+        manifest.update(made)
+        return report.built(made, filled)
+    if not shared("build", stored):
         return
-    manifest = store.manifest()
     old = build.to_run_again(manifest["datasets"])
     if old:
-        console.line("all datasets", f"worked on another version of the pool, run again: {old}")
+        console.line("all datasets", f"worked on another version of the articles, run again: {old}")
 
     steps.start("coverage")
     rows: dict[str, list[dict]] = {}

@@ -35,7 +35,7 @@ ANSWER_TYPES = ("binary", "mcq", "multi", "entity", "numeric", "range", "timefra
 ROLES = ("outcome", "supporting", "distractor", "unlabelled")
 
 # Version of the rule of ``Doc.available``: results that depend on documents' dates (the search in
-# forecast-news, the pool) record it, and are made again when it changes.
+# forecast-news) record it, and are made again when it changes.
 # 2: a publication date later than the crawl date is ignored.
 DATE_RULE = 2
 
@@ -60,7 +60,7 @@ class Doc:
         A publication date later than the crawl date is ignored: a page cannot be published after it
         was crawled, so such a date is the site's "modified" stamp or an error (forecast-news has
         2022 articles dated 2025 or 2043 that way), and the crawl date stands.
-        None = undated: the document enters a pre-T0 pool only if ``available_by_design``.
+        None = undated: the document enters a corpus only if ``available_by_design``.
         """
         if self.published and self.crawled and self.published > self.crawled:
             return self.crawled
@@ -181,7 +181,7 @@ class Case:
     pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the pre-T0 documents judged for the case
     causes: list[Cause] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # G_c (Task 2)
-    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies in the pool (not judged, and not in the corpus)
+    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies among the case's documents (not judged, and not in the corpus)
     task2_excluded: str | None = None                        # "<stage>/<reason>"; None = eligible
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields
 

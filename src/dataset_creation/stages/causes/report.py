@@ -18,6 +18,7 @@ from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import NO_LABEL, Case
+from dataset_creation.shared.passages import below, to_read
 from dataset_creation.stages.causes.work import State, Statement, Work
 
 
@@ -63,7 +64,8 @@ def case_view(w: Work) -> dict:
         events      the events of the dataset in the window, and the development each became, or why none
         statements  every cause step extract found, with its quote, and what became of it: the cause it is
                     part of (K1), or over_limit
-        passages    what step extract read, those with a cause first: the answer, the text
+        passages    what step extract read and graded 2 or 3, those with a cause first: the answer, the text
+        others      the other passages, by grade: their document only (shared/passages.py ``below``)
     """
     order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
     return {
@@ -72,7 +74,8 @@ def case_view(w: Work) -> dict:
         "causes": row(w)["causes"],
         **({"events": [{**asdict(x), "became": w.linked.get(x.lead_id)} for x in w.events]} if w.events else {}),
         "statements": [_shown(s) for s in w.found],
-        "passages": [p.shown() for p in sorted(w.passages, key=lambda p: (order.index(p.used), p.date or ""))],
+        "passages": [p.shown() for p in sorted(filter(to_read, w.passages), key=lambda p: (order.index(p.used), p.date or ""))],
+        "others": below(w.passages),
     }
 
 

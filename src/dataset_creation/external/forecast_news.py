@@ -6,9 +6,8 @@ which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
 We do not copy the whole corpus: ``fetch`` downloads the parquet files of the days the cases need (windows.py): stage articles
-those of the cases with a T0, stage reference those its judge searches. They go into ``data_raw/corpora/forecast-news/YYYY/MM/DD/``. The datasets'
-own documents are looked up in them (``external/lookup.py``). What of them is usable, and the
-search among them: ``news_search.py``.
+those of the cases with a T0, stage reference those its judge reads. They go into ``data_raw/corpora/forecast-news/YYYY/MM/DD/``. The datasets'
+own documents are looked up in them (``external/lookup.py``). What of them is usable: ``news.py``.
 """
 
 import json
@@ -97,7 +96,7 @@ def download(days: list[str], workers: int = 8) -> list[str]:
 
 
 def fetch(needed: dict[str, Iterable[str]], online: bool | None = None) -> tuple[dict[str, dict], str]:
-    """Download the days that are not there yet, and the language model the search needs. ``needed``: dataset -> its days;
+    """Download the days that are not there yet, and the language model that says which articles are English. ``needed``: dataset -> its days;
     ``online``: whether huggingface.co answers (None: asked, and only when something is missing). When the download fails the days
     present are used. Returns each dataset's metrics and the line to print: both say how many days are missing."""
     from dataset_creation.external import language

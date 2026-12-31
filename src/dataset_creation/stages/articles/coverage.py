@@ -1,14 +1,12 @@
-"""Stage articles, step coverage: what the pool holds for each case.
+"""Stage articles, step coverage: how many documents the stages after it will read of each case.
 
 Per case, a row of data_build/2_articles/coverage.jsonl, {case_id, dataset, coverage}, where coverage is (null for a case that
-left Task 2, before or here):
-  before          the first and the last day of its corpus
+left Task 2, before or here), for its corpus (``before_t0``) and for what stage causes reads (``after_outcome``):
+  days            the first and the last day
   own             its own documents of these days (or available by design)
   articles        the articles of these days
   copies          the copies of these that are not counted
   missing_days    days of these that our forecast-news download lacks or the repository does not have; null without news
-  after_outcome   the articles on its outcome (for stage causes only)
-  top             the best of these by score: [doc_id, day, score, title]
 
 The cases themselves are not written again. ``run`` returns the rows of one dataset, its funnel entry and its sample; the
 stage writes them for all datasets at once (``Run.collect`` and ``write_shared``, pipeline/runner.py).
@@ -17,52 +15,47 @@ stage writes them for all datasets at once (``Run.collect`` and ``write_shared``
 from dataset_creation.external import forecast_news
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, quartiles
-from dataset_creation.pipeline.paths import in_build
 from dataset_creation.schema import Case
-from dataset_creation.shared.pool import store
 from dataset_creation.shared.pool.documents import Pool, open_pool
-from dataset_creation.windows import before_t0
+from dataset_creation.windows import Days, before_t0
 
-TOP = 10
+PARTS = ("before_t0", "after_outcome")
 
 
-def coverage(case: Case, pool: Pool, days_before: int, buffer: int, local_days: set[str]) -> dict:
-    first, last = before_t0(case.t0, days_before, buffer)
-    documents, chosen = pool.before(case, first, last), pool.rows[case.case_id]
-    best = sorted(chosen, key=lambda r: (-r[2], r[0]))[:TOP]
-    return {"before": [first, last], "own": sum(d.source == "own" for d in documents), "articles": sum(d.source == "corpus" for d in documents),
+def of_days(case: Case, pool: Pool, first: str, last: str, outcome: bool, local_days: set[str]) -> dict:
+    documents = pool.documents(case, first, last, outcome=outcome)
+    return {"days": [first, last], "own": sum(d.source == "own" for d in documents), "articles": sum(d.source == "corpus" for d in documents),
             "copies": sum(len(d.copies) for d in documents),
-            "missing_days": sum(d not in local_days for d in forecast_news.days_between(first, last)) if case.case_id in pool.corpus else None,
-            "after_outcome": len(chosen), "top": [[i, day, score, pool.index[i].title] for i, day, score in best]}
+            "missing_days": sum(d not in local_days for d in forecast_news.days_between(first, last)) if pool.news else None}
 
 
 def run(ctx: StageContext, cases: list[Case], manifest: dict, before: dict | None = None) -> tuple[list[dict], StageResult, list[Case]]:
     """(the dataset's rows of coverage.jsonl, its funnel result, its cases with ``meta.coverage`` for the sample).
     ``before``: the metrics of the steps before, for the funnel."""
-    eligible, local = ctx.eligible(cases), set(forecast_news.local_days())
-    with open_pool(ctx, eligible) as pool:
-        for case in eligible:
-            case.meta["coverage"] = coverage(case, pool, int(ctx.cfg["articles"]["days_before"]), int(ctx.cfg["relevance"]["buffer_days"]), local)
+    eligible, local, pool = ctx.eligible(cases), set(forecast_news.local_days()), open_pool(ctx)
+    days, buffer = Days.of(ctx.cfg["articles"]), int(ctx.cfg["relevance"]["buffer_days"])
+    for case in eligible:
+        case.meta["coverage"] = {
+            "before_t0": of_days(case, pool, *before_t0(case.t0, days.before, buffer), False, local),
+            "after_outcome": of_days(case, pool, *days.after_outcome(case.meta["reference"]["known"]), True, local)}
     rows = [{"case_id": c.case_id, "dataset": ctx.dataset, "coverage": c.meta.get("coverage")} for c in cases]
     cov = [c.meta["coverage"] for c in eligible]
-    missing = [c["missing_days"] for c in cov if c["missing_days"] is not None]
+    missing = [sum(c[x]["missing_days"] for x in PARTS) for c in cov if c["before_t0"]["missing_days"] is not None]
+
+    def per_case(part: str) -> dict:
+        return {"own": quartiles([c[part]["own"] for c in cov]), "articles": quartiles([c[part]["articles"] for c in cov]),
+                "documents": quartiles([c[part]["own"] + c[part]["articles"] for c in cov])}
     metrics = {
         **{k: v for k, v in (before or {}).items() if v is not None},
-        "pool": {k: manifest[k] for k in ("version", "days", "documents", "parts", "copies", "months")} | {"file": in_build(store.POOL_FILE)},
-        "documents_without_text": manifest["parts"][ctx.dataset]["skipped_no_text"],
-        "cases_with_documents": sum(c["own"] + c["articles"] > 0 for c in cov),
-        "own_before_t0": quartiles([c["own"] for c in cov]),
-        "articles_before_t0": quartiles([c["articles"] for c in cov]),
-        "documents_before_t0": quartiles([c["own"] + c["articles"] for c in cov]),
-        "articles_on_the_outcome": quartiles([c["after_outcome"] for c in cov]),
+        "pool": {k: manifest[k] for k in ("version", "days", "articles", "news_days")} | manifest["parts"][ctx.dataset],
+        "cases_with_documents": sum(c["before_t0"]["own"] + c["before_t0"]["articles"] > 0 for c in cov),
+        **{part: per_case(part) for part in PARTS},
         "missing_days": {"cases_with_missing": sum(n > 0 for n in missing), "per_case": quartiles(missing)} if missing else None,
     }
     return rows, ctx.result(cases, cases, metrics=metrics), eligible
 
 
 def sample_view(case: Case) -> dict:
-    """What a reader checks: the days, the counts, and whether the articles on the outcome match the question."""
-    cov = case.meta["coverage"]
+    """What a reader checks: the days and the counts."""
     return {"case_id": case.case_id, "dataset": case.dataset, "question": case.question, "t0": case.t0, "t1": case.t1,
-            "known": case.meta["reference"]["known"], "coverage": {k: v for k, v in cov.items() if k != "top"},
-            "best_on_the_outcome": [f"{d} {s:g}  {t}" for _, d, s, t in cov["top"]]}
+            "known": case.meta["reference"]["known"], "coverage": case.meta["coverage"]}

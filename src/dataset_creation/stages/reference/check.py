@@ -62,8 +62,9 @@ def run(state: State) -> None:
         case.reference = Reference(value=day.value, kind=e.kind, doc_id=e.doc_id, quote=e.quote, date=e.date,
                                    probability=e.probability, source=e.source, holder=e.holder)
         info.update(support=round(day.support, 3) if day.support is not None else None, **hooks.report(case, case.t0, w.days, cfg))
+        info["chain"] = "llm" if w.part == "judge" else "market" if e.kind == "market" else "record"
         if w.part == "judge":
-            info.update(statements=day.statements, single_statement=day.statements == 1)
+            info["statements"] = day.statements
         if w.judge is not None and w.part == "rules":
             view, n = select.judge_view(w, case.t0, cfg, fixed)
             info["judge"].update(at_t0=view, statements_at_t0=n, agrees=None if view is None else values.compare(view, day.value, w.answer_type, cfg)[0] is None)

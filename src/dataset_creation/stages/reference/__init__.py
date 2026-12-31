@@ -9,18 +9,17 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open. Only an open case needs an LLM (of Dr-CiK also
                those found: most distractors must agree); one that is impossible never gets a second chance   (prepare.py)
-  3. search    for the cases that need an LLM: downloads their news and the text of their documents, and finds the articles in
-               which the judge may find what was expected                           (search.py)
-  4. passages  what the judge will read of each, and how many LLM calls that makes at most    (judge.py)
-  5. filter    LLM, one call per question: could anybody have expected an answer? (OpenForesight, WorldReasoner)
-                                                                                    (question_filter.py)
-  6. judge     LLM. One task for every dataset: it reads one passage at a time and grades (0 to 3)
+  3. documents for the cases that need an LLM: downloads and stores the news of their days, and the text of their own
+               documents                                                            (documents.py)
+  4. passages  all documents of its days, and how many LLM calls that makes at most    (judge.py)
+  5. judge     LLM. One task for every dataset: it reads one passage at a time and grades (0 to 3)
                how far it gives an answer to the case's question; of a 3, which value, whether as
                expected or as a fact, and whose expectation it is. An open case becomes found or stays open  (judge.py)
-  7. select    T0 and y_hat from the dated expectations; a market must have been wrong for some days in a row (select.py)
-  8. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
-  9. confirm   a y_hat the judge found counts once a person has confirmed it        (confirm.py)
-  10. write    reference.jsonl (one row per case: what the stage decided), cases/<case>.json (one
+  6. select    one chain of what was expected day by day, from prices, records or the judge's statements, and one decision for
+               all of them: T0 and y_hat (select.py)
+  7. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
+  8. confirm   a y_hat the judge found counts once a person has confirmed it        (confirm.py)
+  9. write    reference.jsonl (one row per case: what the stage decided), cases/<case>.json (one
                file per case, to read: the decision, the timeline, the passages the judge reads and
                its answers), funnel.json                                            (report.py)
 
@@ -28,7 +27,7 @@ A case goes through this from the top and stops where it is decided. The steps r
 is opened once, and only when a case needs it. The core are the questions that are markets themselves (Polymarket, Forecast-Dojo):
 there the rules decide everything.
 
-With --llm-backend none the steps 5 and 6 do not run: the cases that need an LLM are ``waiting_for_llm``, with their passages
+With --llm-backend none step 5 does not run: the cases that need an LLM are ``waiting_for_llm``, with their documents
 ready. A run with an LLM takes these first, then new ones (--limit counts both). What an LLM found is kept by a later
 run without one or with another model (``Work.saved``, prepare.py).
 
@@ -36,16 +35,15 @@ The rules are the dataset's, and of the judge its question, its passages and the
 (datasets/<name>/reference.py; the wording: prompts/judge/<name>.txt); what it provides, and the defaults:
 contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by the
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
-candidates.py (the documents a judge reads); what is written about a case, and the funnel: report.py.
+the documents of a case: shared/pool/documents.py; what is written about a case, and the funnel: report.py.
 
 Excludes (``task2_excluded = "reference/<reason>"``):
   answer_not_comparable   y has not the form of its answer type
   <the dataset's reasons> its rules say no y_hat is possible
   waiting_for_llm         no rule covers the case, and no LLM has worked on it yet: not final
-  no_expectation_possible step filter: nobody could have expected an answer to the question
   open                    no rule covers the case, and the judge found nothing (or is not asked about it)
   judge_failed            the same, but calls on some of its passages failed: run again
-  value_not_comparable, no_valid_t0, wrong_too_briefly, t0_too_early, weak_favourite, no_prevailing_view, no_majority_view, expectation_right_throughout,
+  value_not_comparable, no_valid_t0, too_few_documents, wrong_too_briefly, t0_too_early, weak_favourite, no_prevailing_view, no_majority_view, expectation_right_throughout,
   name_unclear (y and y_hat are names that may be one: no deviation can be stated)      select.py
   no_deviation, name_unclear, not_prevailing, t0_after_outcome, dates_conflict          check.py
   y_hat_not_confirmed, y_hat_rejected                                                   confirm.py
@@ -53,8 +51,8 @@ The log and the funnel say the same: after each step the run prints its counts, 
 funnel.json holds them, each with the cases the step excluded by reason. What happened to one case is not
 printed: it is in the case's file. In funnel.json (``report.sections``):
   steps    prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
-           impossible (by reason), open, and how many need an LLM; passages: their number, the documents behind them
-           (``candidates``: read, and not read by reason), the LLM calls; filter: its answers; judge: the grades, what came of the passages, the
+           impossible (by reason), open, and how many need an LLM; documents: the days and texts fetched; passages: the
+           documents the judge reads, all of the cases' days, also per case, and the LLM calls; judge: the grades, what came of the passages, the
            open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: whether
            its statements at T0 give the same y_hat, and, with a T0 or not, on how many days its view
            is the rules', ``all_days``); select: the cases with a T0 and a y_hat; check, confirm: those that pass
@@ -66,15 +64,15 @@ printed: it is in the case's file. In funnel.json (``report.sections``):
 
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.runner import run_steps
-from dataset_creation.stages.reference import check, confirm, judge, prepare, question_filter, report, search, select
+from dataset_creation.stages.reference import check, confirm, documents, judge, prepare, report, select
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.stages.reference.report import apply  # noqa: F401  (the pipeline's: the case from its row)
 
 
 def run(ctx) -> StageResult:
     return run_steps(ctx, {
-        "prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "rules": prepare.rules, "search": search.run,
-        "passages": judge.passages, "filter": question_filter.run, "judge": judge.run, "select": select.run, "check": check.run,
+        "prepare": lambda ctx: prepare.run(ctx, Hooks.of(ctx.dataset)), "rules": prepare.rules, "documents": documents.run,
+        "passages": judge.passages, "judge": judge.run, "select": select.run, "check": check.run,
         "confirm": confirm.run, "write": report.write}, printed_only)
 
 

@@ -11,11 +11,11 @@ came before each of them (their developments V_k).
 No cause is ever generated: each has a quote, checked by code. One of step develop always is. The
 two levels follow the test collection of T. Pazera's thesis (section 3.3.2), without what is of its domain.
 
-  1. prepare    the cases with a y_hat, how their miss is worded, and the passages to read: the case's
-                documents from the day the outcome was known on                          (prepare.py)
+  1. prepare    the cases with a y_hat, how their miss is worded, and the passages to read: all
+                documents of the case from the day the outcome was known on                          (prepare.py)
   2. extract    prompt 1, one call per passage: how far does it say why the outcome came true, 0 to 3? Of a
                 3, the causes, each with its quote. It does not see y_hat                (cause_extraction.py)
-  3. select     prompt 2, one call per case: those that say the same put together, and labelled: do they
+  3. select     prompt 2, one call per case (more when it has many causes): those that say the same put together, and labelled: do they
                 explain y rather than y_hat? A "no" is kept, and so is one the answer leaves out                             (cause_selection.py)
   4. develop    prompt 3, one call per case: the developments of each cause              (development_proposal.py)
   5. link       prompt 4, one call per case that has any: which events the dataset annotated are a development

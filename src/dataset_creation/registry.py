@@ -2,8 +2,8 @@
 
 A stage is a module of ``stages/``. Two kinds:
   - ``questions`` and ``articles`` run once over several datasets (``run_all(run)``): questions over those of one
-    source (``SOURCES``), articles over all that stage reference has worked on. The pool of articles is
-    shared, so one dataset cannot be built alone;
+    source (``SOURCES``), articles over all that stage reference has worked on. The articles are
+    shared by all;
   - the others run per dataset (``run(ctx)``).
 
 A dataset is a package of ``datasets/``: the modules of each stage it takes part in
@@ -30,7 +30,7 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved with the prices and forecasts that say what was expected, labelled, in our format",
     "reference": "stage 1: y_hat, T0, y != y_hat, by rule, else by an LLM; only what is certain goes on",
-    "articles": "stage 2: for the cases with a T0, downloads and pools every article of the days before it, by date only, and those on the outcome after it (writes no cases)",
+    "articles": "stage 2: for the cases with a T0, downloads and stores every article of the days before it and of those after the outcome, by date only (writes no cases)",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
     "corpus": "stage 5: the corpus of each case: the documents stage relevance judged",
@@ -39,8 +39,8 @@ STAGE_INFO = {
 STAGES = tuple(STAGE_INFO)
 SHARED = ("questions", "articles")   # run over several datasets at once
 # Stages that write nothing per case: their output is shared and sits at their folder's root only, and
-# the next stage reads what the stage before them wrote. Stage articles changes no case: it builds the
-# pool and records each case's coverage in 2_articles/coverage.jsonl; the few it takes out of Task 2 are in excluded.jsonl.
+# the next stage reads what the stage before them wrote. Stage articles changes no case: it stores the
+# articles and records each case's coverage in 2_articles/coverage.jsonl; the few it takes out of Task 2 are in excluded.jsonl.
 NO_CASES = ("articles",)
 
 

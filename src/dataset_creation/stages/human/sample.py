@@ -12,8 +12,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dataset_creation.shared.pool.store import Texts, pool_index
-from dataset_creation.shared.text import content_words, excerpt
+from dataset_creation.shared.passages import at_place
+from dataset_creation.shared.pool.documents import Lookup
 from dataset_creation.pipeline.paths import DatasetPaths, case_name
 from dataset_creation.pipeline.state import StageState
 from utils.io import iter_jsonl, read_json
@@ -74,7 +74,7 @@ class Sources:
     """The files of the earlier stages about the cases of one dataset."""
 
     def __init__(self, ctx):
-        self.ctx, self.docs, self.index = ctx, None, {}
+        self.ctx, self._lookup = ctx, None
         self.y_hats = {r["case_id"]: r["y_hat"] for r in rows(ctx.paths.stage_file("reference")) if r.get("y_hat")}
 
     def folder(self, stage: str) -> list[Path]:
@@ -84,27 +84,30 @@ class Sources:
         path = self.ctx.paths.cases_dir(stage) / f"{case_name(case_id)}.json"
         return read_json(path) if path.is_file() else {}
 
-    def find(self, doc_ids: set[str]) -> None:
-        """Looks documents up in the pool, all at once: every look-up reads its whole index."""
-        self.index |= pool_index({i for i in doc_ids if i not in self.own()} - set(self.index))
+    @property
+    def lookup(self) -> Lookup:
+        if self._lookup is None:
+            self._lookup = Lookup(self.ctx.read_documents())
+        return self._lookup
 
-    def own(self) -> dict:
-        if self.docs is None:
-            self.docs = self.ctx.read_documents()
-        return self.docs
+    def find(self, places: set[str]) -> None:
+        """Looks the documents of some passages up, all at once: every look-up reads the index of every day."""
+        self.lookup.find({at_place(p, lambda _: "")[0] for p in places})
 
     def document(self, doc_id: str) -> tuple[str, str]:
-        """(title, text) of a document, the dataset's own or one of the pool; empty when neither has it."""
-        if doc_id in self.own():
-            return self.docs[doc_id].title, self.docs[doc_id].text.strip()
-        self.find({doc_id})
-        if doc_id not in self.index:
+        """(title, text) of a document, the dataset's own or an article; empty when neither has it."""
+        self.lookup.find({doc_id})
+        if doc_id not in self.lookup:
             return "", ""
-        texts = Texts(self.index)
-        try:
-            return self.index[doc_id].title, texts(doc_id).strip()
-        finally:
-            texts.close()
+        row = self.lookup.row(doc_id)
+        return row["title"] or "", (row["content"] or "").strip()
+
+    def passage(self, place: str, stage: str) -> dict:
+        """A passage the files to read only name (shared/passages.py ``below``), as the judge read it."""
+        doc_id, text = at_place(place, lambda i: self.document(i)[1])
+        if not text:
+            raise RuntimeError(f"no text of {place}, which stage {stage} judged: were the articles read again? Run {stage} again")
+        return {"doc_id": doc_id, "title": self.document(doc_id)[0], "text": text}
 
 
 def stratum(grade: int, counts: bool) -> str:
@@ -112,6 +115,13 @@ def stratum(grade: int, counts: bool) -> str:
 
 
 # ── candidates: key -> where it is, by stratum ──────────────────────────────────
+def judged(shown: list[dict], others: dict[str, list[str]], counts: str) -> list[tuple[str, str, int | None]]:
+    """(stratum, place, its number in ``shown``) of the passages of a file to read: those with their text (``shown``), and those named
+    by grade (``others``; without those whose call failed). ``counts``: the ``used`` of one that counts."""
+    return [(stratum(d["answer"]["grade"], d["used"] == counts), d["place"], j) for j, d in enumerate(shown)] + \
+           [(grade, place, None) for grade, places in others.items() if grade != "failed" for place in places]
+
+
 def pair_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
     """Every judged pair: a target and a document. Two targets of a case in the same words were judged once. A case that
     stage causes has no file of (it ran again without it) is left out: the outcome is read there."""
@@ -121,11 +131,11 @@ def pair_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
         if not src.of("causes", view["case"]["case_id"]):
             continue
         for i, t in enumerate(view["targets"]):
-            for j, d in enumerate(t["documents"]):
-                key = digest(view["case"]["case_id"], t["text"], d["doc_id"])
-                if d["answer"] and key not in seen:
+            for grade, place, j in judged(t["documents"], t["others"], "gold"):
+                key = digest(view["case"]["case_id"], t["text"], place)
+                if key not in seen:
                     seen.add(key)
-                    out[stratum(d["answer"]["grade"], d["used"] == "gold")][key] = (path, i, j, d["doc_id"])
+                    out[grade][key] = (path, i, j, place)
     return out
 
 
@@ -133,9 +143,8 @@ def article_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
     out = defaultdict(dict)
     for path in src.folder("causes"):
         view = read_json(path)
-        for j, p in enumerate(view["passages"]):
-            if p["answer"]:
-                out[stratum(p["answer"]["grade"], p["used"] == "cause")][digest(view["case"]["case_id"], p["doc_id"])] = (path, j)
+        for grade, place, j in judged(view["passages"], view["others"], "cause"):
+            out[grade][digest(view["case"]["case_id"], place)] = (path, j, place)
     return out
 
 
@@ -146,34 +155,28 @@ def case_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
 
 
 # ── what is shown of an item, and what the LLM said ─────────────────────────────
-def pair_item(src: Sources, path: Path, i: int, j: int, _doc_id: str) -> tuple[dict, dict]:
+def pair_item(src: Sources, path: Path, i: int, j: int | None, place: str, grade: str) -> tuple[dict, dict]:
     view = read_json(path)
-    target, d = view["targets"][i], view["targets"][i]["documents"][j]
-    case_id = view["case"]["case_id"]
-    text = d.get("text")
-    if text is None:   # the file leaves out the text of a 0: made again as the judge read it (stages/relevance/prepare.py)
-        limit = int(src.ctx.cfg["relevance"]["max_doc_chars"])
-        text = excerpt(src.document(d["doc_id"])[1], content_words(target["text"]), limit, None)
-        if not text:
-            raise RuntimeError(f"{case_id}: no text of {d['doc_id']}, which stage relevance judged: was the pool built again? Run relevance again")
-    shown = {"case_id": case_id, "question": view["case"]["question"], "statement": target["text"], "title": d["title"], "text": text,
+    target, case_id = view["targets"][i], view["case"]["case_id"]
+    d = src.passage(place, "relevance") if j is None else target["documents"][j]
+    shown = {"case_id": case_id, "question": view["case"]["question"], "statement": target["text"], "title": d["title"], "text": d["text"],
              "outcome": src.of("causes", case_id)["case"]["happened"]}
-    return shown, {"doc_id": d["doc_id"], "target_id": target["target_id"], "origin": target["origin"], **d["answer"]}
+    return shown, {"doc_id": d["doc_id"], "target_id": target["target_id"], "origin": target["origin"], **(d.get("answer") or {"grade": int(grade)})}
 
 
-def article_item(src: Sources, path: Path, j: int) -> tuple[dict, dict]:
+def article_item(src: Sources, path: Path, j: int | None, place: str, grade: str) -> tuple[dict, dict]:
     view = read_json(path)
-    p, case = view["passages"][j], view["case"]
+    p, case = src.passage(place, "causes") if j is None else view["passages"][j], view["case"]
     shown = {"case_id": case["case_id"], "question": case["question"], "outcome": case["happened"], "title": p["title"], "text": p["text"]}
-    return shown, {"doc_id": p["doc_id"], **p["answer"]}
+    return shown, {"doc_id": p["doc_id"], **(p.get("answer") or {"grade": int(grade)})}
 
 
-def case_item(src: Sources, path: Path) -> tuple[dict, dict]:
+def case_item(src: Sources, path: Path, _stratum: str) -> tuple[dict, dict]:
     """The causes are shown in a random order: stage causes puts those it finds best first."""
     view = read_json(path)
-    case, texts = view["case"], {p["doc_id"]: (p["title"], p["text"]) for p in view["passages"]}
-    reference = src.of("reference", case["case_id"])
-    texts |= {p["doc_id"]: (p["title"], p["text"]) for p in reference.get("passages") or []}
+    case, texts = view["case"], {}
+    for p in view["passages"]:   # the parts of a document together
+        texts[p["doc_id"]] = (p["title"], "\n".join(filter(None, (texts.get(p["doc_id"], ("", ""))[1], p["text"]))))
 
     def quote(e: dict) -> dict:
         return {"date": e["date"], **around(e["quote"], *(texts.get(e["doc_id"]) or src.document(e["doc_id"])))}
@@ -206,11 +209,11 @@ def run(ctx) -> State:
             if not warned:
                 ctx.warn_outdated(("reference", "causes", "relevance"))
                 warned = True
-            if kind == "pair":
-                src.find({found[s][key][3] for s, key in new if s == "0"})   # their texts are not in the files
+            if kind != "case":
+                src.find({found[s][key][-1] for s, key in new if len(found[s][key]) > 1 and found[s][key][-2] is None})   # their texts are not in the files
             for s, key in new:
                 keys.add(key)
-                shown, answer = make(src, *found[s][key])
+                shown, answer = make(src, *found[s][key], s)
                 item = {"id": digest(kind, shown)[:12], "kind": kind, "dataset": ctx.dataset, "batch": batch, **shown}
                 if item["id"] in state.llm:   # the same article under another id: once is enough, and another is drawn for it
                     state.llm[item["id"]].setdefault("same", []).append(key)

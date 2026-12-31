@@ -1,6 +1,6 @@
 """The articles of the cases, read. Every stage and dataset reads them through these modules only, never through those that
-write them (stages/articles/, stages/reference/search.py).
+write them (external/news.py, which stages reference and articles run).
 
-    store.py       the files, and the text of a document
+    store.py       the usable articles on disk, a day at a time, and the text of one
     documents.py   the documents of a case between two days
 """

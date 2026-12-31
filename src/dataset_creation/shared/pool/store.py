@@ -1,138 +1,134 @@
-"""The files that hold the articles of the cases, and the text of a document in them.
+"""The usable articles of forecast-news on disk, one pair of files per day, shared by every stage and dataset:
 
-The pool, which stage articles leaves in data_build/2_articles/ (written by stages/articles/build.py):
-    pool.jsonl        one row per document: the cases' own, every usable article of the days before their T0, and the
-                      articles chosen for them after the outcome
-    index.jsonl       per document of it: its place in pool.jsonl, its day, its group of copies, its title
-    selected.jsonl    per case, the days of its corpus and the articles chosen after its outcome
-    manifest.json     counts, settings, days, the pool's ``version`` and that of each dataset's part
-    coverage.jsonl    one row per case of every dataset: {case_id, dataset, coverage}
-    sample.jsonl      cases to read by hand, of every dataset
+    data_build/forecast_news/<YYYY-MM>/<day>.jsonl         the articles, one row each: id, title, content, date (the day it
+                                                           was available: ``schema.Doc.available``), url, part, available_by_design
+    data_build/forecast_news/<YYYY-MM>/<day>.index.jsonl   first what the day was read with (``settings``), the counts and a
+                                                           ``hash`` of its articles; then per article its place, length, title and
+                                                           keys (utils/copies.py). It is written last: with it the day is stored
 
-What stage reference found for its judge, before there is a pool: data_build/1_reference/<dataset>/search/<month>.jsonl, rows
-of the same form (external/news_search.py).
+external/news.py says which articles are usable and fills the days; stages reference and articles ask for the days their cases need.
+Which of them a case reads is decided by its days only (shared/pool/documents.py). A day never changes with the cases.
 
-``Texts`` reads single documents of either, by their place, so a run reads only the articles it needs.
+A text is read from its place when it is asked for (``read_row``), so a run holds the articles of a case without their texts.
 """
 
+import hashlib
 import json
-from collections.abc import Collection, Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT, DatasetPaths
-from utils.io import iter_jsonl, read_json
+from dataset_creation.shared.text import title_key
+from utils.copies import text_key, url_key
+from utils.io import read_json, replacing
+from utils.paths import BUILD_ROOT
 
-POOL_FILE = POOL_ROOT / "pool.jsonl"
-INDEX_FILE = POOL_ROOT / "index.jsonl"
-SELECTED_FILE = POOL_ROOT / "selected.jsonl"
-MANIFEST_FILE = POOL_MANIFEST
+NEWS_ROOT = BUILD_ROOT / "forecast_news"
+MANIFEST_FILE = POOL_MANIFEST              # what stage articles built (stages/articles/build.py)
 COVERAGE_FILE = POOL_ROOT / "coverage.jsonl"
 SAMPLE_FILE = POOL_ROOT / "sample.jsonl"
-NEWS = "forecast_news"   # ``part`` of an article; that of a dataset's document is the dataset
+FORMAT = 1   # of the files of a day; another one: read again
 
 
 def manifest() -> dict | None:
-    """The pool's manifest; None when it is not built."""
+    """What stage articles built; None when it has not run."""
     return read_json(MANIFEST_FILE) if MANIFEST_FILE.is_file() else None
 
 
-def selected_for(prefix: str = "") -> dict[str, dict]:
-    """case_id -> its row of selected.jsonl for the cases whose id starts with ``prefix``."""
-    if not SELECTED_FILE.is_file():
-        return {}
-    return {r["case_id"]: r for r in iter_jsonl(SELECTED_FILE) if r["case_id"].startswith(prefix)}
+def text_file(day: str) -> Path:
+    return NEWS_ROOT / day[:7] / f"{day}.jsonl"
+
+
+def index_file(day: str) -> Path:
+    return NEWS_ROOT / day[:7] / f"{day}.index.jsonl"
 
 
 @dataclass(slots=True)
 class Entry:
-    """Where a document is, and what is known of it without reading it."""
+    """An article without its text, and where that is."""
 
+    doc_id: str
+    date: str
     path: Path
     offset: int
     length: int
-    date: str | None
+    chars: int                 # of its text
     title: str
-    part: str = NEWS
-    group: str = ""   # the same for the copies of one article: the id of one of them
+    title_key: str
+    keys: tuple[str, ...]      # two documents with a key in common are copies
 
 
-def index_row(row: dict, offset: int, length: int, group: str) -> list:
-    """A row of index.jsonl; the day comes second, so that a reader can tell without parsing the line (``read_index``)."""
-    return [row["id"], row["date"], offset, length, row["part"], group, row["title"] or ""]
+def keys(url: str, text: str) -> tuple[str, ...]:
+    return tuple(k for k in (url_key(url), text_key(text)) if k)
 
 
-def read_index(ids: Collection[str] = (), days: Collection[str] = ()) -> dict[str, Entry]:
-    """id -> its ``Entry``, of the documents of ``ids`` and of every one of ``days``."""
-    if not ids and not days:
-        return {}
-    if not INDEX_FILE.is_file():
-        raise FileNotFoundError(f"{INDEX_FILE} missing: run stage 'articles' first")
-    out = {}
-    with open(INDEX_FILE, encoding="utf-8") as f:
-        for line in f:
-            i, day, offset, length, part, group, title = json.loads(line)
-            if i in ids or day in days:
-                out[i] = Entry(POOL_FILE, offset, length, day, title, part, group)
+def write_day(day: str, rows: list[dict], counts: dict, settings: dict) -> None:
+    index_file(day).unlink(missing_ok=True)   # the two belong together
+    places, offset, h = [], 0, hashlib.sha1()
+    with replacing(text_file(day)) as tmp, open(tmp, "wb") as f:
+        for row in sorted(rows, key=lambda r: r["id"]):
+            line = (json.dumps(row, ensure_ascii=False) + "\n").encode()
+            f.write(line)
+            h.update(line)
+            places.append([row["id"], row["date"], offset, len(line), len(row["content"].strip()), row["title"] or "", keys(row["url"], row["content"])])
+            offset += len(line)
+    head = {"format": FORMAT, "settings": settings, "counts": counts, "hash": h.hexdigest()[:16]}
+    with replacing(index_file(day)) as tmp, open(tmp, "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, *places))
+
+
+def head_of(day: str) -> dict | None:
+    """What a day was stored with; None when it is not stored."""
+    if not index_file(day).is_file():
+        return None
+    with open(index_file(day), encoding="utf-8") as f:
+        return json.loads(f.readline())
+
+
+def stored(day: str, settings: dict) -> bool:
+    head = head_of(day)
+    return head is not None and (head["format"], head["settings"]) == (FORMAT, settings)
+
+
+def read_day(day: str) -> list[Entry]:
+    """The articles of a day, by id; none when it is not stored."""
+    if not index_file(day).is_file():
+        return []
+    path = text_file(day)
+    with open(index_file(day), encoding="utf-8") as f:
+        next(f)
+        return [Entry(i, date, path, offset, length, chars, title, title_key(title, i), tuple(k))
+                for i, date, offset, length, chars, title, k in map(json.loads, f)]
+
+
+def read_row(entry: Entry) -> dict:
+    """The whole row of an article. The file is opened each time: the calls of an LLM read many at once."""
+    with open(entry.path, "rb") as f:
+        f.seek(entry.offset)
+        return json.loads(f.read(entry.length))
+
+
+def find(ids: Collection[str], days: Iterable[str] | None = None) -> dict[str, Entry]:
+    """id -> its ``Entry``, for the articles of ``ids`` that are stored (``days``: only looked for on these)."""
+    left, out = set(ids), {}
+    if days is None:
+        days = sorted(p.name.removesuffix(".index.jsonl") for p in NEWS_ROOT.glob("*/*.index.jsonl")) if left else ()
+    for day in days:
+        if not left:
+            break
+        for e in read_day(day):
+            if e.doc_id in left:
+                out[e.doc_id] = e
+                left.discard(e.doc_id)
     return out
 
 
-def pool_index(ids: Collection[str]) -> dict[str, Entry]:
-    """id -> its ``Entry``, for the documents of ``ids`` the pool holds."""
-    return read_index(ids=set(ids))
-
-
-class Texts:
-    """The text of a document of an index, read from its place in its file."""
-
-    def __init__(self, index: dict[str, Entry]):
-        self.index, self.files = index, {}
-
-    def __call__(self, doc_id: str) -> str:
-        return self.row(doc_id).get("content") or "" if doc_id in self.index else ""
-
-    def row(self, doc_id: str) -> dict:
-        """The whole row of a document of the index."""
-        e = self.index[doc_id]
-        if e.path not in self.files:
-            self.files[e.path] = open(e.path, "rb")
-        self.files[e.path].seek(e.offset)
-        return json.loads(self.files[e.path].read(e.length))
-
-    def close(self) -> None:
-        for f in self.files.values():
-            f.close()
-        self.files = {}
-
-
-# ── what stage reference found for its judge ─────────────────────────────────
-def search_dir(dataset: str) -> Path:
-    return DatasetPaths(dataset).stage_dir("reference") / "search"
-
-
+# ── for a dataset, which knows no paths of the pipeline ──────────────────────
 def own_documents_file(dataset: str) -> Path:
     """A dataset's own documents (stage questions)."""
     return DatasetPaths(dataset).docs_file("questions")
 
 
-def search_files(dataset: str) -> list[Path]:
-    return sorted(search_dir(dataset).glob("*.jsonl"))
-
-
-def rows_with_place(files: Iterable[Path]) -> Iterator[tuple[dict, Entry]]:
-    """Every row of files of articles, with its ``Entry``."""
-    for path in files:
-        offset = 0
-        with open(path, "rb") as f:
-            for raw in f:
-                row = json.loads(raw)
-                yield row, Entry(path, offset, len(raw), row["date"], row["title"] or "", row["part"], row["id"])
-                offset += len(raw)
-
-
-@dataclass
-class Articles:
-    """Articles chosen by topic: ``of`` case_id -> [[doc_id, day, score], ...], and where they are."""
-
-    of: dict[str, list[list]] = field(default_factory=dict)
-    index: dict[str, Entry] = field(default_factory=dict)
+def reference_dir(dataset: str) -> Path:
+    return DatasetPaths(dataset).stage_dir("reference")

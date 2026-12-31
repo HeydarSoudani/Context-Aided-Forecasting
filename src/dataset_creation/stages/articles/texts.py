@@ -3,7 +3,7 @@ with a T0. Looked up by URL in the forecast-news days that are here, then fetche
 
 What was recovered is in data_raw/<name>/recovered/. The documents of these cases that were tried are written, whole, to
 data_build/2_articles/<dataset>/documents.jsonl, and the stages from here on read them over those of stage questions
-(``StageContext.read_documents``). The file is written only when it changes: the pool is built again when it does.
+(``StageContext.read_documents``). The file is written only when it changes: it is part of the dataset's version (build.py).
 
 One time budget for all datasets: ``articles.max_hours`` and ``articles.reserve_minutes`` of the config (external/recovery/step.py);
 what does not fit is left for the next run. Metrics, in the funnel under ``texts``: as step complete of stage questions, and

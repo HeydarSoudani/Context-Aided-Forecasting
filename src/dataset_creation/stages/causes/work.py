@@ -16,6 +16,7 @@ class Statement:
 
     text: str
     evidence: Evidence
+    same: list["Statement"] = field(default_factory=list)   # step select, of a case with many: those found the same before the last call
     became: str = ""                     # the id of its cause (K1; step select), else over_limit
 
 
@@ -31,6 +32,7 @@ class Work:
     known: str                         # the day the outcome became known
     passages: list[Passage] = field(default_factory=list)
     found: list[Statement] = field(default_factory=list)    # step extract: a cause per quote
+    shown: list[Statement] | None = None                    # step select: those the last call sees (None: all; the others are in their ``same``)
     failed: int = 0                    # LLM calls on the case that failed
     # from the dataset's own annotations (dataset_creation/shared/leads.py):
     annotated: set[str] = field(default_factory=set)        # the passages that are the dataset's own statement of why

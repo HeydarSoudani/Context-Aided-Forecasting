@@ -16,13 +16,13 @@ form "<the series> is expected to / will <go up, go down, stay flat>" (``stated`
 names the series' entity. Sentences with a condition, a negation, a part of the period (weekends, peaks)
 or a level without a comparison ("remain low", "stabilize at a higher level") are left out. When the
 sentences do not all give the same direction the case is open. The rules miss a forecast worded otherwise,
-so when the judge ran, y_hat must also be what more than half of its statements say, one per document
-(``JUDGE_MAJORITY``; step select: ``no_majority_view``). The distractors are written to mislead, so
+so when the judge ran, its statements must give the same y_hat, with the share and the number of documents step select asks of
+every y_hat of the judge (``JUDGE_MAJORITY``; ``no_majority_view``). The distractors are written to mislead, so
 a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
 
 The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for the cases the rules leave
 open, where the series of the entity is heading over the forecast window (``judge_question``); it reads the
-distractor documents that name the entity (``judge_reads``), and its answer counts when it is one of the
+distractor documents of the case (``reference.own_roles`` of the config), and its answer counts when it is one of the
 three directions (``judge_value``).
 """
 
@@ -119,7 +119,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     said = {e.value for e in out}
     if len(said) != 1:
         return still_open(**({"forecasts_disagree": sorted(said)} if said else {}))
-    return found(out, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
+    return found(out, records=True, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
 
 
 def judge_question(case: Case) -> dict | None:
@@ -128,11 +128,6 @@ def judge_question(case: Case) -> dict | None:
     if not series or not m:
         return None
     return {"series": series, "entity": case.meta["entity"]["name"], "window": f"{m.group(1)} to {m.group(2)}"}
-
-
-def judge_reads(case: Case, title: str, text: str) -> bool:
-    """The documents that name the entity (of the distractors: ``reference.own_roles`` of the config)."""
-    return case.meta["entity"]["name"].lower() in f"{title}\n{text}".lower()
 
 
 def judge_value(case: Case, value: str) -> str | None:

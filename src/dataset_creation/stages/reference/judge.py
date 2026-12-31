@@ -17,11 +17,11 @@ the dated statements this step returns) and never sees y, the dataset's reasonin
 documents.
 
   the cases     those that need an LLM (prepare.need_llm): open after the rules, and of a dataset that asks for a majority
-                (Dr-CiK) also those the rules found; without those step filter took out. The dataset words the question
+                (Dr-CiK) also those the rules found. The dataset words the question
                 (``judge_question``, contract.py; default: the case's own)
-  the passages  (step passages: ``passages``) the case's candidate documents (candidates.py: its own and the articles of step search,
-                dated before the outcome was known, with an expectation word, that the dataset
-                reads for the case: ``judge_reads``)
+  the passages  (step passages: ``passages``) all documents of the case from ``days_before`` to ``buffer_days`` before the outcome
+                was known: its own (of the roles ``own_roles``, never the outcome role) and every usable article of these days
+                (shared/pool/documents.py, the same for every stage). Whole texts, a long one in parts (shared/passages.py)
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
                 (``---question---`` or ``---question_<kind>---``), the answer form (``---answer...---``,
                 else answer_forms.txt by answer type), its rules, if any, and its examples
@@ -47,19 +47,22 @@ Then, without an LLM (``settle``, as soon as the passages of a case are read):
     day, more than ``outcome_max_days_before`` days before the outcome was known
     (``too_early_to_be_outcome``); or its value is clearly not y (``fact_is_not_y``, ``is_not_y``: a
     value that cannot be read, or a name that may be y's, counts as y; not for a dataset that fixes T0);
-  - any other passage that states the answer as a fact reports the outcome (``outcome``): the earliest one
-    moves the day the outcome was known to its date (not for a dataset that fixes T0), and later
-    statements are dropped (``after_outcome_reported``).
+  - any other passage that states the answer as a fact reports the outcome (``outcome``). When ``REPORTS`` different documents
+    do (copies count as one), the day the outcome was known moves to the day the second of them is from (not for a dataset that
+    fixes T0), and later statements are dropped (``after_outcome_reported``). One alone moves nothing: with every article of the
+    days read, one wrong answer would spoil the case. It is recorded (``outcome_reported_once``);
+  - of the parts of a long document one counts, the first that reports the outcome, else the first with a statement
+    (with a fixed T0 the other way round); the others are ``same_document``: a document has one say.
 An open case with a statement is found; the others stay open, and one whose best passage is a 2 is a
 ``near_miss``. The judge never says impossible. For a
 case the rules found (Dr-CiK) nothing changes here: its statements are recorded (``Work.judge``), step
-select asks that most of them say what the rules do (``JUDGE_MAJORITY``) and
+select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``) and
 compares the two (``select.versus``).
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
 
-The passages are prepared, and written by step write, also with --llm-backend none: each in the file of
-its case (cases/<case>.json), with the judge's answer and what came of it once it ran. The question and
+With --llm-backend none the passages are counted, per case too. Once the judge ran, the file of a case (cases/<case>.json) has
+those with a grade of 2 or 3 whole, with the answer and what came of it, and names the others by grade. The question and
 the answer form are the case's (``Work.asked``), written once at the top of that file.
 """
 
@@ -73,16 +76,17 @@ from typing import Literal
 from pydantic import BaseModel, field_validator
 
 from dataset_creation.shared.pool.documents import Pool
-from dataset_creation.shared.pool.store import Articles
-from dataset_creation.shared.leads import EXPECTATION, leads_of
 from dataset_creation.pipeline import prompts
+from dataset_creation.pipeline.funnel import quartiles
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.shared.passages import Passage as BasePassage
+from dataset_creation.shared.passages import best_of_each, passages_of
 from dataset_creation.pipeline.state import by_grade as count_grades
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference import candidates, report, select, values
-from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Hooks, found, still_open
+from dataset_creation.stages.reference import documents, report, select, values
+from dataset_creation.stages.reference.contract import FOUND, OPEN, Expectation, found, still_open
 from dataset_creation.stages.reference.work import State, Work
+from utils import console
 from utils.normalize import shift
 
 HERE = Path(__file__).parent / "prompts" / "judge"
@@ -90,6 +94,7 @@ Grade = Literal[0, 1, 2, 3]
 HINT, STATED = 2, 3
 FACT = "fact"
 SINGLE = "single"
+REPORTS = 2   # so many documents that report the outcome move the day it was known
 FORMS = {name: Template(body) for name, body in prompts.sections(HERE / "answer_forms.txt").items()}
 PROMPTS = prompts.variants(HERE, fills={"rules": "dataset_rules", "examples": "examples"}, required=("examples",),
                            parts=("question", "answer"), skip=("answer_forms",))
@@ -116,7 +121,7 @@ class Answer(BaseModel):
 class Passage(BasePassage):
     """One passage of one case, as the judge reads it, and what came of it. ``used``: statement | hint | outcome |
     before_outcome_possible | too_early_to_be_outcome | fact_is_not_y | after_outcome_reported | quote_not_in_passage |
-    stated_as_missing | held_by_missing | single_opinion | value_not_usable | failed | ""."""
+    stated_as_missing | held_by_missing | single_opinion | value_not_usable | same_document | failed | ""."""
 
     case_id: str = ""
     question: str = ""
@@ -124,15 +129,11 @@ class Passage(BasePassage):
     dated: bool = True             # the judge is shown the date
     value: str | None = None       # the answer's value in the question's form
 
-    def shown(self, ran: bool) -> dict:
-        """The passage in the file of its case: as it was read and, when the judge ran (``ran``), its
-        answer, the value in the question's form (``value_used``) and what came of it (``used``; None:
-        nothing). The text comes last: the answer is read first."""
-        answer = None
-        if ran:
-            answer = {**(self.answer.model_dump() if self.answer else {"grade": None}),
-                      "value_used": self.value, "used": self.used or None}
-        return {"doc_id": self.doc_id, "date": self.date, "source": self.source, "role": self.role,
+    def shown(self) -> dict:
+        """The passage in the file of its case, as it was read: the judge's answer, the value in the question's form
+        (``value_used``) and what came of it (``used``; None: nothing). The text comes last: the answer is read first."""
+        answer = {**(self.answer.model_dump() if self.answer else {"grade": None}), "value_used": self.value, "used": self.used or None}
+        return {"place": self.place, "date": self.date, "source": self.source, "role": self.role,
                 "title": self.title, "answer": answer, "text": self.text}
 
 
@@ -165,12 +166,6 @@ def question_of(state: State, w: Work) -> tuple[str, str] | None:
     return None if question is None else wording(prompt, w, question)
 
 
-def reworded(state: State, w: Work) -> str | None:
-    """The question in the words of the dataset's prompt, when these are not the case's own (ReFoRM: the figure instead of a
-    range of its change). Articles are looked for with it."""
-    return w.asked[0] if state.hooks.judge_question is not Hooks.judge_question else None
-
-
 def messages(state: State, p: Passage) -> list[dict]:
     return PROMPTS[state.ctx.dataset].messages(
         question=p.question, answer_form=p.answer_form, title=p.shown_title, passage=p.text,
@@ -179,33 +174,36 @@ def messages(state: State, p: Passage) -> list[dict]:
 
 def passages(state: State) -> None:
     """Step passages, no LLM: what the judge will read of the cases that wait for an LLM, and the calls that makes at most."""
-    hooks, asked = state.hooks, [w for w in state.todo if w.waiting]
-    counts = state.steps["passages"] = {"cases": len(asked)}
-    if not asked:
+    hooks, waiting = state.hooks, [w for w in state.todo if w.waiting]
+    counts = state.steps["passages"] = {"cases": len(waiting)}
+    if not waiting:
         return
-    known = {w.case.case_id: w.known for w in asked}
-    # which documents to read first, from the annotations: used by code only, the judge is not told
-    leads = {w.case.case_id: leads_of(w.case, EXPECTATION) for w in asked}
-    words = {w.case.case_id: q for w in asked if (q := reworded(state, w))}
-    with Pool([w.case for w in asked], state.docs, state.articles or Articles()) as pool:
-        picked, found = candidates.gather([blind(w.case) for w in asked], pool, state.cfg, hooks, known, leads, words)
-    for w in asked:
-        cid, dated = w.case.case_id, hooks.fixed_t0(w.case) is None
-        state.asked.append((w, [Passage(**vars(p), case_id=cid, question=w.asked[0], answer_form=w.asked[1], dated=dated) for p in picked[cid]]))
+    pool = Pool(state.docs, bool(state.ctx.cfg["news"].get("use", True)))
+    now, llm = [w for w in waiting if not w.held], state.ctx.cfg["llm"]
+    n: Counter = Counter()
+    bar = console.step_bar(len(now), "the documents the judge reads", unit="case")
+    for w in now:
+        first, last = documents.days_of(state, w)
+        read = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
+        found = passages_of(read, Passage, case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
+        w.documents = {"first_day": first, "last_day": last, "own": sum(d.source == "own" for d in read),
+                       "articles": sum(d.source == "corpus" for d in read), "copies_left_out": sum(len(d.copies) for d in read), "passages": len(found)}
+        n.update({k: w.documents[k] for k in ("own", "articles", "copies_left_out", "passages")})
+        if llm.get("backend"):   # else they are only counted: a case can have tens of thousands
+            state.asked.append((w, found))
+        bar.update()
+    bar.close()
     state.passages = [p for _, ps in state.asked for p in ps]
-    counts.update(without_passage=sum(not ps for _, ps in state.asked), passages=len(state.passages), candidates=found)
-    llm = state.ctx.cfg["llm"]
+    counts.update(without_passage=sum(not w.documents["passages"] for w in now), passages=n.pop("passages", 0), documents=dict(n),
+                  documents_per_case=quartiles([w.documents["own"] + w.documents["articles"] for w in now]))
     if not llm.get("backend"):
         counts["llm"] = "none (--llm-backend none): these cases wait for one"
         return
-    now = [(w, ps) for w, ps in state.asked if not w.held]
     if not now:
         return
     state.calls = LLMCalls(state.ctx, llm)
-    to_read = [p for _, ps in now for p in ps]
-    cached = sum(state.calls.key("judge", messages(state, p), Answer) in state.calls.cache for p in to_read)
-    counts["llm"] = {"model": state.calls.model, "cases": len(now), **({"over_the_limit": len(asked) - len(now)} if len(now) < len(asked) else {}),
-                     "calls_of_the_filter": len(now) if hooks.QUESTION_FILTER else 0, "calls_of_the_judge_at_most": len(to_read), "of_them_cached": cached}
+    counts["llm"] = {"model": state.calls.model, "cases": len(now), **({"over_the_limit": len(waiting) - len(now)} if len(now) < len(waiting) else {}),
+                     "calls_at_most": len(state.passages)}
 
 
 def by_grade(answers) -> dict[str, int]:
@@ -243,7 +241,6 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
     its result; a case the rules found keeps theirs."""
     hooks, case = state.hooks, w.case
     earliest, fixed = hooks.earliest_outcome(case), hooks.fixed_t0(case) is not None
-    stated, reported = [], []
     for p in passages:
         a = p.answer
         if a is None:
@@ -258,8 +255,6 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
             p.value = hooks.judge_value(case, a.value or "")
             p.used = too_old(p.date, earliest, w.known, state.cfg.get("outcome_max_days_before")) or (
                 "fact_is_not_y" if not fixed and is_not_y(state, w, p.value) else "outcome")
-            if p.used == "outcome":
-                reported.append(p.date)
         else:
             p.value = hooks.judge_value(case, a.value or "")
             if not p.value or not p.date:
@@ -270,22 +265,31 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
                 p.used = "single_opinion"
             else:
                 p.used = "statement"
-                stated.append(Expectation(date=p.date, value=p.value, source=p.source, doc_id=p.doc_id, kind="statement", holder=a.held_by or "",
-                                          quote=(a.quote or "").strip()))
-    info: dict = {"passages": len(passages), "grades": by_grade(p.answer for p in passages)}
+    # a document has one say, whatever its parts say
+    counted = best_of_each((p for p in passages if p.used in ("outcome", "statement")), lambda p: (p.used == "outcome") != fixed)
+    kept = set(map(id, counted))
+    for p in passages:
+        if p.used in ("outcome", "statement") and id(p) not in kept:
+            p.used = "same_document"
+    best = best_of_each(passages, lambda p: -1 if p.answer is None else p.answer.grade)
+    info: dict = {"documents": len(best), "passages": len(passages), "grades": by_grade(p.answer for p in best)}
     failed = sum(p.answer is None for p in passages)
     if failed:
         info["failed"] = failed   # passages not read: the case may be open for that only
-    first = min((d for d in reported if d), default=None)
-    if first and not fixed:
+    reported = sorted(p.date for p in counted if p.used == "outcome" and p.date)
+    if len(reported) >= REPORTS and not fixed:
+        first = reported[REPORTS - 1]
         info["outcome_reported_from"] = first
-        # one wrong label moves the day for the whole case: how far from the dataset's day is recorded
+        # how far from the dataset's day is recorded: wrong labels move the day for the whole case
         info["outcome_reported_days_before_known"] = (date.fromisoformat(w.known) - date.fromisoformat(first)).days
-        stated = [e for e in stated if e.date < first]
-        for p in passages:
+        for p in counted:
             if p.used == "statement" and p.date >= first:
                 p.used = "after_outcome_reported"
-    single = sum(p.used == "single_opinion" for p in passages)
+    elif reported and not fixed:
+        info["outcome_reported_once"] = reported[0]   # moves nothing
+    stated = [Expectation(date=p.date, value=p.value, source=p.source, doc_id=p.doc_id, kind="statement", holder=p.answer.held_by or "",
+                          quote=(p.answer.quote or "").strip()) for p in counted if p.used == "statement"]
+    single = len({p.doc_id for p in passages if p.used == "single_opinion"})
     if single:
         info["single_opinions"] = single   # recorded, never y_hat
     if max((p.answer.grade for p in passages if p.answer), default=0) == HINT:
@@ -303,9 +307,9 @@ def run(state: State) -> None:
     reported early or with failed calls."""
     counts = state.steps["judge"] = {"read": "yes"}
     if state.calls is None:
-        counts["read"] = "no: no case to read" if state.ctx.cfg["llm"].get("backend") or not state.asked else "no: --llm-backend none"
+        counts["read"] = "no: no case to read" if state.ctx.cfg["llm"].get("backend") or not state.steps["passages"]["cases"] else "no: --llm-backend none"
         return
-    asked = [(w, ps) for w, ps in state.asked if not w.held and w.found.status != IMPOSSIBLE]   # not those the filter took out
+    asked = [(w, ps) for w, ps in state.asked if not w.held]
     open_cases = [w for w, _ in asked if w.found.status == OPEN]
     passages = [p for _, ps in asked for p in ps]
     counts.update(cases={"open": len(open_cases), "found_by_rules": len(asked) - len(open_cases)}, passages=len(passages))

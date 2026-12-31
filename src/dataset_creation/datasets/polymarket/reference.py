@@ -4,7 +4,7 @@ the rules cover every case and no judge is asked (there is no prompts/judge/poly
 A market can close days after the event. The outcome was known when the price of y settled (``known``): T0 is before that
 day, and stage causes reads from it on.
 
-T0 is chosen among the days the wrong favourite had a price of at least ``markets.MIN_FAVOURITE``. The draw (draw.py) uses the same rule, so both take the same day.
+The draw (draw.py) decides as step select does, so both take the same day as T0.
 """
 
 from dataset_creation.schema import Case

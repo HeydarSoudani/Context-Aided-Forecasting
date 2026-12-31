@@ -16,7 +16,7 @@ judge's answers come from the cache).
 Excludes: ``y_hat_not_confirmed`` (null) and ``y_hat_rejected`` (false); their row keeps the T0 and y_hat that were proposed.
 ``reference.unconfirmed_y_hat: true`` uses those not looked at too, for a trial only.
 A y_hat of an earlier run that is kept (``Work.saved``) gets what the person has said since (``kept_before``), so this needs no LLM.
-Not asked for a dataset with a T0 of its own (Dr-CiK): more than half of the statements must agree there (``JUDGE_MAJORITY``).
+Not asked for a dataset with a T0 of its own (Dr-CiK): its forecasts are of a made-up world, stated as such.
 """
 
 import yaml

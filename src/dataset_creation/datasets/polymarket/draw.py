@@ -8,7 +8,7 @@ A category without a fitting event left is passed over.
 
 Wrong is what stage reference will say (``missed``): there is a day that can be T0, up to which a clear favourite (more likely
 than all the other outcomes together) was wrong for some days in a row (``reference.wrong_days_in_a_row``), and on which its
-price was at least ``MIN_FAVOURITE`` (stages/reference/markets.py). Three more rules on the day taken as T0:
+price was at least ``MIN_FAVOURITE`` (stages/reference/select.py). Three more rules on the day taken as T0:
   - people still traded: the favourite has a price on ``ACTIVE_DAYS`` of the last ``ACTIVE_OF`` days up to it. An old price
     nobody acted on is not what people expected;
   - the favourite has a name (not "Other"), as the outcome that won (events.py);
@@ -87,7 +87,7 @@ def missed(event: dict, prices: dict[str, list], cfg: dict, period: tuple[str, s
         return False, {"why": "no_price_of_the_outcome"}
     if not period[0] <= markets.known_of(prices, answer, event["closed"]) <= period[1]:
         return False, {"why": "known_outside_the_period"}
-    top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"], min_favourite=markets.MIN_FAVOURITE)
+    top, days, why = markets.missed(prices, answer, event["closed"], cfg, strict=not event["one_market"])
     if top is None:
         return False, {"why": why}
     why = why_not(event, prices, top.value, top.support, top.date)

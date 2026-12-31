@@ -256,7 +256,7 @@ def _from_nowcast(case: Case, series: str, cfg: dict) -> Found | None:
     return found([Expectation(date=d, value=_option(case, v), source="official", kind="forecast", holder="Cleveland Fed",
                               doc_id=f"clevelandfed-nowcast/{_month(case)}",
                               quote=f"Cleveland Fed inflation nowcast, {d}: {series} of {_month(case)}, {v:.2f}% on the month before")
-                  for d, v in n["days"] if d <= last], daily=True, **info) if any(d <= last for d, _ in n["days"]) else None
+                  for d, v in n["days"] if d <= last], records=True, **info) if any(d <= last for d, _ in n["days"]) else None
 
 
 def _from_steo(case: Case, series: str) -> Found | None:
@@ -284,7 +284,7 @@ def _from_steo(case: Case, series: str) -> Found | None:
                               holder="US Energy Information Administration", doc_id=f"eia-steo/{name}",
                               quote=f"EIA Short-Term Energy Outlook of {month}, {series}: monthly average ${this:.2f} in {month}, "
                                     f"${after:.2f} in {official.next_month(month)}")],
-                 expectation="eia_steo", conversion="end of month = mean of two monthly averages", conversion_checked=checked,
+                 records=True, expectation="eia_steo", conversion="end of month = mean of two monthly averages", conversion_checked=checked,
                  expected_level=round(end, 3), previous_level=round(before, 3), expected_change=round(change, 3),
                  margin=round(margin, 3))
 
@@ -316,7 +316,7 @@ def _from_guidance(case: Case, company: str, cfg: dict) -> Found | None:
     low, high = said[0]["low"], said[0]["high"]
     return found([Expectation(date=s["date"], value=option((low + high) / 2), source="corpus", kind="guidance",
                               holder=case.meta["finance"]["entity"], doc_id=s["doc_id"], quote=s["quote"]) for s in said],
-                 expectation="guidance", guidance_billions=[low, high], guidance_options=sorted({option(low), option(high)}))
+                 records=True, expectation="guidance", guidance_billions=[low, high], guidance_options=sorted({option(low), option(high)}))
 
 
 def rules(case: Case, cfg: dict, docs: dict) -> Found:
@@ -348,8 +348,6 @@ JUDGED = {
         "us_10y_yield_monthly_change", "us_10y_real_yield_monthly_change", "us_2y_yield_monthly_change",
         "us_30y_yield_monthly_change", "us_3m_yield_monthly_change", "us_5y_breakeven_monthly_change")},
 }
-COMPANY = {"googl": r"alphabet|google|googl", "meta": r"meta|facebook", "nvda": r"nvidia|nvda", "aapl": r"apple|aapl",
-           "amzn": r"amazon|amzn", "msft": r"microsoft|msft", "tsla": r"tesla|tsla", "wmt": r"walmart|wmt"}
 _DOWN = re.compile(r"\b(?:fall|fell|drop|decline|decrease|loss|lost|shed|contract\w*|down|lower)\b", re.I)
 
 
@@ -375,12 +373,6 @@ def judge_question(case: Case) -> dict | None:
     if kind == "revenue":
         return {"kind": kind, "company": f["entity"], "quarter_end": f["target_period"][-10:]}
     return {"kind": kind, "entity": f["entity"], "month": month_name(_month(case))}
-
-
-def judge_reads(case: Case, title: str, text: str) -> bool:
-    """A revenue document names the company."""
-    names = COMPANY.get(_family(case).split("_")[0]) if _kind(case) == "revenue" else None
-    return names is None or re.search(rf"\b(?:{names})\b", f"{title}\n{text}", re.I) is not None
 
 
 def judge_value(case: Case, value: str) -> str | None:

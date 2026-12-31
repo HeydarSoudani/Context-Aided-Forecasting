@@ -7,8 +7,8 @@ step write (``write``): the files, in data_build/1_reference/<dataset>/. Each th
                        deviation (``row``). The stages after read the cases with these rows laid
                        over them (``apply``)
     cases/<case>.json  one file per case of reference.jsonl, to read by hand: the question, the decision,
-                       what the rules said, the judge's question, the timeline, and every passage the judge
-                       reads with its answer (``case_view``; the name: ``paths.case_name``).
+                       what the rules said, the judge's question, the timeline, and the passages the judge
+                       graded 2 or 3 with its answer (``case_view``; the name: ``paths.case_name``).
                        Which to read first: ``to_read`` of funnel.json
     funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner
                        from what this step returns: ``sections``)
@@ -25,6 +25,7 @@ from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.paths import case_name
 from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import Case, Reference
+from dataset_creation.shared.passages import below, to_read
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
 from utils.io import read_json
@@ -76,17 +77,17 @@ def row(case: Case) -> dict:
     a reader needs (the timeline, the judge's question, the passages: the case's file, ``case_view``).
 
         task2_excluded  None, or "reference/<reason>"
-        part            rules | judge: which of them found the expectations (None: nobody); filter: it took the case out
+        part            rules | judge: which of them found the expectations (None: nobody)
         llm             the model that worked on the case (None: none did, the rules decided or it waits for one)
         y, known        y in the form y_hat is compared in; the day the outcome became known
         t0, y_hat, deviation   of a case that passes, or waits for a person to confirm it: T0, the ``Reference`` (value, kind, holder, source,
                         date, doc_id, quote, probability), how y differs from it
         info            what the rules and the steps record: the source of the expectation, days and
-                        wrong days of the timeline, support, of a y_hat of the judge the documents that state it
-                        (``statements``, ``single_statement``) and what a person said (``y_hat_confirmed``), the dataset's own numbers
-        judge           when it read the case: its passages, grades and statements (``failed``: passages
-                        not read; ``near_miss``: hints (grade 2), nothing stated; ``outcome_reported_from``: the earliest passage that reports the
-                        outcome); for a case of the rules, ``vs_rules`` (days its view is the rules')
+                        wrong days of the timeline, support, where the chain of expectations comes from (``chain``: market, record or llm), of
+                        a y_hat of the judge the documents behind it (``statements``) and what a person said (``y_hat_confirmed``), the dataset's own numbers
+        judge           when it read the case: its documents, passages, grades (the best of a document) and statements (``failed``:
+                        passages not read; ``near_miss``: hints (grade 2), nothing stated; ``outcome_reported_from``: the day a second document
+                        reports the outcome; ``outcome_reported_once``: the day of the only one that does); for a case of the rules, ``vs_rules`` (days its view is the rules')
                         and its view at T0
     """
     info = {k: v for k, v in (case.meta.get("reference") or {}).items() if k not in READ_ONLY}
@@ -115,8 +116,10 @@ def case_view(case: Case, w: Work | None, passages: list, before: dict | None = 
                    expectations and of which kinds
         judge      the question and the answer form its passages are read for and, when it ran, what it found (as ``judge`` of the row)
         timeline   the prevailing expectation day by day: [date, value, support, wrong]
-        passages   what the judge read, by date: the document, the judge's answer on it and what came
-                   of it (``answer``: None when the judge did not run), the text
+        documents  the days and the number of the documents the judge reads (step passages)
+        passages   when the judge ran, those with a grade of 2 or 3, by date: the document and which part of it, the
+                   judge's answer on it and what came of it, the text
+        others     the other passages, by grade: their document only (shared/passages.py ``below``)
 
     ``w``: the case's ``Work``; None for a case that left at step prepare (no part after ``decision``). ``before``: its file of
     an earlier run, for a case whose result is kept (``Work.saved``): the same, with the present decision.
@@ -139,7 +142,10 @@ def case_view(case: Case, w: Work | None, passages: list, before: dict | None = 
                      "kinds": sorted({e.kind for e in r.expectations})}
     view["judge"] = own["judge"]
     view["timeline"] = timeline
-    view["passages"] = [p.shown(w.judge is not None) for p in sorted(passages, key=lambda p: p.date or "")]
+    view["documents"] = w.documents
+    if w.judge is not None:
+        view["passages"] = [p.shown() for p in sorted(filter(to_read, passages), key=lambda p: p.date or "")]
+        view["others"] = below(passages)
     return view
 
 
@@ -164,6 +170,7 @@ def sections(state: State) -> dict:
         "result": {
             "with_y_hat": len(kept),
             "by_part": dict(Counter(part[c.case_id] for c in kept)),
+            "by_chain": dict(Counter(c.meta["reference"]["chain"] for c in kept if "chain" in c.meta["reference"])),
             "kind": dict(Counter(c.reference.kind for c in kept).most_common()),
             "source": dict(Counter(c.reference.source for c in kept).most_common()),
             "days_t0_to_t1": quartiles([(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in kept if c.t1]),

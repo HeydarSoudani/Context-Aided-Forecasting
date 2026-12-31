@@ -22,7 +22,7 @@ polymarket (``--limit N``: N new questions, beside those of the runs before):
 
 Polymarket is the core of Task 2: a market says what was expected, every day. The existing datasets add other kinds of
 questions; it is fine when most of them leave Task 2.
-A run writes the files of its own source only. Run the stages reference and articles after it: the pool has the cases of both.
+A run writes the files of its own source only. Run the stages reference and articles after it: they take the cases of both.
 
 No news and no text of documents is fetched here: which days and which documents are needed is known once a case has a T0 (stage
 articles). The stage needs internet (on Snellius the ``staging`` partition): a service that does not answer is said, and the

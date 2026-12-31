@@ -49,7 +49,6 @@ from dataset_creation.stages.reference.contract import Expectation, Found, found
 from dataset_creation.stages.reference.markets import timeline
 from utils.normalize import shift
 
-QUESTION_FILTER = True   # some questions are about events nobody saw coming
 
 # The numeric answers in a unit their question does not name (else: ``values.declared_unit``).
 UNITS = {"worldreasoner/benchmark/q_finance_20260131_065_75efd641": 1e12}   # student loan debt: "1.8" (trillion dollars)
@@ -166,7 +165,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
             date=d, value=value, source="market", doc_id=f"polymarket/{slug}", kind="market", holder="Polymarket traders",
             quote=markets.quote(f"Polymarket ({slug})", d, listed, most=None if is_ladder else 4),
             probability=round(price, 4), y_probability=y_price, wrong=wrong))
-    return found(out, daily=True, **info)
+    return found(out, records=True, **info)
 
 
 def report(case: Case, t0: str, days: list, cfg: dict) -> dict:

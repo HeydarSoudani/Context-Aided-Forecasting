@@ -1,4 +1,4 @@
-"""Stage causes, step select: the causes found, put together, the causes K_c of a case. One call per case.
+"""Stage causes, step select: the causes found, put together, the causes K_c of a case. One call per case, more when it has many.
 
 The model gets every cause step extract found (C1, C2, ...), each with its quote. It puts together those that say
 the same and says of each group whether it explains the deviation: why y came true and not y_hat
@@ -16,6 +16,10 @@ A cause whose text names a day after T0 is marked (``after_t0``, dates.py): it s
 
 A cause one of whose quotes is of the dataset's own statement of why (``Work.annotated``; Dr-CiK) is marked
 ``annotated`` and comes first among those with its label. That can move another over ``max_causes``: ``moved_out`` counts them.
+
+A case with more than ``BATCH`` statements has them put together in batches first (``merge``): the same prompt, of whose answer
+only the groups count. The first statement of each group goes on, with the others (``Statement.same``), until at most ``BATCH`` are
+left or a round puts nothing together. The last call sees those and decides; the labels are its own.
 
 A case leaves Task 2 here only when the call on it failed (``judge_failed``: run again).
 """
@@ -35,6 +39,9 @@ from dataset_creation.stages.causes.work import State, Statement, Work, as_id
 PROMPT = prompts.single(Path(__file__).parent / "prompts" / "cause_selection")
 
 
+BATCH = 40   # statements in one call
+
+
 class Group(BaseModel):
     ids: list[str]
     reason: str | None = None
@@ -45,10 +52,51 @@ class Answer(BaseModel):
     groups: list[Group]
 
 
-def messages(w: Work) -> list[dict]:
+def candidates(w: Work) -> list[Statement]:
+    return w.found if w.shown is None else w.shown
+
+
+def messages(w: Work, statements: list[Statement] | None = None) -> list[dict]:
     return PROMPT.messages(
         question=w.miss.question, outcome=w.miss.happened, expected=w.miss.expected,
-        causes="\n".join(f'C{i}: {s.text}\n    Quote: "{s.evidence.quote}"' for i, s in enumerate(w.found, 1)))
+        causes="\n".join(f'C{i}: {s.text}\n    Quote: "{s.evidence.quote}"' for i, s in enumerate(candidates(w) if statements is None else statements, 1)))
+
+
+def grouped(statements: list[Statement], a: Answer) -> tuple[list[tuple[list[Statement], Group]], list[Statement]]:
+    """(the groups of the answer, each with its statements, the most specific first; the statements it leaves out)."""
+    left = {f"C{i}": s for i, s in enumerate(statements, 1)}
+    groups = []
+    for g in a.groups:
+        members = [left.pop(i) for i in dict.fromkeys(map(as_id, g.ids)) if i in left]
+        if members:
+            groups.append((members, g))
+    return groups, list(left.values())
+
+
+def whole(s: Statement) -> list[Statement]:
+    """A statement with those found the same in the rounds before."""
+    return [s, *(x for m in s.same for x in whole(m))]
+
+
+def merge(state: State) -> int:
+    """The rounds before the last call, for the cases with many statements; returns the calls. A batch whose call fails goes on as it is."""
+    n, todo = 0, [w for w in state.todo if len(w.found) > BATCH]
+    while todo:
+        batches = [(w, candidates(w)[i:i + BATCH]) for w in todo for i in range(0, len(candidates(w)), BATCH)]
+        answers = state.select_calls.run("select", batches, lambda b: messages(*b), Answer, label="select: merge")
+        n += len(batches)
+        shown: dict[int, list[Statement]] = {id(w): [] for w in todo}
+        for (w, batch), a in zip(batches, answers):
+            groups, left = grouped(batch, a) if a is not None else ([], batch)
+            for (first, *others), _ in groups:
+                first.same += others
+                shown[id(w)].append(first)
+            shown[id(w)] += left
+        again = [w for w in todo if BATCH < len(shown[id(w)]) < len(candidates(w))]
+        for w in todo:
+            w.shown = shown[id(w)]
+        todo = again
+    return n
 
 
 def sources(statements: list[Statement]) -> int:
@@ -58,13 +106,11 @@ def sources(statements: list[Statement]) -> int:
 
 
 def settle(w: Work, a: Answer, cfg: dict) -> None:
-    left = {f"C{i}": s for i, s in enumerate(w.found, 1)}
-    groups = []   # (its statements, the most specific first; yes | no | ""; the reason)
-    for g in sorted(a.groups, key=lambda g: g.explains_deviation != "yes"):   # stable: else as the model ranks them
-        members = [left.pop(i) for i in dict.fromkeys(map(as_id, g.ids)) if i in left]
-        if members:
-            groups.append((members, g.explains_deviation, (g.reason or "").strip()))
-    groups += [([s], "", "") for s in left.values()]   # those the answer leaves out
+    found, left = grouped(candidates(w), a)
+    # (its statements, the most specific first; yes | no | ""; the reason); stable: else as the model ranks them
+    groups = [([x for s in members for x in whole(s)], g.explains_deviation, (g.reason or "").strip())
+              for members, g in sorted(found, key=lambda x: x[1].explains_deviation != "yes")]
+    groups += [(whole(s), "", "") for s in left]   # those the answer leaves out
     limit, annotated = int(cfg["max_causes"]), [any(s.evidence.doc_id in w.annotated for s in members) for members, *_ in groups]
     labels = [explains for _, explains, _ in groups]   # in the order yes, no, "": an annotated cause stays with its label
     order = sorted(range(len(groups)), key=lambda i: (labels.index(labels[i]), not annotated[i]))
@@ -81,7 +127,7 @@ def settle(w: Work, a: Answer, cfg: dict) -> None:
 
 
 def run(state: State) -> None:
-    todo = state.todo
+    todo, merging = state.todo, merge(state)
     answers = state.select_calls.run("select", todo, messages, Answer)
     for w, a in zip(todo, answers):
         if a is None:
@@ -91,7 +137,7 @@ def run(state: State) -> None:
             settle(w, a, state.cfg)
     became = Counter("in a cause" if s.became.startswith("K") else s.became or "failed" for w in todo for s in w.found)
     causes = [c for w in state.todo for c in w.case.causes]
-    state.steps["select"] = {"cases": len(todo), "statements": dict(became.most_common()), "causes": len(causes),
+    state.steps["select"] = {"cases": len(todo), **({"calls_to_merge": merging} if merging else {}), "statements": dict(became.most_common()), "causes": len(causes),
                              "explains_deviation": dict(Counter(c.explains_deviation or NO_LABEL for c in causes).most_common()),
                              "named_a_day_after_t0": sum(bool(c.after_t0) for c in causes)}
     if any(w.annotated for w in todo):

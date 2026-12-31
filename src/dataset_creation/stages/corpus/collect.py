@@ -2,11 +2,11 @@
 checks (``all_judged``, ``in_window``) raise: what they find would be a fault of stage relevance, not of the case.
 """
 
-from dataset_creation.shared.pool.store import Texts, pool_index
+from dataset_creation.shared.pool.documents import Lookup
 from dataset_creation.pipeline import funnel
 from dataset_creation.schema import Case
 from dataset_creation.stages.corpus.work import State
-from dataset_creation.windows import before_t0
+from dataset_creation.windows import before_t0, days_between
 from utils.io import iter_jsonl
 
 
@@ -41,16 +41,17 @@ def run(ctx) -> State:
             all_judged(judged[case.case_id])
             kept.append(case)
     wanted = {i for case in kept for i in judged[case.case_id]["pool"]}
-    texts = Texts(pool_index(wanted))
-    missing = wanted - set(texts.index)
+    before, buffer = int(ran_with["days_before"]), int(ran_with["buffer_days"])
+    days = sorted({d for case in kept for d in days_between(*before_t0(case.t0, before, buffer))})
+    state.lookup = Lookup(ctx.read_documents(), wanted, days)
+    missing = [i for i in wanted if i not in state.lookup]
     if missing:
-        raise RuntimeError(f"{ctx.dataset}: {len(missing)} judged documents are not in the pool (it was built again): run relevance again")
+        raise RuntimeError(f"{ctx.dataset}: {len(missing)} judged documents are not stored (the articles were read again): run articles and relevance again")
     for i in sorted(wanted):
-        state.about[i] = {k: v for k, v in texts.row(i).items() if k != "content"}
-    texts.close()
+        state.about[i] = {k: v for k, v in state.lookup.row(i).items() if k != "content"}
     for case in kept:
         ids = judged[case.case_id]["pool"]
-        in_window(case, ids, state.about, int(ran_with["days_before"]), int(ran_with["buffer_days"]))
+        in_window(case, ids, state.about, before, buffer)
         state.docs[case.case_id] = sorted(ids, key=lambda i: (state.about[i]["date"] or "", i))
     state.steps["collect"] = {
         "cases": len(cases), "on_the_way_to_task2": len(state.eligible), "with_corpus": sum(map(bool, state.docs.values())),

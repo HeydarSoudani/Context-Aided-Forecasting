@@ -163,7 +163,7 @@ def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limi
         if name in registry.SHARED:
             own = registry.SOURCES[source] if name == "questions" else tuple(d for d in with_reference() if d not in failed)
             if name == "articles" and (left_out := [d for d in with_cases() if d not in own]):
-                console.say(f"    WARNING: the pool is built without {', '.join(left_out)}: run stage reference for them, then this again")
+                console.say(f"    WARNING: the articles are built without {', '.join(left_out)}: run stage reference for them, then this again")
             if not own:
                 raise RuntimeError("no dataset has a reference.jsonl: run stage reference first")
             shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit)
@@ -198,8 +198,8 @@ def report_failure(dataset: str, e: Exception) -> None:
 
 
 def check_pool(ctx: StageContext) -> None:
-    """For a stage that works on the pool: was it built for the dataset's present cases (else an error)? And for a dataset
-    that selects articles: does it reach as far as the stage reads (windows.py)?"""
+    """For a stage that reads the articles: did stage articles run for the dataset's present cases (else an error)? And for a dataset
+    that has news: do its days reach as far as the stage reads (windows.py)?"""
     if not funnel.uses_pool(ctx.stage):
         return
     funnel.check_pool(ctx.paths)

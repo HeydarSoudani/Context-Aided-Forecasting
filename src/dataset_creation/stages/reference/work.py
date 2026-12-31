@@ -18,12 +18,12 @@ class Work:
     known: str                       # the day the outcome became known
     rules: Found | None = None       # step rules: what the dataset's rules said (kept when the judge takes the case over)
     found: Found | None = None       # step rules, then the LLM steps: found, impossible or open
-    part: str = "rules"              # which of them said so: rules, filter or judge
+    part: str = "rules"              # which of them said so: rules or judge
     asked: tuple[str, str] | None = None   # step rules, of a case that needs an LLM: (the question, the answer form)
     saved: dict | None = None        # ... its row of an earlier run, when what an LLM found then is kept as it is
     held: bool = False               # ... it is over --limit: no LLM is asked about it in this run
     llm: str | None = None           # the model that worked on it in this run
-    filter: dict | None = None       # step filter: its answer
+    documents: dict | None = None    # step passages: the days and the number of the documents the judge reads
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
@@ -43,10 +43,9 @@ class Work:
 class State(StageState):
     hooks: Hooks
     docs: dict[str, Doc]             # the dataset's documents
-    articles: object = None          # step search: the articles found for the cases (shared.pool.store.Articles)
     todo: list[Work] = field(default_factory=list)      # step prepare
-    asked: list = field(default_factory=list)           # step passages: (the case, its passages) of those that wait for an LLM
-    passages: list = field(default_factory=list)        # ... all of them (judge.Passage), prepared also when no LLM runs
+    asked: list = field(default_factory=list)           # step passages: (the case, its passages) of those an LLM is asked about; none in a run without one
+    passages: list = field(default_factory=list)        # ... all of them (judge.Passage)
     calls: object = None             # the LLM calls (pipeline.llm_calls.LLMCalls); None in a run without an LLM
     judged: list[Work] = field(default_factory=list)    # step judge: the cases it read
     chosen: list[Work] = field(default_factory=list)    # step select: with a T0 and a y_hat

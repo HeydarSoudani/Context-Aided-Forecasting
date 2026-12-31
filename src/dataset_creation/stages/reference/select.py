@@ -1,44 +1,48 @@
 """Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
 every dataset, whether the rules or the judge found them (``run``; a case that is not found leaves Task 2
 here, with the dataset's reason, ``open``, ``waiting_for_llm``: it needs an LLM and none worked on it, or ``judge_failed``:
-open, and some of its passages were not read). A case whose result of an earlier run is kept (``Work.saved``) gets that.
+some of its passages were not read, and it is open or its chain too thin). A case whose result of an earlier run is kept
+(``Work.saved``) gets that.
 
-``days_of`` turns the expectations into a timeline of the prevailing expectation, one ``Day`` each:
-  daily        the expectation of the day as it is (a market's favourite);
-  statements   on each day with a statement, over those of the last ``view_days``: the answer most of
-               them give (options, names; a tie: none that day) or their median (numbers, dates; the
-               lower of the two middle ones: always a stated value).
-``pick`` takes T0 among the days the prevailing expectation was wrong (not y): the one it was held
-most strongly against y (``Day.against``), the latest of equal ones:
-  daily        the day the source gave y the lowest probability;
-  statements   the day it led y by the most statements; for numbers and dates, where nearly every
-               forecast differs from y, the latest day.
-A market is certain of a wrong favourite only when it held it: a day is taken when the favourite was wrong on it and on the
-days before it, ``wrong_days_in_a_row`` calendar days in all. One day's jump of a price is not what people expected.
-A dataset can also ask for a price the wrong favourite must have on T0 (``Found.min_favourite``; on the days before it, any
-clear favourite will do): T0 is then chosen among the days that have it.
+1. The chain (``chain``): one ``Day`` for every calendar day from the first expectation to ``min_gap_days`` before the outcome was
+known, with the favourite, its share and the share of y. Only here does it matter where the expectations come from:
+  records      (``Found.records``: a market's prices, a published forecast, a company's guidance) the newest one of the last
+               ``view_days`` is what was expected; the shares are its probabilities, or 1 and 0 when it gives none
+  statements   (of the judge) those of the last ``view_days``, one per document: the favourite is the answer most of them give, its
+               share how many of them do. Fewer than ``MIN_DOCUMENTS`` different documents are no view. Of numbers and dates,
+               where nearly every document has its own, it is their median (the lower of the two middle ones: always a stated
+               value), and its share those that miss y on the same side as it
+  A favourite has a share above ``CLEAR``; else the day has none. A share of documents is no probability: the case records which
+  chain it has (``info.chain``: market, record or llm).
+
+2. The decision (``pick``), the same for every chain. T0 is a day on which
+  - the favourite was wrong (not y), on that day and those before it, ``wrong_days_in_a_row`` in all: one day's jump of a price,
+    or one article, is not what people expected;
+  - its share was at least ``MIN_FAVOURITE`` (on the days before it, any favourite will do);
+  - it was at most ``days_before`` before the outcome was known.
+Of these, the day y had its lowest share, the latest of equal ones. y_hat is the favourite of that day, quoted from the newest
+source that states it, which can be from some days before T0. y only picks the day: a minority view cannot be picked, and when
+the favourite was never wrong there is no miss to explain. With a T0 the dataset fixes (Dr-CiK), that is the one day, over all the
+expectations up to it; the days in a row and ``days_before`` do not apply.
+
 Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
 (``Work.unit``), the spellings of one name in its fullest form (``values.group_names``); what was stated
 stays in ``Expectation.raw``. A day whose name may or may not be y (``values.names``: unclear) is not
 taken as T0: nobody can say it was wrong.
-y_hat is that day's expectation, quoted from its newest document. y only picks the day: a minority view
-cannot be picked, and when the prevailing expectation was never wrong there is no miss to explain. With
-a T0 the dataset fixes, that is the day, over all the statements up to it.
 
 Reasons when there is none:
   value_not_comparable          no expected value has the form of y
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
-  wrong_too_briefly             a market whose favourite was never wrong for ``wrong_days_in_a_row`` days in a row
-  t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known (not with a
-                                T0 the dataset fixes): too long before to say what made the difference
-  weak_favourite                on none of the days left had the wrong favourite the price the dataset asks for
-  no_prevailing_view            the sources are split on every day
-  no_majority_view              the dataset asks for a majority (``JUDGE_MAJORITY``: Dr-CiK) and no answer, or
-                                another one than the rules', has more than half of the judge's statements
-  expectation_right_throughout  the prevailing expectation was y on every day
+  too_few_documents             on no day did ``MIN_DOCUMENTS`` documents say what was expected
+  no_prevailing_view            no day has a favourite
+  expectation_right_throughout  the favourite was y on every day that has one
   name_unclear                  it was another name than y only on days its name may be y's
-How strong the expectation was is recorded, and how many documents state it: a y_hat of the judge that rests on one is
-marked ``single_statement``.
+  wrong_too_briefly             it was never wrong for ``wrong_days_in_a_row`` days in a row
+  t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known: too long before to
+                                say what made the difference
+  weak_favourite                on none of the days left had the wrong favourite a share of ``MIN_FAVOURITE``
+  no_majority_view              Dr-CiK (``JUDGE_MAJORITY``): the judge's statements do not give the y_hat of the rules by the same measure
+How strong the expectation was is recorded (``support``: the share), and how many documents are behind it (``statements``).
 
 The measure of the judge (``versus``): for every case the rules found and the judge read, whether the
 rules give a T0 or not, the days on which the judge's statements give the rules' expectation.
@@ -52,18 +56,25 @@ from dataset_creation.pipeline.context import WAITING
 from dataset_creation.stages.reference import report, values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found
 from dataset_creation.stages.reference.work import State
+from dataset_creation.windows import days_between
 from utils.normalize import shift
+
+CLEAR = 0.5           # a favourite with a higher share has more than all the other answers together
+MIN_FAVOURITE = 0.6   # the share of the wrong favourite on T0, whatever the source: that one at 0.53 does not come true is no surprise
+MIN_DOCUMENTS = 2     # so many different documents, at least, are what people expected; copies count as one
+THIN = ("too_few_documents", "no_prevailing_view", "weak_favourite")   # reasons that passages not read could change
 
 
 @dataclass
 class Day:
     date: str
-    value: str | None              # the prevailing expectation (None: none)
+    value: str | None              # the favourite (None: none)
     wrong: bool                    # it is not y
-    against: float                 # how strongly it was held against y (only compared within a case)
-    support: float | None          # its probability (daily), or its share of the statements
+    y_share: float                 # the share of y
+    support: float | None          # the share of the favourite
     expectation: Expectation       # the newest one that states it
-    statements: int = 1            # how many documents state it
+    statements: int = 1            # how many documents are behind it
+    thin: bool = False             # there is none because too few documents say anything
 
 
 def comparable(expectations: list[Expectation], answer: str, answer_type: str, options: list[str],
@@ -93,35 +104,46 @@ def comparable(expectations: list[Expectation], answer: str, answer_type: str, o
     return out
 
 
-def _view(stated: list[Expectation], day: str, answer_type: str, wrong) -> Day:
-    """The prevailing expectation over ``stated``, as of ``day``."""
+def _record(e: Expectation, day: str, wrong) -> Day:
+    """The view of ``day`` from the newest record."""
+    is_wrong = e.value is not None and (wrong(e.value) if e.wrong is None else e.wrong)
+    y_share = e.y_probability if e.y_probability is not None else 0.0 if is_wrong else 1.0
+    return Day(day, e.value, is_wrong, y_share, 1.0 if e.probability is None else e.probability, e)
+
+
+def _view(stated: list[Expectation], day: str, y: str, answer_type: str, wrong) -> Day:
+    """The view of ``day`` from the statements that count on it."""
+    newest = max(stated, key=lambda e: e.date)
+    right = [e for e in stated if not wrong(e.value)]
+    y_share = len(right) / len(stated)
+    if len({e.doc_id for e in stated}) < MIN_DOCUMENTS:
+        return Day(day, None, False, y_share, None, newest, thin=True)
     if answer_type in ("numeric", "timeframe"):
-        ranked = sorted((e.value for e in stated), key=float if answer_type == "numeric" else str)
-        value, against = ranked[(len(ranked) - 1) // 2], 0.0
+        key = float if answer_type == "numeric" else str
+        value = sorted((e.value for e in stated), key=key)[(len(stated) - 1) // 2]
+        own = right if not wrong(value) else [e for e in stated if wrong(e.value) and (key(e.value) < key(y)) == (key(value) < key(y))]
     else:
-        votes = Counter(e.value for e in stated).most_common(2)
-        value = None if len(votes) == 2 and votes[0][1] == votes[1][1] else votes[0][0]
-        against = float(votes[0][1] - sum(not wrong(e.value) for e in stated))
-    own = [e for e in stated if e.value == value] or stated
-    return Day(day, value, value is not None and wrong(value), against,
-               None if value is None else len(own) / len(stated),
-               max(own, key=lambda e: (e.date, e.probability or 0)), len({e.doc_id for e in own}))
+        value = Counter(e.value for e in stated).most_common(1)[0][0]
+        own = [e for e in stated if e.value == value]
+    share = len(own) / len(stated)
+    if share <= CLEAR:
+        return Day(day, None, False, y_share, None, newest)
+    return Day(day, value, wrong(value), y_share, share, max((e for e in own if e.value == value), key=lambda e: e.date), len({e.doc_id for e in own}))
 
 
-def days_of(found: Found, answer_type: str, wrong, cfg: dict, fixed: str | None = None) -> list[Day]:
-    """``wrong(value)``: the value is not y."""
-    es = sorted(found.expectations, key=lambda e: e.date)
-    if found.daily:
-        days = [Day(e.date, e.value, e.value is not None and (wrong(e.value) if e.wrong is None else e.wrong),
-                    -(e.y_probability or 0.0), e.probability, e) for e in es]
-        return days if fixed is None else [d for d in days if d.date <= fixed][-1:]
-    es = [e for e in es if e.value is not None]
-    if fixed is not None:
-        es = [e for e in es if e.date <= fixed]
-        return [_view(es, fixed, answer_type, wrong)] if es else []
-    view = int(cfg["view_days"])
-    return [_view([e for e in es if shift(t, -view) <= e.date <= t], t, answer_type, wrong)
-            for t in sorted({e.date for e in es})]
+def chain(found: Found, y: str, answer_type: str, wrong, cfg: dict, last: str, fixed: str | None = None) -> list[Day]:
+    """What was expected on every day up to ``last`` (``fixed``: on that day only, over all the expectations up to it); a day with
+    nothing in its last ``view_days`` is left out. ``wrong(value)``: the value is not y."""
+    es = sorted((e for e in found.expectations if e.date <= (fixed or last) and (found.records or e.value is not None)), key=lambda e: e.date)
+    if not es:
+        return []
+    dates, out = [e.date for e in es], []
+    for day in [fixed] if fixed else days_between(dates[0], last):
+        first = 0 if fixed else bisect.bisect_left(dates, shift(day, -int(cfg["view_days"])))
+        now = es[first:bisect.bisect_right(dates, day)]
+        if now:
+            out.append(_record(now[-1], day, wrong) if found.records else _view(now, day, y, answer_type, wrong))
+    return out
 
 
 def held(days: list[Day], n: int) -> list[Day]:
@@ -141,13 +163,11 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     es = comparable(found.expectations, answer, answer_type, options, unit)
     if not es:
         return None, [], "value_not_comparable"
-    if fixed is None:
-        es = [e for e in es if e.date <= shift(known, -int(cfg["min_gap_days"]))]
-    days = days_of(Found(found.status, es, found.daily), answer_type, wrong, cfg, fixed) if es else []
+    days = chain(Found(found.status, es, found.records), y, answer_type, wrong, cfg, shift(known, -int(cfg["min_gap_days"])), fixed)
     if not days:
         return None, [], "no_valid_t0"
     if all(d.value is None for d in days):
-        return None, days, "no_prevailing_view"
+        return None, days, "too_few_documents" if all(d.thin for d in days) else "no_prevailing_view"
     against = [d for d in days if d.wrong]
     if answer_type == "entity":
         clear = [d for d in against if values.names(y, d.value) != values.UNCLEAR]
@@ -157,17 +177,16 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     if not against:
         return None, days, "expectation_right_throughout"
     if fixed is None:
-        if found.daily and any(e.kind == "market" for e in es):
-            against = held(against, int(cfg["wrong_days_in_a_row"]))
-            if not against:
-                return None, days, "wrong_too_briefly"
+        against = held(against, int(cfg["wrong_days_in_a_row"]))
+        if not against:
+            return None, days, "wrong_too_briefly"
         against = [d for d in against if d.date >= earliest]
         if not against:
             return None, days, "t0_too_early"
-        against = [d for d in against if (d.support or 0.0) >= found.min_favourite]
-        if not against:
-            return None, days, "weak_favourite"
-    return max(against, key=lambda d: (d.against, d.date)), days, None
+    against = [d for d in against if d.support >= MIN_FAVOURITE]
+    if not against:
+        return None, days, "weak_favourite"
+    return max(against, key=lambda d: (-d.y_share, d.date)), days, None
 
 
 def judge_view(w, t0: str, cfg: dict, fixed: bool = False) -> tuple[str | None, int]:
@@ -199,13 +218,12 @@ def versus(w, cfg: dict, fixed: str | None) -> dict | None:
     return {"days": n, "agree": agree} if n else None
 
 
-def has_majority(w) -> bool:
-    """Do more than half of the judge's statements say the same, for a case the rules found what they say?"""
-    said = Counter(e.value for e in w.judge.expectations)
-    if not said:
-        return False
-    value, n = said.most_common(1)[0]
-    return 2 * n > said.total() and (w.part != "rules" or all(e.value == value for e in w.found.expectations))
+def confirmed_by_judge(w, cfg: dict, fixed: str) -> bool:
+    """Do the judge's statements give the y_hat of a case the rules found, with as many documents and as large a share as a y_hat of
+    their own would need?"""
+    _, days, _ = pick(Found(FOUND, w.judge.expectations), w.y, w.case.answer, *w.framing, w.known, cfg, fixed, w.unit)
+    d = days[-1] if days else None
+    return d is not None and d.value is not None and d.support >= MIN_FAVOURITE and all(e.value == d.value for e in w.found.expectations)
 
 
 def run(state: State) -> None:
@@ -219,8 +237,6 @@ def run(state: State) -> None:
         # what the stage records of the case (report.row, report.case_view); the judge's own findings go under "judge"
         info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part,
                                          **w.rules.info, "y": w.y, "known": w.known, "llm": w.llm}
-        if w.filter:
-            info["filter"] = w.filter
         if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
             info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
         if w.unit != 1:
@@ -245,11 +261,11 @@ def run(state: State) -> None:
                 info["judge"]["vs_rules"] = seen
         if hooks.JUDGE_MAJORITY and w.judge is not None:
             info["judge"]["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
-            if not has_majority(w):   # some passages not read: they may have made one
+            if w.part == "rules" and not confirmed_by_judge(w, cfg, fixed):   # some passages not read: they may have
                 state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
                 continue
         if w.day is None:
-            state.exclude(case, reason)
+            state.exclude(case, "judge_failed" if reason in THIN and r.info.get("failed") else reason)
             continue
         case.t0 = fixed or w.day.date
         state.chosen.append(w)

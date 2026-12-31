@@ -45,43 +45,35 @@ defaults:
     unchecked: false       # true: also use the questions drawn from Polymarket that nobody has checked yet
                            #   (src/dataset_creation/annotations/questions/question_checks/polymarket.yaml), for a trial only
 
-  # ── news: the articles of forecast-news, and the search among them (src/dataset_creation/external/news_search.py) ──
-  # Stage articles downloads the days of the cases with a T0 and takes every usable one before it. The search, by topic, is for the judge of stage reference and
-  # for the articles on the outcome (stage causes). The same for all datasets; a dataset only sets `use`
+  # ── news: which articles of forecast-news are usable (src/dataset_creation/external/news.py) ──
+  # The documents of a case are its own and every usable article of its days, in every stage: no search, no maximum
+  # (src/dataset_creation/shared/pool/documents.py). The same for all datasets; a dataset only sets `use`
   news:
     use: true                   # false: the dataset has its own documents only
     english_min_prob: 0.8       # usable: fastText lid.176 P(English) ...
     min_words: 50               # ... and at least so many words
-    per_case_per_month: 100     # search: best BM25 articles a case keeps per month of its days
-    score_words: 400            # search: words of an article (after its title) that BM25 scores
-    workers: 4                  # search: months at once (memory: up to ~15 GB each)
+    workers: 4                  # days read at once
 
   # ── reference (stage 1): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
   reference:
-    # the passages the judge reads (the LLM, of the cases the rules leave open): the case's own, and the articles step search found
-    own_roles: [supporting, unlabelled, distractor]   # never outcome
-    # dated from days_before before the outcome was known (own documents: no lower bound) ...
+    # the documents the judge reads (the LLM, of the cases the rules leave open): all of the case from days_before before the
+    # outcome was known ...
     buffer_days: 2         # ... to buffer_days before it
-    min_cues: 1            # expectation words (expected, forecast, consensus, odds, ...) a candidate needs
-    max_own_docs: 20       # per case: own documents read (supporting first, newest first) ...
-    max_corpus_docs: 20    # ... and articles (best BM25 first, raised for an expectation word near the question's words):
-    recent_share: 0.5      #   this share of them from the last recent_days before the outcome (previews), the rest from all the days
-    recent_days: 10
-    max_doc_chars: 5000    # the excerpt the judge reads
+    own_roles: [supporting, unlabelled, distractor]   # of its own documents these; never outcome
     outcome_max_days_before: null   # a passage that reports the outcome longer before it was known is about an
     #                                 earlier event (null: no limit). Only for questions whose dataset gives no first
     #                                 day the outcome can be reported (earliest_outcome of its reference.py)
-    # step search: the time to fetch the text of the own documents a release names by URL only (the options: articles.texts)
+    # step documents: the time to fetch the text of the own documents a release names by URL only (the options: articles.texts)
     texts:
       max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
-      reserve_minutes: 180   #   time left minus this reserve: the search still runs after it
+      reserve_minutes: 180   #   time left minus this reserve: the steps after it still run
     # step rules
     unconfirmed_matches: false   # true: also use the market matches nobody has confirmed yet
     #                              (src/dataset_creation/annotations/reference/market_matches/<dataset>.yaml), for a trial only
     # step select
-    wrong_days_in_a_row: 3 # a market: its clear favourite was wrong on T0 and on the days before it, so many in all
-    view_days: 30          # the prevailing expectation on a day, when single sources state it: over the statements of the last view_days
+    wrong_days_in_a_row: 3 # the favourite was wrong on T0 and on the days before it, so many in all; every source
+    view_days: 30          # how long a source counts: the documents of the last view_days, or the last price or record of them
     min_gap_days: 2        # days from T0 to the day the outcome was known, at least (no leaked outcome)
     # y against y_hat (steps select and check)
     min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
@@ -95,19 +87,13 @@ defaults:
   # Step texts (the text of documents a release names by URL only) has one time budget for all datasets
   articles:
     max_hours: 20          # at most; null = no limit. Inside a Slurm job never more than the job's
-    reserve_minutes: 360   #   time left minus this reserve: the search and the pool still run after it
+    reserve_minutes: 360   #   time left minus this reserve: the articles are still stored after it
 
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
-    # the passages step extract reads: the case's own documents and the articles on its outcome (stage articles), dated
-    # from the day the outcome was known; articles: up to days_after later (--days-after of build_dataset.py)
-    max_own_docs: 10       # per case: own documents (outcome documents first) ...
-    max_corpus_docs: 20    # ... and articles:
-    early_share: 0.5       #   this share of them from the first early_days, the rest from the whole span
-    early_days: 7
-    max_doc_chars: 5000    # the excerpt the model reads
-    select_llm:            # over `llm`, for step select (one call per case):
+    # step extract reads all documents of the case from the day the outcome was known to days_after later (--days-after)
+    select_llm:            # over `llm`, for step select (one call per case, more when it has many causes):
       max_tokens: 6000     #   every group of statements with its verdict
     develop_llm: {}        # over `llm`, for step develop (one short call per case)
     link_llm:              # over `llm`, for step link (one call per case with annotated events):
@@ -117,12 +103,9 @@ defaults:
   # ── relevance (stage 4) ─────────────────────────────────────────────────────
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
-    # the documents judged: the case's own and every article of the pool available
+    # the documents judged: the case's own and every usable article available
     # from T0 - days_before (--days-before of build_dataset.py) ...
     buffer_days: 2         # ... to T0 - buffer_days, the end of the corpus (availability = max(published, crawled); schema.Doc.available)
-    max_doc_chars: 5000    # the excerpt the judge reads
-    max_pairs_per_case: 5000   # stops before any LLM call when a case has more pairs of a target and a document: what to
-    #                            judge of a corpus chosen by date is not decided yet (stages/relevance/prepare.py)
 
   # ── corpus (stage 5): the documents stage relevance judged, per case (src/dataset_creation/stages/corpus/); no options
   corpus: {}
@@ -182,7 +165,6 @@ datasets:
       use: false           # synthetic documents and a synthetic world: real news does not fit
     reference:             # own documents only, T0 fixed at the forecast date (datasets/drcik/reference.py)
       own_roles: [distractor]   # the in-world forecasts are in its distractor documents
-      max_own_docs: 40
 
   forecast_dojo:
     splits: [train, eval]    # the release's own: 1,338 and 230 events

@@ -1,11 +1,9 @@
 """Leads: what a dataset's own annotations say about a case, in one form for every stage.
 
-A lead is a pointer, never a proof: a y_hat or a cause still needs its quote, a development its gold document. What comes
+A lead is a pointer, never a proof: a cause still needs its quote, a development its gold document. What comes
 of a lead carries a mark (``annotated``), so that results can be told with and without the annotations.
 
   kind          what it is                                      used by
-  expectation   a sentence on what was expected, and its        stage reference: these documents are read first
-                articles                                        (candidates.py). The judge is not told
   cause         the dataset's own statement of why              stage causes, step select: a cause quoted from it is
                                                                 marked ``annotated`` and put before the others
   event         a dated event the dataset ties to the outcome   stage causes, step link: a development of the cause it
@@ -27,7 +25,7 @@ from dataset_creation.shared.text import title_key
 from dataset_creation.schema import Case
 from utils.normalize import shift
 
-EXPECTATION, CAUSE, EVENT = KINDS = ("expectation", "cause", "event")
+CAUSE, EVENT = KINDS = ("cause", "event")
 MIN_TITLE_WORDS = 4   # a shorter title ("Weekly column") does not tell an article from another
 
 

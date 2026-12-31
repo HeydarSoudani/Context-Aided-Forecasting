@@ -22,12 +22,12 @@ src/
 │   │                        contract.py (what a dataset provides for it), report.py (what it prints and writes)
 │   ├── datasets/<name>/     one package per source dataset, one part per stage: questions.py (download, load),
 │   │                        complete.py and its helpers, texts.py (withheld text), reference.py (its rules and judge), causes.py
-│   ├── shared/              what several stages use: pool/ (the pool of articles, read: store.py its files and texts, documents.py
-│   │                        the documents of a case between two days), text.py (words, copies, excerpts), passages.py,
+│   ├── shared/              what several stages use: pool/ (the articles: store.py their files, a day at a time, documents.py
+│   │                        the documents of a case between two days), text.py (words, copies), passages.py (texts in parts),
 │   │                        leads.py (the datasets' own annotations)
 │   ├── annotations/         no code: what is decided or checked by hand, per stage that uses it (tracked by git). questions/: question_checks/,
 │   │                        article_dates/; reference/: market_matches/, y_hat_checks/, earnings_dates/; human/: <name>.jsonl, people's answers
-│   └── external/            what is fetched from outside the releases: forecast_news.py, news_search.py (by topic), lookup.py (by URL), language.py,
+│   └── external/            what is fetched from outside the releases: forecast_news.py, news.py (which articles are usable), lookup.py (by URL), language.py,
 │                            expectations/ (Polymarket, Kalshi, EIA, Cleveland Fed), recovery/ (web pages named by URL only)
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests

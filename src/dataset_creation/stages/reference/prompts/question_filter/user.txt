@@ -1,3 +1,0 @@
-Question: $question
-
-Could an expectation have existed? Output only the JSON object.

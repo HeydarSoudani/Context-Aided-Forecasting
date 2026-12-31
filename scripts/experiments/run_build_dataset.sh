@@ -23,14 +23,14 @@
 # (from DRA_Uncertainty's vLLM venv, CAF_VLLM_PYTHON), with api they call a hosted model from staging.
 # Time, CPUs and memory follow from the stage (override PARTITION, TIME, CPUS, MEM, GPUS the same way):
 #   questions 10 h   8 CPUs  32 GB   the releases, and the prices and forecasts that say what was expected
-#   articles 26 h   32 CPUs  84 GB   downloads the news, fetches the text the releases withhold (step texts), then news.workers
-#                                    months of forecast-news in memory at once. The fetching stops 6 hours before the job's time
-#                                    limit (articles.reserve_minutes, or after articles.max_hours of the config), so the pool is always
-#                                    built; it is resumable: a run that stopped there is simply run again
+#   articles 26 h   32 CPUs  84 GB   downloads the news, fetches the text the releases withhold (step texts), then reads news.workers
+#                                    days of forecast-news at once. The fetching stops 6 hours before the job's time
+#                                    limit (articles.reserve_minutes, or after articles.max_hours of the config), so the articles are always
+#                                    stored; it is resumable: a run that stopped there is simply run again
 #   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU.
 #                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
 #                                    once grow with them (--llm-workers 0 = auto)
-#   reference without BACKEND: 14 h, 32 CPUs, 84 GB (downloads, texts and search; its fetching: reference.texts of the config), of a
+#   reference without BACKEND: 14 h, 32 CPUs, 84 GB (downloads, texts and articles; its fetching: reference.texts of the config), of a
 #                                    dataset that is a market itself (polymarket, forecast_dojo): 2 h, 8 CPUs, 16 GB
 #   corpus, human    2 h    8 CPUs  16 GB
 # A run that includes questions and articles (STAGE=all, questions:articles) gets the larger of each. With BACKEND=vllm a range
@@ -54,7 +54,7 @@ BACKEND=${BACKEND-}                        # empty = rules only, no LLM (--llm-b
 WORKERS=${WORKERS-}                        # LLM calls at once: --llm-workers (empty = 0 = auto)
 MAX_CAUSES=${MAX_CAUSES-}                  # stage causes: --max-causes (empty = the default of build_dataset.py)
 MAX_DEVELOPMENTS=${MAX_DEVELOPMENTS-}      # stage causes: --max-developments (the same)
-DAYS_BEFORE=${DAYS_BEFORE-}                # every stage: --days-before (the same); the stages after articles: not more than the pool was built with
+DAYS_BEFORE=${DAYS_BEFORE-}                # every stage: --days-before (the same); the stages after articles: not more than stage articles ran with
 DAYS_AFTER=${DAYS_AFTER-}                  # every stage: --days-after (the same)
 HUMAN_CASES=${HUMAN_CASES-}                # stage human: --human-cases, --human-pairs, --human-articles (the same). The page people answer on
 HUMAN_PAIRS=${HUMAN_PAIRS-}                #   (python -m dataset_creation.stages.human) is for your own computer, not for the cluster

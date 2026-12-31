@@ -1,10 +1,9 @@
 """Companies' own revenue guidance for the current quarter, quoted from the documents of ReFoRM's cases.
 
 Nvidia, Meta and Amazon give a figure or a range for the next quarter with every report; reports, call
-transcripts, filings and news repeat it. One pass over ReFoRM's own documents and the articles stage reference found for its
-cases (stages/reference/search.py) finds the sentences in documents that name the company in their title, in a form only guidance has: a range of
+transcripts, filings and news repeat it. One pass over ReFoRM's own documents finds the sentences in documents that name the company in their title, in a form only guidance has: a range of
 total revenue (Meta, Amazon), "$X billion, plus or minus 2%" (Nvidia). Revenue of a part of the company
-or of a full year is left out. The result is kept while these files stay the same (1_reference/reform/guidance.json).
+or of a full year is left out. The result is kept while their file stays the same (1_reference/reform/guidance.json).
 A single article can be wrong or late: ``of_quarter`` takes the range most documents give.
 
 Guidance is given with the results of the quarter before, some 85 to 110 days before those it is about. With fewer
@@ -16,9 +15,8 @@ from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
 
-from dataset_creation.external.lookup import text_key
 from dataset_creation.schema import Doc
-from dataset_creation.shared.pool.store import own_documents_file, search_dir, search_files
+from dataset_creation.shared.pool.store import own_documents_file, reference_dir
 from utils.io import file_signature, iter_jsonl, read_json, write_json
 
 COMPANIES = {"NVDA": re.compile(r"nvidia|nvda", re.I), "META": re.compile(r"\bmeta\b(?! materials)|facebook", re.I),
@@ -54,36 +52,22 @@ def _find(text: str, company: str) -> dict | None:
     return None
 
 
-def _documents():
-    """(id, day, title, text) of ReFoRM's own documents, then of the articles found for its cases that are no copy of one."""
-    seen = set()
-    for raw in iter_jsonl(own_documents_file("reform")):
-        doc = Doc(**raw)
-        seen.add(text_key(doc.text))
-        yield doc.doc_id, doc.available, doc.title, doc.text
-    for path in search_files("reform"):
-        for row in iter_jsonl(path):
-            key = text_key(row["content"])
-            if key not in seen:
-                seen.add(key)
-                yield row["id"], row["date"], row["title"], row["content"]
-
-
 def _scan() -> list[dict]:
     out = []
-    for doc_id, day, title, text in _documents():
+    for doc in (Doc(**raw) for raw in iter_jsonl(own_documents_file("reform"))):
         for company, name in COMPANIES.items():
-            hit = _find(text, company) if day and name.search(title or "") else None
+            hit = _find(doc.text, company) if doc.available and name.search(doc.title or "") else None
             if hit:
-                out.append({"company": company, "date": day, "doc_id": doc_id, "title": title, **hit})
+                out.append({"company": company, "date": doc.available, "doc_id": doc.doc_id, "title": doc.title, **hit})
     return sorted(out, key=lambda r: (r["company"], r["date"], r["doc_id"]))
 
 
 @lru_cache(maxsize=1)
 def statements() -> list[dict]:
     """Every guidance statement: {company, date, doc_id, title, low, high (in billions), quarter, quote}."""
-    files = {f.name: file_signature(f) for f in (own_documents_file("reform"), *search_files("reform")) if f.is_file()}
-    path = search_dir("reform").parent / "guidance.json"
+    own = own_documents_file("reform")
+    files = {own.name: file_signature(own)} if own.is_file() else {}
+    path = reference_dir("reform") / "guidance.json"
     kept = read_json(path) if path.is_file() else {}
     if kept.get("files") != files:
         kept = {"files": files, "statements": _scan() if files else []}

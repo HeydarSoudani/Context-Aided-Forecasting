@@ -12,12 +12,11 @@ in order; the one list of them is dataset_creation/registry.py.
 
 questions retrieves and labels the questions of one source (--source), with the prices and forecasts that say what was expected;
 reference keeps those whose y_hat and T0 are certain, by rule from these dated records; for a case no rule covers, an LLM looks for y_hat in the news (--llm-backend none: it waits for one);
-articles takes the cases with a T0 of every dataset reference has run for, downloads their news and the text of their documents, and builds
-their corpora: run it again after reference. questions and articles need internet and work on several datasets at once, each as a fixed sequence of numbered steps; --dataset is for the later stages.
+articles takes the cases with a T0 of every dataset reference has run for, downloads and stores their news and the text of their documents: run it again after reference. questions and articles need internet and work on several datasets at once, each as a fixed sequence of numbered steps; --dataset is for the later stages.
 data_build/ has one folder per stage, numbered in run order (0_questions, 1_reference, 2_articles, ...).
 --days-before and --days-after say which days of a case every stage reads (dataset_creation/windows.py). The stages
-after articles can read fewer than the pool was built with, never more. Before T0 a case has every
-usable article of these days (by date only, no topic): fewer days, a smaller corpus.
+after articles can read fewer days than that stage ran with, never more. A stage reads every
+usable article of its days (by date only, no topic and no maximum): fewer days, fewer documents and LLM calls.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
 (questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
 sample to read by hand (sample.jsonl; stage reference: one file per case, cases/), and its counts and config (funnel.json); stage articles,

@@ -10,6 +10,7 @@ from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import NO_LABEL, ORIGINS, Case
+from dataset_creation.shared.passages import below, to_read
 from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
@@ -44,21 +45,22 @@ def apply(case: Case, row: dict) -> None:
 
 
 def _shown(p: Pair) -> dict:
-    """A document as it was judged; without its text when it is about something else (a 0), as most are."""
-    out = {"doc_id": p.doc_id, "date": p.date, "source": p.source, "title": p.title, "copies": p.copies, "used": p.used or None,
-            "answer": p.answer.model_dump() if p.answer else None}
-    return out if p.answer and p.answer.grade == 0 else {**out, "text": p.text}
+    """A document as it was judged; of a long one the part its grade is of."""
+    return {"place": p.place, "doc_id": p.doc_id, "date": p.date, "source": p.source, "title": p.title, "copies": p.copies, "used": p.used or None,
+            "answer": p.answer.model_dump(), "text": p.text}
 
 
 def case_view(w: Work) -> dict:
-    """cases/<case>.json: the question and T0, the exclusion, and per target its documents, best grade first."""
+    """cases/<case>.json: the question and T0, the exclusion, and per target its documents with a grade of 2 or 3, best first; the ``others``
+    are named by grade (shared/passages.py ``below``)."""
+    of_target = {t.target_id: [p for p in w.pairs if p.target.target_id == t.target_id] for t in w.case.targets()}
     r = row(w)
     return {
         "case": {"case_id": w.case.case_id, "question": w.case.question, "t0": w.case.t0},
         "decision": {"task2_excluded": w.case.task2_excluded, **r["info"]},
         "targets": [{"target_id": t.target_id, "origin": t.origin, "text": t.text, "gold": r["gold"][t.target_id],
-                     "documents": [_shown(p) for p in sorted((p for p in w.pairs if p.target == t),
-                                                             key=lambda p: -(p.answer.grade if p.answer else -1))]}
+                     "documents": [_shown(p) for p in sorted(filter(to_read, of_target[t.target_id]), key=lambda p: -p.answer.grade)],
+                     "others": below(of_target[t.target_id])}
                     for t in w.case.targets()]}
 
 

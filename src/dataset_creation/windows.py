@@ -2,14 +2,16 @@
 of build_dataset.py), each counted from a day of the case. ``known`` is the day the outcome became known (stage
 reference), T0 the day of the forecast.
 
-    reference   known - before      ..  shortly before known    where the judge looks for y_hat; T0 is not before it
-    articles    T0 - before         ..  T0 - buffer_days  the corpus of the case: every article of these days
-                known               ..  known + after     what stage causes reads, chosen by topic
-    causes      known               ..  known + after     (annotated events: T0 - before .. T0)
-    relevance   T0 - before         ..  T0 - buffer_days  the same days as the corpus
+The documents of a case are one group, chosen by date only (shared/pool/documents.py): its own and every usable article from
+known - 2 x before to known + after (``Days.group``). Each stage reads all of those of its days:
 
-T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``). Each stage downloads the
-forecast-news days it reads: articles those of the cases with a T0, reference those of its judge. The pool records its two numbers (manifest.json, ``days``); ``check``
+    reference   known - before      ..  known - buffer_days    where the judge looks for y_hat; T0 is not before it
+    causes      known               ..  known + after          why the outcome came about; the only one that may read what reports it
+    relevance   T0 - before         ..  T0 - buffer_days       the corpus of the case
+
+T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``), so the corpus begins at most
+2 x ``before`` days before it. Each stage downloads the forecast-news days it needs: reference those of the cases it asks an LLM
+about, articles those of causes and relevance for the cases with a T0. The manifest of stage articles records the two numbers; ``check``
 compares those of a later stage with them.
 """
 
@@ -42,6 +44,10 @@ class Days:
         both = self.as_dict()
         return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
 
+    def group(self, known: str) -> tuple[str, str]:
+        """The days of all documents of a case: no stage reads an article of another day."""
+        return shift(known, -2 * self.before), shift(known, self.after)
+
     def after_outcome(self, known: str) -> tuple[str, str]:
         """The days stage causes reads."""
         return known, shift(known, self.after)
@@ -53,22 +59,27 @@ def days_between(first: str, last: str) -> list[str]:
     return [(a + timedelta(n)).isoformat() for n in range((b - a).days + 1)]
 
 
+def before_known(known: str, days_before: int, buffer_days: int) -> tuple[str, str]:
+    """The days stage reference reads (both count)."""
+    return shift(known, -int(days_before)), shift(known, -int(buffer_days))
+
+
 def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
     """The first and the last day of the corpus of a case (both count)."""
     return shift(t0, -int(days_before)), shift(t0, -int(buffer_days))
 
 
 def check(stage: str, section: dict, built: dict | None) -> str:
-    """Does the pool hold what the stage wants to read? Raises when it wants more days than the pool was built with;
-    returns a warning when it wants fewer (a small test), else "". ``built``: ``days`` of the pool's manifest."""
+    """Are the articles of the days the stage wants to read here? Raises when it wants more days than stage articles ran with;
+    returns a warning when it wants fewer (a small test), else "". ``built``: ``days`` of the manifest of stage articles."""
     name = READS.get(stage)
     if name is None:
         return ""
     if not built:
-        raise RuntimeError("the pool does not say which days it was built with: run stage articles again")
+        raise RuntimeError("stage articles does not say which days it ran with: run stage articles again")
     wanted, have = int(section[name]), int(built[name])
     flag = f"--{name.replace('_', '-')}"
     if wanted > have:
-        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but the pool was built with {have}: run stage articles with "
+        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but stage articles ran with {have}: run stage articles with "
                            f"{flag} {wanted} first, or this stage with {flag} {have}")
-    return f"{flag} {wanted} is less than the {have} the pool was built with" if wanted < have else ""
+    return f"{flag} {wanted} is less than the {have} stage articles ran with" if wanted < have else ""

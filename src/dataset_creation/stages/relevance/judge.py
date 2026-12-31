@@ -7,6 +7,7 @@ a statement.
   2 partly      reports a part of it, something more general, or that it may happen
   3 reported    reports it, even if only in one sentence
 
+A long document is judged in parts, and has the best of their answers (``of_documents``).
 Only a 3 whose quote is in the text makes a gold document. The calls are many, so the answer is short: the grade, and
 the quote only with a 3; no reason. The judge sees the question (what the target refers
 to), the target and the document. It does not see y, y_hat, whether the target is a cause or a development, or, of
@@ -24,6 +25,7 @@ from pydantic import BaseModel
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.state import by_grade
+from dataset_creation.shared.passages import best_of_each
 from dataset_creation.stages.relevance.work import Pair, State
 
 PROMPT = prompts.single(Path(__file__).parent / "prompts" / "judge")
@@ -47,21 +49,28 @@ def used(p: Pair) -> str:
     return "gold" if p.has(p.answer.quote) else "quote_missing"
 
 
+def of_documents(pairs: list[Pair]) -> list[Pair]:
+    """One pair per target and document: of its parts the one that is gold, else one whose call failed (it may be), else the best grade."""
+    return best_of_each(pairs, lambda p: (p.used == "gold", p.used == "failed", p.answer.grade if p.answer else 0),
+                        lambda p: (p.target.target_id, p.doc_id))
+
+
 def run(state: State) -> None:
     state.calls = LLMCalls(state.ctx, state.ctx.cfg["llm"])
-    pairs = [p for w in state.works for p in w.pairs]
     same: dict[tuple, list[Pair]] = {}   # the pairs of one case with the same statement and document: one call
     for w in state.works:
         for p in w.pairs:
-            same.setdefault((w.case.case_id, w.case.question, p.target.text, p.doc_id), []).append(p)
-    todo = [(question, group) for (_, question, _, _), group in same.items()]
+            same.setdefault((w.case.case_id, w.case.question, p.target.text, p.place), []).append(p)
+    todo = [(question, group) for (_, question, *_), group in same.items()]
     for (_, group), answer in zip(todo, state.calls.run("judge", todo, lambda x: messages(x[0], x[1][0]), Answer)):
         for p in group:
             p.answer = answer
             p.used = used(p)
     for w in state.works:
+        w.pairs = of_documents(w.pairs)
         if w.failed and w.pre_t0 != "gold":
             state.exclude(w.case, "judge_failed")
+    pairs = [p for w in state.works for p in w.pairs]
     state.steps["judge"] = {
         "pairs": len(pairs), "calls": len(todo),
         "grades": by_grade(p.answer for p in pairs),
