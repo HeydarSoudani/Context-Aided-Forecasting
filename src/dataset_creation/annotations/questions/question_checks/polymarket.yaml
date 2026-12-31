@@ -508,3 +508,103 @@
   same_event: false
   why: The voters of the award chose another film
   checked_by: claude
+
+- case: polymarket/events/32437
+  question: Megaquake by August 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-07-27'
+  closed: '2025-07-30'
+  explainable: false
+  why: 'An earthquake: its time is random'
+  checked_by: claude
+
+- case: polymarket/events/146818
+  question: Will sports prediction markets be banned in any U.S. state by March 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-15'
+  closed: '2026-02-03'
+  explainable: true
+  why: A court or a state regulator decided on it
+  checked_by: claude
+
+- case: polymarket/events/112202
+  question: Okbet Arena AI trading competition winner?
+  y: GPT
+  y_hat: Claude
+  t0: '2026-01-03'
+  closed: '2026-02-01'
+  explainable: false
+  why: 'Profit of trading bots over a few weeks: mostly chance'
+  checked_by: claude
+
+- case: polymarket/events/25488
+  question: Will Russia capture Yunakivka before July?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-06-11'
+  closed: '2025-07-01'
+  explainable: true
+  why: The military situation around the village decided it
+  checked_by: claude
+
+- case: polymarket/events/739933
+  question: TN-05 Republican Primary Winner
+  y: Charlie Hatcher
+  y_hat: Andy Ogles
+  t0: '2026-08-04'
+  closed: '2026-08-07'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/357874
+  question: US bank failure by June 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-28'
+  closed: '2026-05-02'
+  explainable: true
+  why: Regulators closed a bank, for reasons they report
+  checked_by: claude
+
+- case: polymarket/events/549547
+  question: Next Google Gemini Pro Model released on...?
+  y: No release by June 30
+  y_hat: June 30
+  t0: '2026-06-17'
+  closed: '2026-07-01'
+  explainable: true
+  why: The company decided on the date
+  checked_by: claude
+
+- case: polymarket/events/100273
+  question: 'Critics Choice Awards: Best Editing Winner'
+  y: F1
+  y_hat: One Battle After Another
+  t0: '2025-12-25'
+  closed: '2026-01-05'
+  explainable: true
+  why: The voters of the award chose another film
+  checked_by: claude
+
+- case: polymarket/events/744056
+  question: Will Oregon reach D4 (Exceptional Drought) by August 31, 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-08-06'
+  closed: '2026-08-14'
+  explainable: false
+  why: 'A weekly drought figure crossing a threshold of 1% of the area: a small step of a measured value'
+  checked_by: claude
+
+- case: polymarket/events/153773
+  question: Will Ja Morant be traded before the 2026 trade deadline?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-01-17'
+  closed: '2026-02-05'
+  explainable: true
+  why: The club decided not to trade the player
+  checked_by: claude
