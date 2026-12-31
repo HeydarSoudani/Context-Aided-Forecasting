@@ -231,8 +231,7 @@ def _from_kalshi(case: Case, series: str, cfg: dict) -> Found | None:
             prices[o].append([d, round(max(0.0, p), 4)])
     if not ladders:
         return None
-    out = from_prices(prices, _y(case), "9999-12-31", doc_id=f"kalshi/{event['event']}", source=f"Kalshi ({event['event']})",
-                      holder="Kalshi traders", **info)
+    out = from_prices(prices, _y(case), "9999-12-31", doc_id=f"kalshi/{event['event']}", source=f"Kalshi ({event['event']})", **info)
     for e in out.expectations:   # the quote also gives the prices themselves
         e.quote += " (from " + ", ".join(f"{k} {p:.2f}" for k, p in _ladder_text(ladders[e.date]).items()) + ")"
     return out
@@ -248,7 +247,7 @@ def _from_nowcast(case: Case, series: str, cfg: dict) -> Found | None:
         if _y(case) not in near:
             return impossible("answer_disagrees_with_market", **info, published_option=sorted(near))
     last = shift(min(n["released"] or case.t1, case.t1), -int(cfg["min_gap_days"]))
-    return found([Expectation(date=d, value=_option(case, v), source="official", kind="forecast", holder="Cleveland Fed",
+    return found([Expectation(date=d, value=_option(case, v), kind="forecast",
                               doc_id=f"clevelandfed-nowcast/{_month(case)}",
                               quote=f"Cleveland Fed inflation nowcast, {d}: {series} of {_month(case)}, {v:.2f}% on the month before")
                   for d, v in n["days"] if d <= last], records=True, **info) if any(d <= last for d, _ in n["days"]) else None
@@ -275,8 +274,7 @@ def _from_steo(case: Case, series: str) -> Found | None:
         return impossible("conversion_does_not_give_y", expectation="eia_steo", realised_averages=real,
                           realised_change=round((sum(real) / 2 / before - 1) * 100, 3))
     margin = min(abs(change - b) for b in (t.values() if isinstance(t, dict) else [t]))
-    return found([Expectation(date=issue["published"], value=_option(case, change), source="official", kind="forecast",
-                              holder="US Energy Information Administration", doc_id=f"eia-steo/{name}",
+    return found([Expectation(date=issue["published"], value=_option(case, change), kind="forecast", doc_id=f"eia-steo/{name}",
                               quote=f"EIA Short-Term Energy Outlook of {month}, {series}: monthly average ${this:.2f} in {month}, "
                                     f"${after:.2f} in {official.next_month(month)}")],
                  records=True, expectation="eia_steo", conversion="end of month = mean of two monthly averages", conversion_checked=checked,

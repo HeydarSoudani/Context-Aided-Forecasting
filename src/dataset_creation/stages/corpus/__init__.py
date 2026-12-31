@@ -6,7 +6,7 @@ search and no LLM: it collects.
 
 Files, in data_build/5_corpus/<dataset>/:
   documents.jsonl   every document of a case's corpus, once, as an article is stored (shared/pool/store.py)
-  corpus.jsonl      one row per case: {"case_id", "task2_excluded", "docs" (its document ids, by date), "info"}
+  corpus.jsonl      one row per case: {"case_id", "status", "reason", "docs" (its document ids, by date), "info"}
 
 A case is searched in its own ``docs`` only. Another case's document has no label for it, and may be from after its T0.
 Never in ``docs``:
@@ -18,7 +18,7 @@ design (Dr-CiK) has no such days.
 A case stage causes found nothing to look for in (``info.pre_t0`` of relevance is "no_target") had no document
 judged: its corpus is empty, and it is counted.
 
-Excludes (``task2_excluded = "corpus/<reason>"``):
+Excludes (``reason = "corpus/<reason>"``):
   judge_failed   calls of stage relevance on the case failed: some documents have no label. Run relevance again, then this
 """
 

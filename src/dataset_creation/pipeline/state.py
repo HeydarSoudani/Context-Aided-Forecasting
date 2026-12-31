@@ -25,7 +25,7 @@ class StageState:
     cases: list[Case]                  # every case read
     eligible: list[Case]               # those still on the way to Task 2 when the stage started: each gets a row
     steps: dict[str, dict] = field(default_factory=dict, kw_only=True)    # step -> its counts: printed after it, and ``steps`` of funnel.json
-    reasons: Counter = field(default_factory=Counter, kw_only=True)       # reason -> cases excluded so far
+    reasons: Counter = field(default_factory=Counter, kw_only=True)       # exact reason -> cases taken out so far
 
     def exclude(self, case: Case, reason: str) -> None:
         """The case leaves Task 2 at this stage."""
@@ -44,9 +44,9 @@ def by_grade(answers: Iterable) -> dict[str, int]:
     return {str(g): n[g] for g in (3, 2, 1, 0)}
 
 
-def write_stage(state: StageState, rows: Iterable[dict], view: Callable[[Case], dict], sections: dict,
+def write_stage(state: StageState, rows: Iterable[dict], view: Callable[[Case], dict | None], sections: dict,
                 llm: bool = True) -> StageResult:
-    """<stage>.jsonl (``rows``) and cases/ (``view`` of every eligible case); returns the stage's result with its
+    """<stage>.jsonl (``rows``) and cases/ (``view`` of every eligible case; None: no file); returns the stage's result with its
     blocks of funnel.json (``sections``). ``llm``: did the stage use one (recorded in its config)?"""
     ctx = state.ctx
     n = ctx.write_rows(state.cases, rows)
@@ -55,6 +55,5 @@ def write_stage(state: StageState, rows: Iterable[dict], view: Callable[[Case], 
     result.sections = sections
     state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), f"{ctx.stage}.jsonl": f"{n:,} rows",
                             "cases/": f"{files:,} files"}   # for the log only
-    result.sample = False   # the files of cases/ are what is read
     result.config = {**state.cfg, "llm": generator.describe(ctx.cfg["llm"]) if llm else None}
     return result

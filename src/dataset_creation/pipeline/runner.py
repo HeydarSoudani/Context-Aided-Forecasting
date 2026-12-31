@@ -3,8 +3,7 @@
 ``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the others run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
-a sample to read by hand in sample.jsonl (not of a stage that leaves its own files to read:
-``StageResult.sample``; stage reference writes one file per case), and its counts and config in
+files to read by hand (one per case, cases/; not of questions), and its counts and config in
 funnel.json. Stage articles writes nothing per case: its coverage, funnel and sample sit at the root of
 data_build/2_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
@@ -24,6 +23,7 @@ from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from dataset_creation.pipeline.llm_calls import LLMUnavailable
 from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases, with_reference
+from dataset_creation.schema import EXCLUDED, PENDING, UNFINISHED
 from utils import console
 from utils.io import read_json, write_json, write_jsonl
 from utils.yaml_config import deep_merge, load_config
@@ -57,13 +57,10 @@ def context(dataset: str, stage: str, config: Path, limit: int | None = None,
                         paths=DatasetPaths(dataset))
 
 
-def finish(ctx: StageContext, result: StageResult, view=None) -> dict:
-    """The stage's funnel entry and its sample; returns the entry."""
+def finish(ctx: StageContext, result: StageResult) -> dict:
+    """Writes the stage's funnel entry; returns it."""
     used = result.config if result.config is not None else ctx.cfg.get(ctx.stage, {})
-    summary = record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
-    if result.sample:
-        summary["sample"] = samples.write_sample(ctx, view)
-    return summary
+    return record(ctx.paths, ctx.stage, result, used, ctx.input_file(), ctx.progress)
 
 
 @dataclass
@@ -92,8 +89,8 @@ class Run:
                 self.failed[ctx.dataset] = f"{step}: {type(e).__name__}: {e}"
                 report_failure(ctx.dataset, e)
 
-    def finish(self, ctx: StageContext, result: StageResult, view=None) -> dict:
-        self.summaries[ctx.dataset] = finish(ctx, result, view)
+    def finish(self, ctx: StageContext, result: StageResult) -> dict:
+        self.summaries[ctx.dataset] = finish(ctx, result)
         return self.summaries[ctx.dataset]
 
     def collect(self, ctx: StageContext, result: StageResult, cases: list, view) -> dict:
@@ -115,7 +112,7 @@ def run_steps(ctx: StageContext, steps: dict[str, Callable], printed_only: Calla
     """The steps of a stage that runs per dataset, in order, each with its counts printed after it. The first
     gets ``ctx`` and returns the stage's state; the others get the state; the last returns the stage's
     result. The state has ``steps`` (step -> its counts, also in funnel.json) and ``reasons`` (reason ->
-    cases excluded so far): what a step excluded is added to its counts. ``printed_only(state, step)``:
+    cases taken out so far): what a step took out is added to its counts, as ``pending`` and ``excluded``. ``printed_only(state, step)``:
     lines for the log alone."""
     log = console.Steps(ctx.stage, tuple(steps))
     state = result = None
@@ -127,16 +124,21 @@ def run_steps(ctx: StageContext, steps: dict[str, Callable], printed_only: Calla
             before = Counter(state.reasons)
             result = step(state)
         counts = state.steps[name]
-        if state.reasons - before:
-            counts["excluded"] = dict((state.reasons - before).most_common())
+        for status, out in by_status(state.reasons - before).items():
+            counts[status] = out
         console.block({**counts, **(printed_only(state, name) if printed_only else {})})
     return result
 
 
+def by_status(reasons: Counter) -> dict[str, dict]:
+    """{"pending": {reason: cases}, "excluded": ...}, without an empty one."""
+    parts = {PENDING: {r: n for r, n in reasons.most_common() if r in UNFINISHED}, EXCLUDED: {r: n for r, n in reasons.most_common() if r not in UNFINISHED}}
+    return {status: found for status, found in parts.items() if found}
+
+
 def describe(summary: dict) -> str:
     cases, task2, left = summary["cases"], summary["task2"], (summary["run"].get("progress") or {}).get("left")
-    return (f"done: cases {cases['in']:,} -> {cases['out']:,}; task 2 {task2['in']:,} -> {task2['out']:,}" + (f" (excluded {task2['excluded']})" if task2["excluded"] else "")
-            + (f"; sample of {summary['sample']}" if "sample" in summary else "")
+    return (f"done: cases {cases['in']:,} -> {cases['out']:,}; task 2 {task2['in']:,} -> {task2['out']:,}" + "".join(f"; {status}: {', '.join(f'{n:,} {r}' for r, n in task2[status].items())}" for status in (PENDING, EXCLUDED) if task2[status])
             + (f"; {left:,} cases left" if left else ""))
 
 
@@ -180,7 +182,7 @@ def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limi
             try:
                 ctx = context(dataset, name, config, limit, overrides)
                 check_pool(ctx)
-                console.line(dataset, describe(finish(ctx, module.run(ctx), getattr(module, "sample_view", None))))
+                console.line(dataset, describe(finish(ctx, module.run(ctx))))
             except LLMUnavailable:
                 raise
             except Exception as e:
@@ -221,15 +223,15 @@ def show_status(stages: list[str], config: Path, overrides: dict) -> None:
             paths = DatasetPaths(dataset)
             entry = funnel.read(paths, name)
             if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):
-                rows.append([dataset, "not run", "", "", "", "", ""])
+                rows.append([dataset, "not run", "", "", "", "", "", ""])
             else:
                 run, cases, task2 = entry["run"], entry["cases"], entry["task2"]
                 rows.append([dataset, run["finished"][:16].replace("T", " "),
                              "-" if not run.get("input") else "CHANGED: run again" if funnel.outdated(paths, name) else "current",
                              cases["out"], (run.get("progress") or {}).get("left") or "-", task2["out"],
-                             ", ".join(f"{n} {r}" for r, n in task2["excluded"].items()) or "-"])
+                             *(", ".join(f"{n} {r}" for r, n in task2[status].items()) or "-" for status in (PENDING, EXCLUDED))])
         if all(r[1] == "not run" for r in rows):
             print("  not run")
         else:
-            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "excluded"], rows)
+            console.table(["dataset", "last run (UTC)", "input", "cases", "left", "task 2", "pending", "excluded"], rows)
         print()

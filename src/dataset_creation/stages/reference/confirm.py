@@ -10,7 +10,7 @@ src/dataset_creation/annotations/reference/y_hat_checks/<dataset>.yaml, a list o
     doc_id, title, passage  that document: the text the judge read
 
 This step adds the cases that are new to it and never removes one. When the y_hat, T0 or the document of a case is another one than was
-confirmed, it is asked again (null). Only the last word is a person's: run the stage again after editing the file (the
+confirmed, it is asked again (null). What a person said is in that file only. Only the last word is a person's: run the stage again after editing the file (the
 judge's answers come from the cache).
 
 Excludes: ``y_hat_not_confirmed`` (null) and ``y_hat_rejected`` (false); their row keeps the T0 and y_hat that were proposed.
@@ -21,6 +21,7 @@ Not asked for a dataset with a T0 of its own (Dr-CiK): its forecasts are of a ma
 
 import yaml
 
+from dataset_creation.schema import KEPT
 from dataset_creation.stages.reference.work import State, Work
 from utils.paths import CHECKED_ROOT
 
@@ -68,15 +69,15 @@ def kept_before(state: State, trial: bool) -> list:
     works = [w for w in state.todo if w.saved is not None]
     checks = load(state.ctx.dataset) if works else {}
     for w in works:
-        case, info = w.case, w.case.meta["reference"]
-        if "y_hat_confirmed" not in info or case.reference is None:   # nobody is asked about it
+        case = w.case
+        if case.reference is None or case.reference.kind != "statement" or state.hooks.fixed_t0(case) is not None:   # nobody is asked about it
             continue
         now, said = {"y_hat": case.reference.value, "t0": case.t0, "doc_id": case.reference.doc_id}, checks.get(case.case_id) or {}
         ok = said.get("confirmed") if all(said.get(k) == now[k] for k in FOUND) else None
-        info["y_hat_confirmed"], case.task2_excluded = ok, None
+        case.status, case.reason = KEPT, None
         if ok is False or (ok is None and not trial):
             state.exclude(case, "y_hat_rejected" if ok is False else "y_hat_not_confirmed")
-    return [w for w in works if w.case.task2_excluded is None]
+    return [w for w in works if w.case.kept]
 
 
 def run(state: State) -> None:
@@ -109,7 +110,6 @@ def decide(state: State, asked: list[Work], counts: dict, trial: bool) -> None:
     out = set()
     for w in asked:
         said = checks[w.case.case_id]["confirmed"]
-        w.case.meta["reference"]["y_hat_confirmed"] = said
         if said is False or (said is None and not trial):
             state.exclude(w.case, "y_hat_rejected" if said is False else "y_hat_not_confirmed")
             out.add(w.case.case_id)

@@ -162,7 +162,7 @@ The existing datasets: each step runs over every dataset before the next begins,
 | 2 | load | each release as it is, in our format | `stages/questions/load.py`; `load` of `datasets/<name>/questions.py` |
 | 3 | complete | what a release withholds of its questions, then put into the loaded cases: WorldReasoner, the wording and the daily prices of its Polymarket questions; Forecast-Dojo, the daily prices of its events; Dr-CiK, a date for every document, nothing fetched. The text of documents: step texts of `articles` | `stages/questions/complete.py`, `datasets/<name>/complete.py`, `external/recovery/step.py` |
 | 4 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/questions/external.py`, `external/expectations/` |
-| 5 | check | labels what clearly cannot be used for Task 2 (`task2_excluded = "questions/<reason>"`, and `meta.label`). `broken`, no use for Task 1 either: no question, no answer or one that does not fit its type, no resolution date, a question date after T1, a duplicate (same question, answer and T1). `unlikely`, still a Task-1 case: a market whose crowd was never clearly wrong (`never_clearly_wrong`). No case is deleted | `stages/questions/check.py` |
+| 5 | check | marks what clearly cannot be used for Task 2 (`status` and `reason`, see [below](#a-case-never-leaves-task-1)). No use for Task 1 either: no question or one whose answer does not fit its type, no resolution date, a question date after T1 (all `bad_question`), no answer (`no_answer`), a duplicate (`duplicate`: same question, answer and T1). Still a Task-1 case: a market whose crowd was never clearly wrong (`expectation_right`, `no_expectation`). No case is deleted | `stages/questions/check.py` |
 | 6 | write | cases, documents, sample, funnel | `stages/questions/report.py` |
 
 A run prints one block per step, one line per dataset, and a closing table:
@@ -199,17 +199,17 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 
 What was expected is put into one form, whatever its source: a **chain** with, for every calendar day, the favourite answer, its share and the share of y. Only building it depends on the source:
 
-| Source (`info.chain`) | Share of an answer | A day without anything new |
+| Source (`kind` of ŷ) | Share of an answer | A day without anything new |
 |---|---|---|
 | `market` | its price | the last price |
-| `record`: a published forecast, a nowcast | its probability, else 1; one record is enough | the last record |
-| `llm`: the judge's statements, one per document | how many of the documents of the last `view_days` (30) say it; at least two different documents (`MIN_DOCUMENTS`; copies count as one) | the documents of the last `view_days` |
+| `forecast`: a published forecast, a nowcast | its probability, else 1; one record is enough | the last record |
+| `statement`: the judge's statements, one per document | how many of the documents of the last `view_days` (30) say it; at least two different documents (`MIN_DOCUMENTS`; copies count as one) | the documents of the last `view_days` |
 
 A price or a record also holds for at most `view_days`. A favourite has a share above 0.5. Of numbers and dates it is the median, and its share is that of the documents that miss y on the same side.
 
 The **decision** is the same for all: T0 is a day on which the favourite was wrong, for `wrong_days_in_a_row` (3) days up to it, with a share of at least 0.60 (`MIN_FAVOURITE`), and at most `--days-before` days before the outcome was known. Of these, the day y had its lowest share, the latest of equal ones. ŷ is the favourite of that day; its source is the newest one that states it, which can be from some days before T0. Dr-CiK's T0 is fixed: the days in a row do not apply there, the 0.60 and the two documents do.
 
-A share of documents is not a probability: 0.75 means that three of four documents say it. Report the chains apart (`by_chain` of the funnel).
+A share of documents is not a probability: 0.75 means that three of four documents say it. Report the kinds apart (`kind` in `result` of the funnel).
 
 #### Confirming what the judge found
 
@@ -226,7 +226,7 @@ The judge never looks for ŷ and never picks T0. It gets one passage of a case a
 | 1 | is about the subject, but not about the outcome asked about |
 | 0 | is about another subject |
 
-The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 2024). Grade 3 follows the attribution principle of the [TREC RAG support evaluation](https://arxiv.org/abs/2504.15205): the passage itself must say it. Putting what it says in the answer form is allowed. **Only a 3 can become ŷ.** The other grades are recorded; an open case whose best passage is a 2 is counted as a `near_miss`.
+The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 2024). Grade 3 follows the attribution principle of the [TREC RAG support evaluation](https://arxiv.org/abs/2504.15205): the passage itself must say it. Putting what it says in the answer form is allowed. **Only a 3 can become ŷ.** The other grades are recorded; an open case whose best passage is a 2 is counted as a near miss.
 
 - **Input**, the same for every dataset (`prompts/judge/user.txt`): the question, the form of the answer, and the passage with its title and publication date (no date in a dataset that fixes T0: Dr-CiK). It is not given y, the dataset's reasoning or the outcome documents.
 - **Output**, kept short: `reason` (one sentence, first; only to read, no step uses it), `grade` and, of a 3 only, `value` (the expected answer, in the answer form; a number, a date or a name as the passage writes it). There is no quote, so nothing checks by code that the passage says it: the two documents a ŷ needs and the person who confirms it do.
@@ -234,7 +234,7 @@ The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 
 - **A passage** is a document of the case, its own or an article, dated in the days the judge reads: all of them. The whole text is read; one of more than 12,000 characters in parts, split between paragraphs (`shared/passages.py`). Of the copies of one article the earliest is read.
 - **After the answer**, without an LLM: only a grade 3 is used. `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); one that is missing or cannot be put in it ("spring 2025" for a day) is dropped (`value_not_usable`). A document has one say, whatever its parts say (`same_document`). The statements then go to step select like any other expectation. The judge does not move the day the outcome was known: when that day is too late, the person who confirms ŷ has to see it.
 
-- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge` of the case's row in `reference.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is excluded as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
+- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge` of the case's file). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
 
 Files, in `data_build/1_reference/<dataset>/`:
 
@@ -242,18 +242,30 @@ Each thing is written once.
 
 | File | One per | Content |
 |---|---|---|
-| `reference.jsonl` | case the stage worked on (a row) | what the stage decided, and nothing the case already holds (`0_questions/<dataset>/cases.jsonl`) or only a reader needs: `task2_excluded`, `part` (rules or judge), `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` (value, kind, holder, source, date, doc_id, probability, and quote, empty when the judge found it), `deviation`, `info` (what the rules and the steps record) and, when the judge read the case, `judge` (its passages, grades and statements; for a case of the rules `vs_rules`) |
-| `cases/<case>.json` | case of `reference.jsonl` (a file) | everything to read about the case, in the order of the steps: `case` (question, options, T1, y, the day the outcome was known), `decision` (as its row), `rules` (found, impossible or open, the reason, how many expectations of which kinds), `judge` (the question and the answer form, written once, and what it found), `timeline` (the prevailing expectation day by day: date, value, support, wrong) `documents` (the days and the number of the documents the judge reads) and, once the judge ran, `passages`, those with a grade of 2 or 3, by date: the document, the judge's `answer` (`reason`, `grade`, `value`, the value in the question's form `value_used`, and what came of it, `used`: `statement`, `hint`, `value_not_usable`, `same_document`) and the text; the `others` are named by grade, without their text. The file's name is the case id without the dataset, a long hex run cut to 12 (`paths.case_name`) |
-| `funnel.json` | | `run` (when, the input, the version of the articles, the progress), `cases` and `task2` (in, out, by reason), `steps` (the counts of each step, as the run prints them, each with the cases it excluded by reason), `result` (the cases with a ŷ), `llm` (calls and tokens), `to_read` (the case files to read first: every case with a ŷ, then `report.sample_size` of the excluded ones, as many of each reason as of any other), `config` |
+| `reference.jsonl` | case the stage worked on (a row) | what the stage decided, and nothing the case already holds (`0_questions/<dataset>/cases.jsonl`) or only a reader needs: `status` and `reason`, `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` and `llm` (the model that worked on the case, or null). `y_hat` has `value`, `kind` (`market`, `forecast` or `statement`), `support` (the price, or the share of the documents; null for a forecast without a probability), `statements` (how many documents say it; only of statements), `date`, `doc_id` and `quote` (empty when the judge found it) |
+| `cases/<case>.json` | case of `reference.jsonl` that is decided (a file); none while it waits for an LLM | everything to read about the case, in the order of the steps: `case` (question, options, T1, y, the day the outcome was known), `decision` (as its row, and `exact_reason` when the saved reason stands for several), `rules` (found, impossible or open, the reason, how many expectations of which kinds, what they looked at), `judge` (the question and the answer form, written once, its grades and statements, and for a case of the rules `vs_rules`), `timeline` (the prevailing expectation day by day: date, value, support, wrong), `documents` (the days and the number of the documents the judge reads) and, once the judge ran, `passages`, those with a grade of 2 or 3, by date: the document, the judge's `answer` (`reason`, `grade`, `value`, the value in the question's form `value_used`, and what came of it, `used`: `statement`, `hint`, `value_not_usable`, `same_document`) and the text; the `others` are named by grade, without their text. The file's name is the case id without the dataset, a long hex run cut to 12 (`paths.case_name`) |
+| `funnel.json` | | `run` (when, the input, the version of the articles, the progress), `cases` and `task2` (in, out, pending and excluded by reason), `steps` (the counts of each step, as the run prints them, each with the cases it took out by the exact reason), `result` (the cases with a ŷ: by kind, days from T0 to T1, support), `llm` (calls and tokens), `config` |
 | `llm_cache.jsonl` | LLM call (a row) | the cache of the calls, so that a rerun pays for nothing twice; not a result |
 
 The log says the same as `steps` of the funnel: after each step, its counts, one per line. What happened to one case is not printed; it is in the case's file.
 
 The stages after `reference` read the cases of `questions` with these rows laid over them (`apply` of `stages/reference/report.py`).
 
-Exclusions: `answer_not_comparable`; the dataset's own reasons; `waiting_for_llm` (no rule covers the case, and no LLM has worked on it yet, or not all of its news is stored), `open` (no rule covers the case, and the judge found nothing); `judge_failed` (open, and calls on some of its passages failed: run again); `value_not_comparable`, `no_valid_t0`, `too_few_documents` (never two documents that say what was expected), `wrong_too_briefly` (never wrong for enough days in a row), `t0_too_early`, `weak_favourite` (the wrong favourite never reached 0.60 on a day that can be T0), `no_prevailing_view`, `no_majority_view` (Dr-CiK), `expectation_right_throughout`, `name_unclear` (select); `no_deviation`, `name_unclear`, `not_prevailing`, `t0_after_outcome` (check: none is expected, step select works by the same rules); `y_hat_not_confirmed`, `y_hat_rejected` (confirm).
+A case that is not kept has one of these reasons. The exact reason is in the case's file and in the counts of the steps.
 
-How strong the expectation was is recorded.
+| Status | Reason (`reference/...`) | Exact reasons it stands for |
+|---|---|---|
+| `pending` | `waiting_for_llm` | no rule covers the case, and no LLM has worked on it yet, or not all of its news is stored |
+| `pending` | `judge_failed` | nothing found, and calls on some of its passages failed: run again |
+| `pending` | `y_hat_not_confirmed` | a person has not looked at the ŷ yet |
+| `excluded` | `expectation_right` | `expectation_right_throughout` |
+| `excluded` | `no_expectation` | `open` (no rule covers the case, and the judge found nothing), `no_market_prices`, `no_daily_prices`, `market_opened_too_late`, `no_valid_t0`, `too_few_documents` (never two documents that say what was expected), `no_prevailing_view`, `weak_favourite` (the wrong favourite never reached 0.60 on a day that can be T0), `no_majority_view` (Dr-CiK) |
+| `excluded` | `not_comparable` | `answer_not_comparable`, `value_not_comparable`, `name_unclear`, `several_answers`, `answer_not_in_market`, `answer_disagrees_with_market`, `conversion_does_not_give_y` |
+| `excluded` | `wrong_too_briefly`, `t0_too_early`, `y_hat_rejected` | the same |
+
+Step check works by the same rules as step select. A case that breaks one there is an error in the code: the run of the dataset stops and names the case.
+
+How strong the expectation was is recorded (`support`).
 
 Between the steps a case travels as a `Work` record (`stages/reference/work.py`). What a dataset can define is in `stages/reference/contract.py`. So far:
 
@@ -320,7 +332,7 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 
 A case leaves Task 2 as `no_outcome_passage` or `no_stated_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (every cause names a day after T0 and none has a development) stays: `info.targets` of its row is 0. The strict subset is `info.stated` of stage `relevance`: a gold document for a cause itself. The stage does not run with `--llm-backend none`.
 
-Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `task2_excluded`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case: the causes, every statement found and what became of it, the passages), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
+Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `status`, `reason`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case: the causes, every statement found and what became of it, the passages), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
 
 ### The steps of `relevance`
 
@@ -368,7 +380,9 @@ Someone on another computer needs the repository and the folder `data_build/6_hu
 
 ### A case never leaves Task 1
 
-No stage deletes a case. One that cannot continue to Task 2 gets `task2_excluded = "<stage>/<reason>"`, also in `questions`, and stays in the files; whether it can serve Task 1 is to be decided there (a case without a question or an answer cannot). The next stage works on the cases where that field is unset.
+No stage deletes a case. Every case has a `status`: `kept` (on the way to Task 2), `pending` (it waits for an LLM, a person or another run) or `excluded`. One that is not kept has a `reason`, `"<stage>/<reason>"`, also in `questions`, and stays in the files; whether it can serve Task 1 is to be decided there (a case without a question or an answer cannot). The next stage works on the kept cases. Similar reasons are saved as one (`MERGED` in `src/dataset_creation/schema.py`); the counts of the steps in `funnel.json` have the exact ones.
+
+What is empty is not written in `cases.jsonl` and `documents.jsonl`: a missing key has its default.
 
 ### What every stage leaves behind
 
@@ -381,12 +395,11 @@ Only `questions` writes the cases. A later stage writes one row per case with wh
 | `cases.jsonl` | stage `questions`: one `Case` per line (`src/dataset_creation/schema.py`) |
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
 | `documents.jsonl` | one `Doc` per line, of `questions`; of `corpus`, one row per document in the format of an article |
-| `sample.jsonl` | 50 cases the stage worked on, drawn with a fixed seed, to read by hand (`report.sample_size`, `report.seed`); a stage can leave its own files to read in place of it (`reference`: `cases/`) |
-| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `articles`), `cases` (in, out), `task2` (in, out, excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`, `to_read`) and the `config` it ran with |
+| `cases/<case>.json` | `reference`, `causes`, `relevance` and `corpus`: one file per case, to read by hand |
+| `sample.jsonl` | `articles` only: 50 cases with their articles, drawn with a fixed seed (`report.sample_size`, `report.seed`) |
+| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `articles`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
 
 `--status` compares the file a stage read with the file as it is now: when a stage before it has run again since, also an earlier one, the stage's row says `CHANGED: run again`, and a stage that reads it prints a warning. Files are recorded by their path inside the build root, so `data_build/` can be moved.
-
-A stage can define `sample_view(case)` (in its `report.py`) to show only what a reader has to check.
 
 ### The unified format (stage `questions`)
 
@@ -399,7 +412,7 @@ A case holds the dataset's own fields under our keys, and refers to its document
 | `answer`, `answer_type`, `options` | y; the type is one of `binary`, `mcq`, `multi`, `entity`, `numeric`, `range`, `timeframe`, `time_series`, `text` |
 | `question_start`, `t1` | the dataset's own question date and resolution date |
 | `docs` | `{doc_id, role, note}`: the role the dataset gives the document (`outcome`, `supporting`, `distractor`, `unlabelled`) and its own finer label |
-| `intermediate` | the dataset's reasoning: causal graphs, events, evidence statements, candidate causes |
+| `intermediate` | the dataset's reasoning that a stage uses: graph nodes, events, evidence statements, candidate causes. The rest is in the release (`data_raw/`) |
 | `derived` | the fields we built, which the dataset did not give |
 | `meta` | other dataset fields |
 
@@ -436,7 +449,7 @@ data_raw/expectations/                      market prices and official forecasts
 data_raw/forecast_dojo/daily_prices.jsonl    the daily prices of its events
 data_raw/polymarket/                        the events per day, the prices looked at, and drawn.jsonl: the questions drawn so far
 data_raw/corpora/forecast-news/             the downloaded days of the external corpus
-data_build/0_questions/<dataset>/           cases.jsonl, documents.jsonl, sample.jsonl, funnel.json
+data_build/0_questions/<dataset>/           cases.jsonl, documents.jsonl, funnel.json
 data_build/1_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
                                             to read), funnel.json, llm_cache.jsonl
 data_build/forecast_news/<YYYY-MM>/         the usable articles, two files per day (<day>.jsonl, <day>.index.jsonl)
@@ -450,7 +463,7 @@ src/dataset_creation/annotations/questions/article_dates/        publication dat
 src/dataset_creation/annotations/reference/earnings_dates/       the day each company published its results
 src/dataset_creation/annotations/human/                          the answers of people in stage human, one file per person
 data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_human): <stage>.jsonl,
-                                            sample.jsonl, funnel.json; LLM stages also llm_cache.jsonl
+                                            cases/, funnel.json; LLM stages also llm_cache.jsonl
 ```
 
 ## Adding a source dataset
@@ -504,7 +517,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 279 time-series tasks, 10,342 documents (3,367 `supporting`, 6,975 `distractor`, with the distractor subtype in `note`).
 
 - **No question in words.** It is written from a fixed template (`derived = ["question"]`).
-- **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and marked `task2_excluded = "questions/no_answer"`: their documents and roles are usable, but Task 2 needs the outcome.
+- **The answer is the future series.** It is public for the 199 synthetic tasks (split `dev`) and withheld for the 80 human tasks (split `test`). Those are kept without an answer and excluded as `questions/no_answer`: their documents and roles are usable, but Task 2 needs the outcome.
 - **Documents are synthetic and undated**, so they are `available_by_design`. `question_start` is the last timestamp of the history. Dates are shifted by the benchmark (T1 ranges from 1996 to 2040).
 - **Step complete dates every document** (`datasets/drcik/complete.py`, nothing fetched): the date its header states ("DATE: October 24, 2023"; a month alone: its last day) when on or before the forecast date (`date_source = in_text`), else the forecast date (`by_design`). 1,348 of the 3,587 header dates fall after the forecast date (`in_text_after`): they are artefacts of the generating model ("October 24, 2023" heads 93 documents, supporting ones among them, of series that end in 2018 or 2021), so those documents keep the forecast date and are flagged, not taken out. `meta.header_date` keeps the stated date.
 - `intermediate.gt_evidence` lists the statements a forecaster has to find.
@@ -514,7 +527,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 1,568 resolved Polymarket events (split `train` 1,338, `eval` 230; T1 from 2025-06-09 to 2026-05-01), checked on 2026-12-28. 642 are yes/no questions, 926 have several outcomes.
 
 - **ŷ is the market's favourite**, so the rules cover every case and there is no judge prompt. The release has the price of every outcome on three or more dates per event. That cannot show that the crowd was wrong for days in a row, so step complete of `questions` fetches the daily prices from Polymarket (`datasets/forecast_dojo/complete.py`; about 20 minutes for all events, resumable). An event whose prices cannot be read, or do not agree with the release, leaves Task 2 as `no_daily_prices`.
-- **At most 354 events have a clear wrong favourite on the release's dates**: an outcome with a price over 0.5 that did not come true. In 361 more the favourite was wrong but never over 0.5 (events with many outcomes, such as the daily bitcoin price ranges): nobody expected it. Daily prices can add events and the 3-day rule takes some away. The others are marked `questions/never_clearly_wrong`.
+- **At most 354 events have a clear wrong favourite on the release's dates**: an outcome with a price over 0.5 that did not come true. In 361 more the favourite was wrong but never over 0.5 (events with many outcomes, such as the daily bitcoin price ranges): nobody expected it. Daily prices can add events and the 3-day rule takes some away. The others are excluded as `questions/expectation_right` or `questions/no_expectation`.
 - **There are no documents**, also none that reports the outcome. Stage `causes` depends on what stage `articles` finds in forecast-news.
 - **T1 is the day the market closed**, which can be before the deadline in the question and then tells the outcome. It is not in the question or its criteria.
 - **Questions asked again and again** (144 of the 354) have the same `meta.series`: the title without dates and numbers. Average per series, or take a few of each.

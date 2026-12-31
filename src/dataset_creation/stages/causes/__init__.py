@@ -27,7 +27,7 @@ the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps
 --llm-backend none. ``--max-causes`` is in prompt 1 too (per passage): another value asks every passage again.
 ``--max-developments`` is not.
 
-Excludes (``task2_excluded = "causes/<reason>"``):
+Excludes (``reason = "causes/<reason>"``):
   no_outcome_passage   no passage is about the outcome
   no_stated_cause      some are, but none gives a cause of it with a valid quote
   judge_failed         step select failed, or the case would leave for one of these and calls on it failed: run again
@@ -37,7 +37,7 @@ would leave the misses that could be seen coming. The strict subset is ``info.st
 document for a cause itself.
 
 In funnel.json (``report.sections``): ``steps`` (the counts of each step, with the cases it excluded),
-``result`` (causes, developments and targets, also per case; sources per cause), ``llm`` and ``to_read``.
+``result`` (causes, developments and targets, also per case; sources per cause), and ``llm``.
 """
 
 from dataset_creation.pipeline.funnel import StageResult

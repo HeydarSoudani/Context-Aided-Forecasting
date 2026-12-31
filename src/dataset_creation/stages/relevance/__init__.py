@@ -27,12 +27,12 @@ documents, not that nothing could be seen.
 Of a dataset whose documents are available by design (Dr-CiK) only the documents of the case are judged, whatever
 their dates. Its causes come from the same documents: report it apart.
 
-Excludes (``task2_excluded = "relevance/<reason>"``):
+Excludes (``reason = "relevance/<reason>"``):
   judge_failed   no target has a gold document, and LLM calls on the case failed: run again
 
 In funnel.json (``report.sections``): ``steps``, ``result`` (the cases by ``pre_t0`` and by
 ``coverage``; the causes by evidence; targets and gold documents, by
-origin), ``against_annotations``, ``llm``, ``to_read``.
+origin), ``against_annotations`` and ``llm``.
 """
 
 from dataset_creation.pipeline.funnel import StageResult

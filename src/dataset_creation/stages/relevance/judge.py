@@ -75,4 +75,4 @@ def run(state: State) -> None:
         "pairs": len(pairs), "calls": len(todo),
         "grades": by_grade(p.answer for p in pairs),
         "used": dict(Counter(p.used or "below_3" for p in pairs).most_common()),
-        "cases": dict(Counter(w.pre_t0 for w in state.works if w.case.task2_excluded is None).most_common())}
+        "cases": dict(Counter(w.pre_t0 for w in state.works if w.case.kept).most_common())}

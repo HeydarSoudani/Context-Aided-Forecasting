@@ -3,9 +3,9 @@
 Stage questions writes the cases (cases.jsonl). A later stage never writes
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
 ``write_rows``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
-them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2 is
-marked with ``exclude`` and stays a Task-1 case; the next stage works on ``eligible`` cases only. An
-exclusion is final: when a stage that ran again excludes a case, the row a later stage wrote about it
+them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2, or not yet, is
+marked with ``exclude`` (``Case.status``: excluded or pending) and stays a Task-1 case; the next stage works on
+``eligible`` cases only. When a stage that ran again takes a case out, the row a later stage wrote about it
 before is not used. A stage before this one that worked on files that have changed since is named in a warning.
 
 A stage that runs per dataset can be run a few cases at a time: ``--limit N`` takes the next N cases it has not
@@ -15,7 +15,7 @@ the new ones and writes its files whole, so they always describe every case done
 of the code; the LLM answers of the done cases come from the cache. A stage reads only the cases the
 stage before has finished. To start a stage over, delete its folder of the dataset.
 
-A case can be done but ``UNFINISHED``: it waits for an LLM, or some of its LLM calls failed (stage reference). A run with
+A case can be done but unfinished (``unfinished``): it waits for an LLM, or some of its LLM calls failed (stage reference). A run with
 an LLM takes those that wait first, then new ones, then those with failed calls (some fail every time: they must not keep the
 others from their turn), and ``--limit`` counts them all; the unfinished ones over it are ``on_hold``: they come along, so
 that their rows stay, and no LLM is asked about them. For a run without an LLM they are done.
@@ -30,14 +30,14 @@ from dataset_creation import registry
 from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.funnel import StageResult
 from dataset_creation.pipeline.paths import DatasetPaths, outside_news_file
-from dataset_creation.schema import Case, Doc
+from dataset_creation.schema import KEPT, PENDING, Case, Doc, saved_reason
 from utils import console
 from utils.io import iter_jsonl, write_jsonl
 
 
 WAITING = "waiting_for_llm"             # the reason of a case that needs an LLM, in a run without one
 FAILED = "judge_failed"                 # ... and of one whose LLM calls failed in part
-UNFINISHED = (WAITING, FAILED)          # a run with an LLM takes these up again
+FOR_AN_LLM = (WAITING, FAILED)          # a run with an LLM takes these up again
 
 
 @dataclass
@@ -72,9 +72,9 @@ class StageContext:
             apply = registry.stage(name).apply
             rows = {row["case_id"]: row for row in iter_jsonl(self.paths.stage_file(name))}
             # a case on the way to Task 2 without a row: that stage has not done it yet
-            cases = [c for c in cases if c.task2_excluded is not None or c.case_id in rows]
+            cases = [c for c in cases if not c.kept or c.case_id in rows]
             for c in cases:
-                if c.task2_excluded is None:
+                if c.kept:
                     apply(c, rows[c.case_id])
             if name == "reference" and registry.STAGES.index(self.stage) > registry.STAGES.index("articles"):
                 self._left_at_articles(cases)
@@ -82,7 +82,7 @@ class StageContext:
         limit, held, failed = self.limit, [], []
         if limit is not None and self.stage == "reference" and self.cfg["llm"].get("backend"):   # the only stage that can run without an LLM
             def with_reason(reason: str) -> list[str]:
-                return [c.case_id for c in cases if c.task2_excluded is None and c.case_id in rows and reason_of(rows[c.case_id]) == reason]
+                return [c.case_id for c in cases if c.kept and c.case_id in rows and reason_of(rows[c.case_id]) == reason]
             waiting, failed = with_reason(WAITING), with_reason(FAILED)
             held, limit = waiting[limit:], max(0, limit - len(waiting))
         cases, self.progress = take(cases, set(rows), limit)
@@ -105,8 +105,8 @@ class StageContext:
         path = outside_news_file()
         out = {r["case_id"]: r["reason"] for r in iter_jsonl(path)} if path.is_file() else {}
         for c in cases:
-            if c.task2_excluded is None and c.case_id in out:
-                c.task2_excluded = out[c.case_id]
+            if c.kept and c.case_id in out:
+                c.leave(*out[c.case_id].split("/", 1))
 
     def warn_outdated(self, stages: Iterable[str]) -> None:
         """Names those of ``stages`` that worked on files that have changed since."""
@@ -140,32 +140,32 @@ class StageContext:
     @staticmethod
     def eligible(cases: list[Case]) -> list[Case]:
         """The cases still on the way to Task 2."""
-        return [c for c in cases if c.task2_excluded is None]
+        return [c for c in cases if c.kept]
 
     def exclude(self, case: Case, reason: str) -> None:
-        """Take a case out of Task 2 at this stage; it stays a Task-1 case."""
-        case.task2_excluded = f"{self.stage}/{reason}"
+        """Take a case out of Task 2 at this stage, for good or until it is finished (``Case.leave``); it stays a Task-1 case."""
+        case.leave(self.stage, reason)
 
     def result(self, cases_in: list[Case], cases_out: list[Case], metrics: dict | None = None) -> StageResult:
         """The stage's funnel entry, counted from what it read and wrote."""
         prefix = f"{self.stage}/"
-        excluded = Counter(c.task2_excluded[len(prefix):] for c in cases_out
-                           if c.task2_excluded and c.task2_excluded.startswith(prefix))
-        # cases_in may be the very objects the stage has marked since: its own exclusions came in eligible
-        task2_in = sum(c.task2_excluded is None or c.task2_excluded.startswith(prefix) for c in cases_in)
+        here = [c for c in cases_out if not c.kept and c.reason.startswith(prefix)]
+        counts = {pending: Counter(saved_reason(c.reason)[len(prefix):] for c in here if (c.status == PENDING) == pending) for pending in (True, False)}
+        # cases_in may be the very objects the stage has marked since: those it took out came in eligible
+        task2_in = sum(c.kept or c.reason.startswith(prefix) for c in cases_in)
         return StageResult(n_in=len(cases_in), n_out=len(cases_out),
                            task2_in=task2_in, task2_out=len(self.eligible(cases_out)),
-                           excluded=excluded, metrics=metrics or {})
+                           pending=counts[True], excluded=counts[False], metrics=metrics or {})
 
 
 def reason_of(row: dict) -> str:
     """Why the stage took the case of this row out of Task 2; "" when it did not."""
-    return (row.get("task2_excluded") or "").split("/", 1)[-1]
+    return "" if row["status"] == KEPT else row["reason"].split("/", 1)[-1]
 
 
 def unfinished(row: dict) -> bool:
     """Does the case of this row still need an LLM?"""
-    return reason_of(row) in UNFINISHED
+    return reason_of(row) in FOR_AN_LLM
 
 
 def take(cases: list[Case], done: set[str], limit: int | None) -> tuple[list[Case], dict]:
@@ -174,7 +174,7 @@ def take(cases: list[Case], done: set[str], limit: int | None) -> tuple[list[Cas
     work and is only counted: it comes along up to the last case taken, and to the end when none is left."""
     out, waiting, counts = [], [], {"done": 0, "new": 0, "left": 0}
     for c in cases:
-        if c.task2_excluded is not None:
+        if not c.kept:
             waiting.append(c)
             continue
         kind = "done" if c.case_id in done else "new" if limit is None or counts["new"] < limit else "left"

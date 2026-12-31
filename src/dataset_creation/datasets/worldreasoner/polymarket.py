@@ -277,8 +277,7 @@ def apply(cases: list[Case]) -> int:
         case.resolution_criteria = case.resolution_criteria or (market.get("description") or "").strip()
         case.meta["hydrated_from"] = "polymarket"
         case.meta["market"] = {"slug": market.get("slug"), "start": day(market.get("startDate")),
-                               "end": day(market.get("endDate")), "closed": day(market.get("closedTime")),
-                               "clob_token_ids": decode_json(market.get("clobTokenIds"))}
+                               "end": day(market.get("endDate")), "closed": day(market.get("closedTime"))}
         if price_of.get(case.meta["qid"]):
             case.meta["market"]["prices"] = price_of[case.meta["qid"]]
         answer, how = resolution(case.meta["market"].get("prices") or {}, case.options, case.meta["market"]["start"])

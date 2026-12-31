@@ -36,7 +36,6 @@ What it can say about its cases (the default is below):
     fixed_t0(case)         a T0 the dataset sets (default None: step select picks it)
     latest_date(case, cfg, known)   the last date of a document given to the judge (default: buffer_days
                            before ``known``)
-    report(case, t0, days, cfg)     more to record about a chosen T0 (``days``: select.Day)
 """
 
 from dataclasses import dataclass, field
@@ -50,15 +49,13 @@ FOUND, IMPOSSIBLE, OPEN = "found", "impossible", "open"
 
 @dataclass
 class Expectation:
-    """What was expected on a day, by whom, and where it says so."""
+    """What was expected on a day, and where it says so."""
 
     date: str
     value: str | None              # the expected answer; None: that day's source favours none (a tie)
     #                                (step select puts it in the form and unit of y)
-    source: str                    # market | official (a published forecast) | own | corpus
     doc_id: str
-    kind: str = "other"            # market, consensus, poll, odds, guidance, plan, forecast, ...
-    holder: str = ""
+    kind: str                      # market (its price) | forecast (a published or stated one) | statement (of the judge)
     quote: str = ""                # of a record; empty for a statement of the judge, which gives none
     probability: float | None = None     # the probability the source gives the value
     y_probability: float | None = None   # and the one it gives y, when it prices every answer
@@ -74,7 +71,7 @@ class Found:
     records: bool = False          # True: each is what was expected from its day until the next one (a market's favourite, a published
     #                                forecast); False: statements of single documents, which count together (the judge's)
     reason: str | None = None      # why it is impossible
-    info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
+    info: dict = field(default_factory=dict)   # what the rules looked at, for the reader of the case's file (``rules``); of the judge: ``judge``
     known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
 
     def __post_init__(self):
@@ -147,7 +144,3 @@ class Hooks(registry.DatasetHooks):
     @staticmethod
     def latest_date(case: Case, cfg: dict, known: str) -> str | None:
         return shift(known, -int(cfg["buffer_days"]))
-
-    @staticmethod
-    def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
-        return {}

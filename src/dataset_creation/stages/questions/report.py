@@ -1,16 +1,15 @@
 """Stage questions: its closing table (``table``), its part of ``--status`` (``status``), and the step write
 (``write``): the stage's files, in data_build/0_questions/<dataset>/.
 
-    cases.jsonl      every case; one that cannot be used for Task 2 has the reason (``task2_excluded``)
+    cases.jsonl      every case; one that cannot be used for Task 2 has the reason (``status``, ``reason``)
     documents.jsonl  their documents, each once
-    sample.jsonl     cases to read by hand
     funnel.json      counts, exclusions, metrics, and the config the stage ran with
 
 Metrics, on everything loaded (so they show what the release gives, once completed): cases per
 split; cases with each field; answer types; range of T1; derived fields; documents (with text,
-dated, synthetic, available by design; ``dates_to_check``); document references per role; documents per case.
+dated, synthetic, available by design; how many have ``dates_to_check``: shared/dates.py names them); document references per role; documents per case.
 Cases left for Task 2 per split. From the other steps: ``complete``,
-``labels`` (check.py), ``events``, ``draw`` (Polymarket).
+``reasons`` (check.py: why cases cannot be used, the exact reasons), ``events``, ``draw`` (Polymarket).
 ``release``: where the release comes from and its licence.
 
 Config recorded: the dataset's splits, the resolved options
@@ -51,7 +50,7 @@ def metrics(cases: list[Case], docs: list[Doc], info: dict) -> dict:
             "dated": sum(d.available is not None for d in docs),
             "synthetic": sum(d.synthetic for d in docs),
             "available_by_design": sum(d.available_by_design for d in docs),
-            "dates_to_check": dates_to_check(cases, docs),
+            "dates_to_check": {k: v for k, v in dates_to_check(cases, docs).items() if k != "first"},
         },
         "doc_refs_by_role": dict(Counter(r.role for c in cases for r in c.docs).most_common()),
         "docs_per_case": {"min": per_case[0], "median": median(per_case), "max": per_case[-1]} if per_case else None,
@@ -78,10 +77,10 @@ def table(run) -> None:
             continue
         s, m = run.summaries[dataset], run.summaries[dataset]["metrics"]
         done = m.get("complete")
-        rows.append([dataset, s["cases"]["out"], s["task2"]["out"], m["labels"]["broken"], m["labels"]["unlikely"], m["documents"]["n"], m["documents"]["with_text"],
+        rows.append([dataset, s["cases"]["out"], s["task2"]["out"], sum(s["task2"]["pending"].values()), sum(s["task2"]["excluded"].values()), m["documents"]["n"], m["documents"]["with_text"],
                      "-" if done is None else "off" if not done["enabled"] else "finished" if done["finished"]
                      else "NOT finished"])
-    console.table(["dataset", "cases", "task 2", "broken", "unlikely", "documents", "with text", "complete"], rows)
+    console.table(["dataset", "cases", "task 2", "pending", "excluded", "documents", "with text", "complete"], rows)
 
 
 def status(config, overrides: dict) -> None:

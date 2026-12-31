@@ -4,8 +4,7 @@ data_build/3_causes/<dataset>/.
 
     causes.jsonl       one row per case the stage worked on (``row``); the stages after read the cases
                        with these rows laid over them (``apply``)
-    cases/<case>.json  one file per case, to read by hand (``case_view``); which first: ``to_read`` of
-                       funnel.json
+    cases/<case>.json  one file per case, to read by hand (``case_view``)
     funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner)
     llm_cache.jsonl    the cache of the LLM calls, not a result
 A --limit run writes them whole too: the cases done before, from the cache, and the new ones.
@@ -14,7 +13,6 @@ A --limit run writes them whole too: the cases done before, from the cache, and 
 from collections import Counter
 from dataclasses import asdict
 
-from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import NO_LABEL, Case
@@ -35,18 +33,18 @@ def info(w: Work) -> dict:
 
 
 def row(w: Work) -> dict:
-    """causes.jsonl: {"case_id", "task2_excluded", "causes" (``schema.Cause``, without the gold documents, which
+    """causes.jsonl: {"case_id", "status", "reason", "causes" (``schema.Cause``, without the gold documents, which
     stage relevance adds), "info"}."""
     causes = [asdict(c) for c in w.case.causes]
     for c in causes:
         for x in (c, *c["developments"]):
             del x["gold_doc_ids"]
-    return {"case_id": w.case.case_id, "task2_excluded": w.case.task2_excluded, "causes": causes, "info": info(w)}
+    return {"case_id": w.case.case_id, **w.case.decision(), "causes": causes, "info": info(w)}
 
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row (the stages after read it so)."""
-    case.task2_excluded = row["task2_excluded"]
+    case.outcome_of(row)
     case.causes = Case.causes_from(row["causes"])
     case.meta["causes"] = row["info"]
 
@@ -59,7 +57,7 @@ def case_view(w: Work) -> dict:
     """cases/<case>.json: everything to read about one case, in the order it is read.
 
         case        the question, y and y_hat as the LLM saw them, T0, the day the outcome was known
-        decision    the exclusion and ``info``
+        decision    the status, the reason and ``info``
         causes      the causes of the case, with their developments
         events      the events of the dataset in the window, and the development each became, or why none
         statements  every cause step extract found, with its quote, and what became of it: the cause it is
@@ -70,7 +68,7 @@ def case_view(w: Work) -> dict:
     order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
     return {
         "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "known": w.known},
-        "decision": {"task2_excluded": w.case.task2_excluded, **info(w)},
+        "decision": {**w.case.decision(), **info(w)},
         "causes": row(w)["causes"],
         **({"events": [{**asdict(x), "became": w.linked.get(x.lead_id)} for x in w.events]} if w.events else {}),
         "statements": [_shown(s) for s in w.found],
@@ -100,7 +98,6 @@ def sections(state: State) -> dict:
         },
         "llm": {"extract": state.extract_calls.report(), "select": state.select_calls.report(),
                 "develop": state.develop_calls.report(), "link": state.link_calls.report()},
-        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_causes"),
     })
 
 

@@ -3,6 +3,7 @@
 import csv
 import json
 import tarfile
+from datetime import datetime
 from pathlib import Path
 
 from dataset_creation.datasets.common import require
@@ -30,6 +31,17 @@ def download(cfg: dict) -> str:
 
 
 QUESTION = "What will the {variable} of {entity} be from {start} to {end} ({steps} values, one every {frequency})?"
+
+
+def dated(series: dict) -> dict:
+    """The history of a series and its days. Most have one step throughout: the first time and the step (in seconds) give the
+    others, and the question names the window. One whose step varies (months, trading days) keeps every time."""
+    history, future = ([datetime.fromisoformat(t) for t in series.get(k) or []] for k in ("history_timestamps", "future_timestamps"))
+    steps = {(b - a).total_seconds() for times in (history, future) for a, b in zip(times, times[1:])}
+    values = {"history_values": series.get("history_values")}
+    if len(steps) == 1:
+        return {"history_start": series["history_timestamps"][0], "step_seconds": int(steps.pop())} | values
+    return {k: series.get(k) for k in ("history_timestamps", "future_timestamps")} | values
 
 
 def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
@@ -68,8 +80,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             derived=["question"],
             meta={"task_id": tid, "origin": t.get("origin"), "labels_public": t.get("labels_public"),
                   "entity": show.get("entity"), "task_metadata": tm,
-                  "series": {"history_timestamps": series.get("history_timestamps"),
-                             "history_values": series.get("history_values"),
-                             "future_timestamps": future}},
+                  "series": dated(series)},
         ))
     return cases, list(docs.values())

@@ -7,8 +7,8 @@ existing_datasets (every case, each step over every dataset before the next begi
             2. load            each release as it is, in our format                         (load.py)
             3. complete        what a release withholds of its questions: wording, prices   (complete.py)
             4. expectations    what people expected, from outside records, once             (external.py)
-  filter    5. check           the cases that cannot be used for Task 2 are labelled: broken or unlikely   (check.py)
-            6. write           cases, documents, sample, funnel                             (report.py)
+  filter    5. check           the cases that cannot be used for Task 2 are marked, with the reason       (check.py)
+            6. write           cases, documents, funnel                                     (report.py)
 
 polymarket (``--limit N``: N new questions, beside those of the runs before):
 
@@ -30,7 +30,7 @@ stage still writes what it has. Step complete has one time budget for all datase
 
 A dataset that fails a step is reported and left out of the following steps; the others go on,
 and the run ends with an error. No case is deleted: one that cannot be used for Task 2 is kept with the reason
-(``task2_excluded``), and no later stage works on it.
+(``status``, ``reason``), and no later stage works on it.
 
 Files, per dataset, in data_build/0_questions/<dataset>/ (``report.py``). What a dataset provides for the steps:
 contract.py; the closing table and ``--status``: report.py.
@@ -73,8 +73,8 @@ def run_all(run) -> None:
 
     def write_one(ctx) -> str:
         d = data[ctx.dataset]
-        summary = run.finish(ctx, report.write(ctx, d.cases, d.docs, d.metrics, d.config))
-        return f"{ctx.paths.stage_dir('questions')}  (sample of {summary['sample']})"
+        run.finish(ctx, report.write(ctx, d.cases, d.docs, d.metrics, d.config))
+        return str(ctx.paths.stage_dir("questions"))
     run.each("write", write_one)
 
     console.say("questions: done" if not run.failed else "questions: done, with failures")
@@ -96,7 +96,7 @@ def _check(run, steps: console.Steps, data: dict[str, Loaded]) -> None:
     def check_one(ctx) -> str:
         cases = data[ctx.dataset].cases
         reasons = check.run(ctx, cases)
-        data[ctx.dataset].metrics["labels"] = check.labels(cases)
+        data[ctx.dataset].metrics["reasons"] = dict(reasons.most_common())
         return check.said(cases, reasons)
     run.each("check", check_one)
 

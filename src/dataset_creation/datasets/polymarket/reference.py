@@ -10,7 +10,6 @@ The draw (draw.py) decides as step select does, so both take the same day as T0.
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets
 from dataset_creation.stages.reference.contract import Found
-from dataset_creation.stages.reference.markets import y_price as report  # noqa: F401  (the contract's)
 
 
 def known(case: Case) -> str:

@@ -5,7 +5,6 @@ Files used, in data_raw/worldreasoner/:
   benchmark/questions.json          the questions (text withheld for the 88 Polymarket ones)
   benchmark/events.json             dated events
   benchmark/eligibility.json        event -> question, key-event flag, evidence articles
-  benchmark/causal_hypotheses.json  causal links between events
   benchmark/forecasts.json          model forecasts; only their simulated forecast dates are used
   benchmark/articles.json           article id, URL, outlet, publication date
   rehydration/*manifest.jsonl.gz    every article of a question's pool (URL, date, text hashes)
@@ -98,14 +97,9 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
     by_question = defaultdict(list)
     for row in read_json(RAW / "benchmark" / "eligibility.json"):
         by_question[row["question_id"]].append(row)
-    links = read_json(RAW / "benchmark" / "causal_hypotheses.json")
     simulated = defaultdict(set)
     for f in read_json(RAW / "benchmark" / "forecasts.json"):
         simulated[f["question_id"]].add(day(f["simulated_date"]))
-    withheld = defaultdict(list)
-    for w in read_json(RAW / "benchmark" / "withheld_fields.json"):
-        if w["table"] == "questions":
-            withheld[w["id"]].append(w["field"])
 
     cases = []
     for q in read_json(RAW / "benchmark" / "questions.json"):
@@ -118,7 +112,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                        note="key_event" if d in key_docs else ("event" if d in event_docs else ""))
                 for d in ordered if d in docs]
 
-        ids = {r["event_id"] for r in rows}
         inter = {
             "events": [{"id": r["event_id"], "title": events[r["event_id"]]["title"],
                         "description": events[r["event_id"]]["description"],
@@ -127,8 +120,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                         "key_event_score": r["key_event_score"],
                         "doc_ids": [f"worldreasoner/{a}" for a in r["evidence_article_ids"]]}
                        for r in sorted(rows, key=lambda r: r["occurred_date"] or "")],
-            "causal_links": [{k: h[k] for k in ("source_event_id", "target_event_id", "relation_type", "strength", "confidence")}
-                             for h in links if h["source_event_id"] in ids and h["target_event_id"] in ids],
         }
         asked = sorted(d for d in simulated.get(qid, ()) if d)
         before = [d for d in asked if t1 and d <= t1]
@@ -147,8 +138,7 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             question_start=before[0] if before else None,
             docs=refs,
             intermediate=inter if rows else {},
-            meta={"qid": qid, "domain": q["domain"], "origin": q["source"], "simulated_dates": asked,
-                  "withheld_fields": withheld.get(qid, [])},
+            meta={"qid": qid, "domain": q["domain"], "origin": q["source"]},
         ))
     used = {r.doc_id for c in cases for r in c.docs}
     kept = [d for d in docs.values() if d.doc_id in used]

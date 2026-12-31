@@ -6,7 +6,6 @@ The files are those of stage causes (stages/causes/report.py).
 from collections import Counter
 
 from dataset_creation.shared.leads import EVENT, leads_of
-from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.state import write_stage
 from dataset_creation.schema import NO_LABEL, ORIGINS, Case
@@ -15,10 +14,10 @@ from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
 def row(w: Work) -> dict:
-    """relevance.jsonl: {"case_id", "task2_excluded", "pool" (the documents judged), "gold" (target id -> its
+    """relevance.jsonl: {"case_id", "status", "reason", "pool" (the documents judged), "gold" (target id -> its
     gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}."""
     return {
-        "case_id": w.case.case_id, "task2_excluded": w.case.task2_excluded,
+        "case_id": w.case.case_id, **w.case.decision(),
         "pool": list(dict.fromkeys(p.doc_id for p in w.pairs)),
         "gold": {t.target_id: w.gold(t.target_id) for t in w.case.targets()},
         "copies": w.gold_copies,
@@ -37,7 +36,7 @@ def apply(case: Case, row: dict) -> None:
         for d in c.developments:
             d.gold_doc_ids = gold.get(d.development_id, [])
         c.developments = [d for d in c.developments if d.gold_doc_ids]
-    case.task2_excluded = row["task2_excluded"]
+    case.outcome_of(row)
     case.pre_t0_doc_ids = row["pool"]
     case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
     case.gold_copies = row["copies"]
@@ -51,13 +50,13 @@ def _shown(p: Pair) -> dict:
 
 
 def case_view(w: Work) -> dict:
-    """cases/<case>.json: the question and T0, the exclusion, and per target its documents with a grade of 2 or 3, best first; the ``others``
+    """cases/<case>.json: the question and T0, the status and the reason, and per target its documents with a grade of 2 or 3, best first; the ``others``
     are named by grade (shared/passages.py ``below``)."""
     of_target = {t.target_id: [p for p in w.pairs if p.target.target_id == t.target_id] for t in w.case.targets()}
     r = row(w)
     return {
         "case": {"case_id": w.case.case_id, "question": w.case.question, "t0": w.case.t0},
-        "decision": {"task2_excluded": w.case.task2_excluded, **r["info"]},
+        "decision": {**w.case.decision(), **r["info"]},
         "targets": [{"target_id": t.target_id, "origin": t.origin, "text": t.text, "gold": r["gold"][t.target_id],
                      "documents": [_shown(p) for p in sorted(filter(to_read, of_target[t.target_id]), key=lambda p: -p.answer.grade)],
                      "others": below(of_target[t.target_id])}
@@ -114,7 +113,7 @@ def against_annotations(works: list[Work]) -> dict:
 
 
 def sections(state: State) -> dict:
-    kept = [w for w in state.works if w.case.task2_excluded is None]
+    kept = [w for w in state.works if w.case.kept]
     with_gold = [w for w in kept if w.pre_t0 == "gold"]
     targets = [(w, t) for w in state.works for t in w.case.targets()]
     return prune({
@@ -132,7 +131,6 @@ def sections(state: State) -> dict:
         },
         "against_annotations": against_annotations(state.works),
         "llm": state.calls.report(),
-        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "on_the_way_to_task2"),
     })
 
 

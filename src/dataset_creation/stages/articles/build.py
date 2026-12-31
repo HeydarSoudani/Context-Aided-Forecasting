@@ -28,7 +28,7 @@ from dataset_creation.shared.pool import store
 from dataset_creation.windows import Days, before_t0
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
 
-OUTSIDE = "articles/outside_news"   # ``task2_excluded`` of a case forecast-news cannot serve
+OUTSIDE = "outside_news"   # the reason of a case forecast-news cannot serve
 
 
 @dataclass
@@ -43,7 +43,7 @@ class Plan:
     workers: int
 
     def eligible(self, dataset: str) -> list[Case]:
-        return [c for c in self.cases[dataset] if c.task2_excluded is None]
+        return [c for c in self.cases[dataset] if c.kept]
 
     def spans(self, case: Case) -> tuple[tuple[str, str], tuple[str, str]]:
         """The first and the last day of its corpus (stage relevance), and of what stage causes reads."""
@@ -61,12 +61,12 @@ class Plan:
         for dataset in self.cases:
             for c in self.eligible(dataset) if self.news[dataset] else ():
                 if any(all(d in absent for d in forecast_news.days_between(*span)) for span in self.spans(c)):
-                    c.task2_excluded = OUTSIDE
+                    c.leave("articles", OUTSIDE)
             out[dataset] = len(self.outside(dataset))
         return dict(out)
 
     def outside(self, dataset: str) -> list[str]:
-        return [c.case_id for c in self.cases[dataset] if c.task2_excluded == OUTSIDE]
+        return [c.case_id for c in self.cases[dataset] if c.reason == f"articles/{OUTSIDE}"]
 
 
 def plan(contexts: dict) -> Plan:
@@ -124,6 +124,6 @@ def build(p: Plan) -> tuple[dict, dict]:
                 "built": datetime.now(timezone.utc).isoformat(timespec="seconds"), "days": p.days.as_dict(), "buffer_days": p.buffer,
                 "datasets": datasets, "parts": parts, "articles": sum(head["counts"]["usable"] for head in heads.values()),
                 "news_days": {"wanted": len(all_days), "stored": len(heads)}, "settings": news.settings(p.opts)}
-    write_jsonl(outside_news_file(), ({"case_id": i, "reason": OUTSIDE} for d in p.cases for i in p.outside(d)))
+    write_jsonl(outside_news_file(), ({"case_id": i, "reason": f"articles/{OUTSIDE}"} for d in p.cases for i in p.outside(d)))
     write_json(store.MANIFEST_FILE, manifest)
     return manifest, filled

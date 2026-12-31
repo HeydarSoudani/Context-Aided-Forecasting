@@ -70,7 +70,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 "tags": event["tags"],
                 "series": series_key(event["title"]),
                 "volume": event["volume"],
-                "drawn": row["seen"],   # the day the crowd was wrong, as the draw saw it
                 "market": {"slug": event["slug"], "one_market": event["one_market"], "prices": prices},
             },
         ))

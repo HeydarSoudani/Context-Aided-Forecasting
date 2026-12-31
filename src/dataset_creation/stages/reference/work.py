@@ -25,9 +25,11 @@ class Work:
     held: bool = False               # ... it is over --limit: no LLM is asked about it in this run
     llm: str | None = None           # the model that worked on it in this run
     documents: dict | None = None    # step passages: the days and the number of the documents the judge reads
+    file: dict | None = None         # step select: the case's file of that run (``saved``): its timeline, passages and the judge's findings
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
+    measure: dict = field(default_factory=dict)   # ... Dr-CiK, when the judge ran: its ``votes`` and ``vs_rules`` (select.py)
     unit: float = 1.0                # the unit a numeric y is in (1,000: "142" stands for 142,000)
 
     @property

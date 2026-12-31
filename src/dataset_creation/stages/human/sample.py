@@ -16,6 +16,7 @@ from dataset_creation.shared.passages import at_place
 from dataset_creation.shared.pool.documents import Lookup
 from dataset_creation.pipeline.paths import DatasetPaths, case_name
 from dataset_creation.pipeline.state import StageState
+from dataset_creation.schema import KEPT
 from utils.io import iter_jsonl, read_json
 
 KINDS = ("pair", "article", "case")   # in the order they are shown
@@ -151,7 +152,7 @@ def article_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
 def case_candidates(src: Sources) -> dict[str, dict[str, tuple]]:
     """The cases with a cause, and with a y_hat still (stage reference may have run again and found none)."""
     return {"case": {digest(view["case"]["case_id"]): (path,) for path in src.folder("causes")
-                     for view in (read_json(path),) if view["causes"] and not view["decision"]["task2_excluded"] and view["case"]["case_id"] in src.y_hats}}
+                     for view in (read_json(path),) if view["causes"] and view["decision"]["status"] == KEPT and view["case"]["case_id"] in src.y_hats}}
 
 
 # ── what is shown of an item, and what the LLM said ─────────────────────────────

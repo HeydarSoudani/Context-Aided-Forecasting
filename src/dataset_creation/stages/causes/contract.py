@@ -42,7 +42,7 @@ class Passage(BasePassage):
 def expected_from(case: Case) -> str:
     """Where y_hat is from: its kind, the probability its source gave it, and its date."""
     r = case.reference
-    chance = f", probability {r.probability:.2f}" if r.probability is not None else ""
+    chance = f", probability {r.support:.2f}" if r.kind == "market" and r.support is not None else ""
     return f"{r.kind}{chance}, on {r.date}"
 
 

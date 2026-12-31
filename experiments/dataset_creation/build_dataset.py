@@ -10,7 +10,7 @@
 --stage takes one stage, 'all', or a range 'from:to' (either end may be empty). --help lists the stages
 in order; the one list of them is dataset_creation/registry.py.
 
-questions retrieves and labels the questions of one source (--source), with the prices and forecasts that say what was expected;
+questions retrieves and checks the questions of one source (--source), with the prices and forecasts that say what was expected;
 reference keeps those whose y_hat and T0 are certain, by rule from these dated records; for a case no rule covers, an LLM looks for y_hat in the news (--llm-backend none: it waits for one);
 articles takes the cases with a T0 of every dataset reference has run for, downloads and stores their news and the text of their documents: run it again after reference. questions and articles need internet and work on several datasets at once, each as a fixed sequence of numbered steps; --dataset is for the later stages.
 data_build/ has one folder per stage, numbered in run order (0_questions, 1_reference, 2_articles, ...).
@@ -18,8 +18,8 @@ data_build/ has one folder per stage, numbered in run order (0_questions, 1_refe
 after articles can read fewer days than that stage ran with, never more. A stage reads every
 usable article of its days (by date only, no topic and no maximum): fewer days, fewer documents and LLM calls.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
-(questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), a
-sample to read by hand (sample.jsonl; stage reference: one file per case, cases/), and its counts and config (funnel.json); stage articles,
+(questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), from
+reference on one file per case to read by hand (cases/), and its counts and config (funnel.json); stage articles,
 which changes no case, writes these once for all datasets at data_build/2_articles/. With --limit N questions
 draws N new questions from Polymarket, and a stage per dataset takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.

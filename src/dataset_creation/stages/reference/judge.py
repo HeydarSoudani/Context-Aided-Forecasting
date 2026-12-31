@@ -39,8 +39,8 @@ Then, without an LLM (``settle``, as soon as the passages of a case are read):
     document has one say.
 Nothing checks by code that the passage says what the judge answered: that y_hat needs two documents
 (select.py) and a person's word (confirm.py) stands against a wrong 3.
-An open case with a statement is found; the others stay open, and one whose best passage is a 2 is a
-``near_miss``. The judge never says impossible. For a
+An open case with a statement is found; the others stay open, and one whose best passage is a 2 is counted
+as a near miss. The judge never says impossible. For a
 case the rules found (Dr-CiK) nothing changes here: its statements are recorded (``Work.judge``), step
 select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``).
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
@@ -196,6 +196,12 @@ def by_grade(answers) -> dict[str, int]:
     return {g: n for g, n in count_grades(answers).items() if n}
 
 
+def _hints_only(w: Work) -> bool:
+    """The best passage of the case is a hint."""
+    grades = w.judge.info["grades"]
+    return str(HINT) in grades and str(STATED) not in grades
+
+
 def settle(state: State, w: Work, passages: list[Passage]) -> None:
     """The case's result from the answers on its passages (``Work.judge``). An open case takes it as
     its result; a case the rules found keeps theirs."""
@@ -218,9 +224,7 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
     failed = sum(p.answer is None for p in passages)
     if failed:
         info["failed"] = failed   # passages not read: the case may be open for that only
-    if max((p.answer.grade for p in passages if p.answer), default=0) == HINT:
-        info["near_miss"] = True   # hints, and nothing stated
-    es = [Expectation(date=p.date, value=value, source=p.source, doc_id=p.doc_id, kind="statement") for p, value in stated.values()]
+    es = [Expectation(date=p.date, value=value, doc_id=p.doc_id, kind="statement") for p, value in stated.values()]
     w.judge = found(es, **info) if es else still_open(**info)
     if w.found.status == OPEN:
         w.found, w.part = w.judge, "judge"
@@ -263,5 +267,5 @@ def run(state: State) -> None:
         grades=by_grade(p.answer for p in passages),
         used=dict(Counter(p.used or "nothing" for p in passages).most_common()),
         open_cases={"found": by_judge[FOUND], "still_open": by_judge[OPEN],
-                    "near_miss": sum(w.found.status == OPEN and "near_miss" in w.found.info for w in open_cases)},
+                    "near_miss": sum(w.found.status == OPEN and _hints_only(w) for w in open_cases)},
         cases_with_failed_calls=sum("failed" in w.judge.info for w in state.judged))

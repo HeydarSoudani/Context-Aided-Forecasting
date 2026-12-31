@@ -54,7 +54,7 @@ def unusable(case: Case, cfg: dict) -> str | None:
     if not market.get("daily"):
         return None
     why = markets.missed(market["prices"], case.answer, case.t1, cfg["reference"], strict=not market["one_market"])[2]
-    return "never_clearly_wrong" if why in ("expectation_right_throughout", "no_prevailing_view") else None
+    return why if why in ("expectation_right_throughout", "no_prevailing_view") else None
 
 
 def load(cfg: dict) -> tuple[list[Case], list[Doc]]:

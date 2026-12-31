@@ -11,7 +11,6 @@ They cannot show that the market was wrong for some days in a row: ``no_daily_pr
 from dataset_creation.schema import Case
 from dataset_creation.stages.reference import markets
 from dataset_creation.stages.reference.contract import Found, impossible
-from dataset_creation.stages.reference.markets import y_price as report  # noqa: F401  (the contract's)
 
 
 def known(case: Case) -> str | None:

@@ -1,15 +1,14 @@
 """Stage reference: what it writes about a case (its row of reference.jsonl, and the case from it
-again; its file to read, cases/<case>.json), the blocks of funnel.json, which cases to read first, and
-step write (``write``): the files, in data_build/1_reference/<dataset>/. Each thing is written once.
+again; its file to read, cases/<case>.json), the blocks of funnel.json, and step write (``write``): the files, in
+data_build/1_reference/<dataset>/. Each thing is written once.
 
     reference.jsonl    one row per case the stage worked on, with what it decided and nothing the case
-                       already holds (0_questions/<dataset>/cases.jsonl): the exclusion, y, y_hat, T0, the
-                       deviation (``row``). The stages after read the cases with these rows laid
-                       over them (``apply``)
-    cases/<case>.json  one file per case of reference.jsonl, to read by hand: the question, the decision,
+                       already holds (0_questions/<dataset>/cases.jsonl): the status, y, T0, y_hat (``row``). The stages
+                       after read the cases with these rows laid over them (``apply``)
+    cases/<case>.json  one file per case that is decided, to read by hand: the question, the decision with the exact reason,
                        what the rules said, the judge's question, the timeline, and the passages the judge
-                       graded 2 or 3 with its answer (``case_view``; the name: ``paths.case_name``).
-                       Which to read first: ``to_read`` of funnel.json
+                       graded 2 or 3 with its answer (``case_view``; the name: ``paths.case_name``). A case that waits
+                       for an LLM has none
     funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner
                        from what this step returns: ``sections``)
     llm_cache.jsonl    the cache of the LLM calls, not a result (pipeline/llm_calls.py)
@@ -20,11 +19,11 @@ from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import date
 
-from dataset_creation.pipeline import samples
+from dataset_creation.pipeline.context import WAITING
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
 from dataset_creation.pipeline.paths import case_name
 from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import Case, Reference
+from dataset_creation.schema import Case, Reference, saved_reason
 from dataset_creation.shared.passages import below, to_read
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
@@ -39,98 +38,108 @@ def tally(results) -> dict:
             "impossible_by_reason": dict(Counter(r.reason for r in results if r.status == IMPOSSIBLE).most_common())}
 
 
-def numbers(infos: list[dict]) -> dict:
-    """The quartiles of every number recorded about the chosen cases."""
-    out: dict[str, list[float]] = {}
-    for info in infos:
-        for k, v in info.items():
-            if isinstance(v, (int, float)) and not isinstance(v, bool):
-                out.setdefault(k, []).append(v)
-    return {k: quartiles(v) for k, v in out.items()}
+def earlier_file(state: State, case: Case) -> dict | None:
+    """The case's file of an earlier run."""
+    file = state.ctx.paths.cases_dir(state.ctx.stage) / f"{case_name(case.case_id)}.json"
+    return read_json(file) if file.is_file() else None
 
 
-def rules_vs_judge(cases: list[Case]) -> dict | None:
+def judged(w: Work) -> dict | None:
+    """``judge`` of the case's file: the question and the answer form its passages are read for and, when it ran, what it found:
+    the documents, passages and grades (the best of a document), ``failed`` (passages not read), the number of statements and,
+    of Dr-CiK, how many documents give which answer (``votes``) and whether they give the expectation of the rules
+    (``vs_rules``: agree | disagree | no_view)."""
+    if w.file is not None:
+        return w.file.get("judge")
+    if not w.asked:
+        return None
+    ran = {"statements": len(w.judge.expectations), **w.judge.info, **w.measure} if w.judge is not None else {}
+    return {"question": w.asked[0], "answer_form": w.asked[1], **ran}
+
+
+def rules_vs_judge(works: list[Work]) -> dict | None:
     """The measure of the judge, on the cases the rules found and it also read, with a T0 or not: do its statements give the
     expectation of the rules (agree, disagree, no_view: they have no favourite; select.py)?"""
-    seen = Counter(((c.meta.get("reference") or {}).get("judge") or {}).get("vs_rules") for c in cases)
+    seen = Counter((judged(w) or {}).get("vs_rules") for w in works)
     return {k: seen[k] for k in ("agree", "disagree", "no_view")} if set(seen) - {None} else None
 
 
-#: What the steps record of a case (``case.meta["reference"]``) that has its own key in its row.
-OWN_KEYS = ("part", "llm", "y", "known", "judge")
-#: ... and what is only for a reader: in the case's file, not in its row.
-READ_ONLY = ("timeline",)
-JUDGE_READ_ONLY = ("question", "answer_form")
+#: What the case holds of the stage beside its fields (``case.meta["reference"]``).
+KEYS = ("y", "known", "llm")
 
 
 def row(case: Case) -> dict:
     """reference.jsonl: what the stage decided about a case, and nothing the case already holds or only
-    a reader needs (the timeline, the judge's question, the passages: the case's file, ``case_view``).
+    a reader needs (the exact reason, the timeline, the judge's findings: the case's file, ``case_view``).
 
-        task2_excluded  None, or "reference/<reason>"
-        part            rules | judge: which of them found the expectations (None: nobody)
-        llm             the model that worked on the case (None: none did, the rules decided or it waits for one)
+        status, reason  kept | pending | excluded, and why: "reference/<reason>" (schema.MERGED)
         y, known        y in the form y_hat is compared in; the day the outcome became known
-        t0, y_hat, deviation   of a case that passes, or waits for a person to confirm it: T0, the ``Reference`` (value, kind, holder, source,
-                        date, doc_id, quote: none when the judge found it, probability), how y differs from it
-        info            what the rules and the steps record: the source of the expectation, days and
-                        wrong days of the timeline, support, where the chain of expectations comes from (``chain``: market, record or llm), of
-                        a y_hat of the judge the documents behind it (``statements``) and what a person said (``y_hat_confirmed``), the dataset's own numbers
-        judge           when it read the case: its documents, passages, grades (the best of a document) and statements (``failed``:
-                        passages not read; ``near_miss``: hints (grade 2), nothing stated); for a case of the rules, ``vs_rules`` (agree | disagree | no_view)
+        t0, y_hat       of a case that passes, or waits for a person to confirm it: T0 and the ``Reference`` (value, kind, doc_id,
+                        quote: none when the judge found it, date, support, statements)
+        llm             the model that worked on the case (None: none did, the rules decided or it waits for one)
     """
-    info = {k: v for k, v in (case.meta.get("reference") or {}).items() if k not in READ_ONLY}
-    own = {k: info.pop(k, None) for k in OWN_KEYS}
-    judge = {k: v for k, v in (own["judge"] or {}).items() if k not in JUDGE_READ_ONLY}
-    return {"case_id": case.case_id, "task2_excluded": case.task2_excluded, "part": own["part"], "llm": own["llm"], "y": own["y"],
-            "known": own["known"], "t0": case.t0, "y_hat": asdict(case.reference) if case.reference else None,
-            "deviation": case.deviation, "info": info, "judge": judge or None}
+    own = case.meta.get("reference") or {}
+    return {"case_id": case.case_id, **case.decision(), "y": own.get("y"), "known": own.get("known"), "t0": case.t0,
+            "y_hat": asdict(case.reference) if case.reference else None, "llm": own.get("llm")}
 
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row (the stages after read it so)."""
-    case.task2_excluded, case.t0, case.deviation = row["task2_excluded"], row["t0"], row["deviation"]
+    case.outcome_of(row)
+    case.t0 = row["t0"]
     case.reference = Reference(**row["y_hat"]) if row["y_hat"] else None
-    case.meta["reference"] = {**{k: row[k] for k in OWN_KEYS if row.get(k) is not None}, **row["info"]}
+    case.meta["reference"] = {k: row[k] for k in KEYS}
 
 
-def case_view(case: Case, w: Work | None, passages: list, before: dict | None = None) -> dict:
-    """cases/<case>.json: everything to read about one case, each thing once, in the order of the steps.
+def case_view(case: Case, w: Work | None, passages: list) -> dict | None:
+    """cases/<case>.json: everything to read about one case, each thing once, in the order of the steps. None (no file) for a case
+    that waits for an LLM: nothing is decided.
 
         case       the question, its answer type and options, T1, y (in the form y_hat is compared in),
-                   the day the outcome became known
-        decision   as its row of reference.jsonl: the exclusion, the part that found the expectations,
-                   T0, y_hat (the ``Reference``), the deviation, ``info``
+                   the day the outcome became known; when they are not the question's own, the form y is compared in (``compared_as``:
+                   Dr-CiK, a direction) and the ``unit`` its number is in
+        decision   as its row of reference.jsonl: status, reason, T0, y_hat, llm; and ``exact_reason`` when the saved reason
+                   stands for several (schema.MERGED)
         rules      what the dataset's rules said: found, impossible or open, the reason, how many
-                   expectations and of which kinds
-        judge      the question and the answer form its passages are read for and, when it ran, what it found (as ``judge`` of the row)
+                   expectations and of which kinds, and what they looked at (the market, a closing favourite that is not y)
+        judge      ``judged``
         timeline   the prevailing expectation day by day: [date, value, support, wrong]
         documents  the days and the number of the documents the judge reads (step passages)
         passages   when the judge ran, those with a grade of 2 or 3, by date: the document and which part of it, the
                    judge's answer on it and what came of it, the text
         others     the other passages, by grade: their document only (shared/passages.py ``below``)
 
-    ``w``: the case's ``Work``; None for a case that left at step prepare (no part after ``decision``). ``before``: its file of
-    an earlier run, for a case whose result is kept (``Work.saved``): the same, with the present decision.
+    ``w``: the case's ``Work``; None for a case that left at step prepare (no part after ``decision``). A case whose result of an
+    earlier run is kept (``Work.saved``) keeps that run's file, with the present decision.
     """
-    info = dict(case.meta.get("reference") or {})
-    timeline = info.pop("timeline", None)
-    own = {k: info.pop(k, None) for k in OWN_KEYS}
+    exact = (case.reason or "").rpartition("/")[2]
+    if exact == WAITING:
+        return None
+    mine = row(case)
+    if w is not None and w.file is not None:   # the row it is from has the saved reason only
+        before = w.file["decision"].get("exact_reason") or ""
+        exact = before if before and saved_reason(before) == exact else exact
+    decision = {k: mine[k] for k in ("status", "reason", "t0", "y_hat", "llm")}
+    if exact and saved_reason(exact) != exact:
+        decision["exact_reason"] = exact
+    if w is not None and w.file is not None:
+        return {**w.file, "decision": decision}
     view = {
         "case": {"case_id": case.case_id, "question": case.question, "answer_type": case.answer_type, "options": case.options,
-                 "t1": case.t1, "y": own["y"] or case.answer[:200], "known": own["known"]},
-        "decision": {"task2_excluded": case.task2_excluded, "part": own["part"], "llm": own["llm"], "t0": case.t0,
-                     "y_hat": asdict(case.reference) if case.reference else None, "deviation": case.deviation, "info": info},
+                 "t1": case.t1, "y": mine["y"] or case.answer[:200], "known": mine["known"]},
+        "decision": decision,
     }
-    if before is not None:
-        return {**before, "decision": view["decision"]}
-    if w is None:
+    if w is None or w.saved is not None:
         return view
+    if w.framing != (case.answer_type, case.options):
+        view["case"]["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
+    if w.unit != 1:
+        view["case"]["unit"] = w.unit
     r = w.rules
     view["rules"] = {"status": r.status, "reason": r.reason or None, "expectations": len(r.expectations),
-                     "kinds": sorted({e.kind for e in r.expectations})}
-    view["judge"] = own["judge"]
-    view["timeline"] = timeline
+                     "kinds": sorted({e.kind for e in r.expectations}), **r.info}
+    view["judge"] = judged(w)
+    view["timeline"] = [[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days] or None
     view["documents"] = w.documents
     if w.judge is not None:
         view["passages"] = [p.shown() for p in sorted(filter(to_read, passages), key=lambda p: p.date or "")]
@@ -141,32 +150,25 @@ def case_view(case: Case, w: Work | None, passages: list, before: dict | None = 
 def sections(state: State) -> dict:
     """The stage's blocks of funnel.json, without their empty parts:
 
-        steps    the counts of each step, as the run printed them, with the cases it excluded by reason
+        steps    the counts of each step, as the run printed them, with the cases it took out by the exact reason
                  (``state.steps``; what they are: the step's module). Of the judge also ``vs_rules``,
                  its measure (``rules_vs_judge``)
-        result   the cases with a y_hat: how many, by the part that found it, by kind and by source of
-                 the expectation; days from T0 to T1, and every number recorded about them (quartiles)
+        result   the cases with a y_hat: how many, by its kind; days from T0 to T1, and its support (quartiles)
         llm      the calls and tokens (when the judge ran)
-        to_read  the files of cases/ to read first (``pipeline/samples.py``)
     """
     kept = state.kept
-    part = {w.case.case_id: w.part for w in state.todo}
     steps = {name: dict(counts) for name, counts in state.steps.items()}
     if state.judged:
-        steps["judge"]["vs_rules"] = rules_vs_judge(state.eligible)
+        steps["judge"]["vs_rules"] = rules_vs_judge(state.todo)
     return prune({
         "steps": steps,
         "result": {
             "with_y_hat": len(kept),
-            "by_part": dict(Counter(part[c.case_id] for c in kept)),
-            "by_chain": dict(Counter(c.meta["reference"]["chain"] for c in kept if "chain" in c.meta["reference"])),
             "kind": dict(Counter(c.reference.kind for c in kept).most_common()),
-            "source": dict(Counter(c.reference.source for c in kept).most_common()),
             "days_t0_to_t1": quartiles([(date.fromisoformat(c.t1) - date.fromisoformat(c.t0)).days for c in kept if c.t1]),
-            "chosen": numbers([c.meta["reference"] for c in kept]),
+            "support": quartiles([c.reference.support for c in kept if c.reference.support is not None]),
         },
         "llm": state.calls.report() if state.calls else None,
-        "to_read": samples.to_read(state.ctx.cfg, state.eligible, "with_y_hat"),
     })
 
 
@@ -175,9 +177,5 @@ def write(state: State) -> StageResult:
     passages = defaultdict(list)
     for p in state.passages:
         passages[p.case_id].append(p)
-    folder = state.ctx.paths.cases_dir(state.ctx.stage)
-
-    def view(case: Case) -> dict:
-        w, file = work.get(case.case_id), folder / f"{case_name(case.case_id)}.json"
-        return case_view(case, w, passages[case.case_id], read_json(file) if w and w.saved and file.is_file() else None)
-    return write_stage(state, (row(c) for c in state.eligible), view, sections(state), llm=state.calls is not None)
+    return write_stage(state, (row(c) for c in state.eligible), lambda c: case_view(c, work.get(c.case_id), passages[c.case_id]),
+                       sections(state), llm=state.calls is not None)

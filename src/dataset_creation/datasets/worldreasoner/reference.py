@@ -32,15 +32,7 @@ Step select then takes the wrong day the market gave y the lowest price as T0 an
 y_hat; a market that was never wrong is ``expectation_right_throughout``. The favourite is by definition
 the prevailing view. WorldReasoner's own question date (``question_start``) does not bound T0: it is the
 release's evaluation setting, not ours.
-
-``report`` records, about the chosen T0: the stretches the market was wrong, how many market days came
-before T0 (a T0 in the first days of a thin market is worth a look), the gold key events
-(``intermediate.events``) before and after T0 with their documents, and the rise of y's price within
-``JUMP_DAYS`` of each key event after T0. The key events do not place T0: they are often the outcome
-itself (the fight, the vote), not what moved the market.
 """
-
-from datetime import date
 
 from dataset_creation.datasets.worldreasoner import polymarket
 from dataset_creation.schema import Case
@@ -53,32 +45,6 @@ from utils.normalize import shift
 # The numeric answers in a unit their question does not name (else: ``values.declared_unit``).
 UNITS = {"worldreasoner/benchmark/q_finance_20260131_065_75efd641": 1e12}   # student loan debt: "1.8" (trillion dollars)
 SEVERAL_SUM = 1.5   # outcome prices summing to more at close: several options won (not one answer)
-JUMP_DAYS = 2   # the rise of y's price is measured from the day before a key event to this many days after it
-
-
-def _stretches(days: list[str], wrong: set[str]) -> list[tuple[str, str]]:
-    """The runs of consecutive timeline days that are wrong: [(first, last)]."""
-    runs, start, prev = [], None, None
-    for d in days:
-        if d in wrong:
-            start = start or d
-            prev = d
-        elif start:
-            runs.append((start, prev))
-            start = None
-    if start:
-        runs.append((start, prev))
-    return runs
-
-
-def _price_of(tl, option: str, day: str) -> float | None:
-    """The price of ``option`` on the last timeline day up to ``day``."""
-    p = None
-    for d, _, _, ps in tl:
-        if d > day:
-            break
-        p = ps.get(option, p)
-    return p
 
 
 def ladder_view(tl, options: list[str], y: str, how: str, start: str | None) -> list[tuple]:
@@ -139,7 +105,7 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     y = values.normalize(case.answer, case.answer_type, case.options)
     close = timeline(prices, "9999-12-31")[-1]   # the market's last day: it shows how it resolved
     close_sum = sum(close[3].values())
-    info: dict = {"market": slug, "close": {"favourite": close[1], "price_sum": round(close_sum, 3)}}
+    info = {"market": slug}
     how = (m.get("resolved") or {}).get("how") or ""
     is_ladder = how.startswith("ladder_")
     if how == "several_answers":
@@ -148,46 +114,14 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
     if not tl:
         return impossible("market_opened_too_late", **info)
     if not is_ladder and close_sum > SEVERAL_SUM:
-        return impossible("several_answers", **info)
+        return impossible("several_answers", **info, close_price_sum=round(close_sum, 3))
     if not is_ladder and close[1] is not None and close[1] != y:
-        return impossible("answer_disagrees_with_market", **info)
-    if is_ladder:
-        info["ladder"] = how
+        return impossible("answer_disagrees_with_market", **info, close=close[1])
     view = market_view(case, tl, y)
     out = []
     for (d, value, price, wrong, y_price), (_, _, _, listed) in zip(view, tl):
         out.append(Expectation(
-            date=d, value=value, source="market", doc_id=f"polymarket/{slug}", kind="market", holder="Polymarket traders",
+            date=d, value=value, doc_id=f"polymarket/{slug}", kind="market",
             quote=markets.quote(f"Polymarket ({slug})", d, listed, most=None if is_ladder else 4),
             probability=round(price, 4), y_probability=y_price, wrong=wrong))
     return found(out, records=True, **info)
-
-
-def report(case: Case, t0: str, days: list, cfg: dict) -> dict:
-    if case.meta.get("origin") != "polymarket" or not (case.meta.get("market") or {}).get("prices"):
-        return {}
-    dates = [d.date for d in days]
-    runs = _stretches(dates, {d.date for d in days if d.wrong})
-    run = next(r for r in runs if r[0] <= t0 <= r[1])
-    events = [e for e in (case.intermediate or {}).get("events") or []
-              if e.get("is_key_event") and e.get("occurred") and e["occurred"] <= case.t1]
-    pre = [e for e in events if e["occurred"] <= t0]
-    post = [e for e in events if e["occurred"] > t0]
-    y = case.meta["reference"]["y"]
-    tl = timeline(case.meta["market"]["prices"], "9999-12-31")   # to its end: past the last day T0 can have
-    righted = next((d for d, _, _, wrong, _ in market_view(case, tl, y) if d > t0 and not wrong), None)
-    rises = []
-    for e in post:
-        before = _price_of(tl, y, shift(e["occurred"], -1))
-        after = _price_of(tl, y, shift(e["occurred"], JUMP_DAYS))
-        if before is not None and after is not None:
-            rises.append(round(after - before, 3))
-    return {"crossover": righted or case.t1,   # the first day after T0 the market was not wrong
-            "days_from_market_start": dates.index(t0),
-            "y_price_at_t0": round(next(d for d in days if d.date == t0).expectation.y_probability, 3),
-            "wrong_stretches": len(runs),
-            "stretch_days": (date.fromisoformat(run[1]) - date.fromisoformat(run[0])).days + 1,
-            "key_events_pre": len(pre), "key_events_post": len(post),
-            "key_event_docs_pre": sum(len(e.get("doc_ids") or []) for e in pre),
-            "key_event_docs_post": sum(len(e.get("doc_ids") or []) for e in post),
-            "y_price_rise_near_key_events": rises}

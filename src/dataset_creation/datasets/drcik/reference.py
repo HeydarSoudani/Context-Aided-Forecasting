@@ -114,12 +114,12 @@ def rules(case: Case, cfg: dict, docs: dict) -> Found:
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", doc.text):
             way = stated(sentence, series)
             if way:
-                out.append(Expectation(date=case.question_start, value=way, source="own", kind="forecast", doc_id=ref.doc_id,
-                                       holder="in-world document", quote=sentence.strip()))
+                out.append(Expectation(date=case.question_start, value=way, kind="forecast", doc_id=ref.doc_id,
+                                       quote=sentence.strip()))
     said = {e.value for e in out}
     if len(said) != 1:
         return still_open(**({"forecasts_disagree": sorted(said)} if said else {}))
-    return found(out, records=True, expectation="in_world_forecast", documents=len({e.doc_id for e in out}))
+    return found(out, records=True)
 
 
 def judge_question(case: Case) -> dict | None:

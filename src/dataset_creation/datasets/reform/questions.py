@@ -5,7 +5,6 @@ The documents named by URL only (the resolution documents and the memory split's
 no text here: stage articles adds it, for the cases with a T0 (texts.py).
 """
 
-import json
 import sqlite3
 
 from dataset_creation.datasets.common import require, strip_html, yes_no
@@ -21,6 +20,7 @@ def download(cfg: dict) -> str:
 
 
 EVIDENCE_SETS = ("e0", "e1")
+FINANCE = ("family_id", "category", "entity", "target_period")   # what stage reference reads
 
 
 def _snippets(qid: str, docs: dict[str, Doc]) -> list[DocRef]:
@@ -35,36 +35,31 @@ def _snippets(qid: str, docs: dict[str, Doc]) -> list[DocRef]:
         for row in con.execute("SELECT * FROM articles"):
             doc_id = f"reform/{row['id']}"
             found.setdefault(doc_id, []).append(name)
-            meta = json.loads(row["metadata"] or "{}")
             docs.setdefault(doc_id, Doc(
                 doc_id=doc_id, text=strip_html(row["content"]), title=row["title"] or "", url=row["url"] or "",
                 source=row["source"] or "", published=day(row["published_date"]),
-                synthetic=bool(row["is_synthetic"]),
-                meta={k: meta[k] for k in ("retrieval_mode", "evidence_type", "factor") if k in meta}))
+                synthetic=bool(row["is_synthetic"])))
         con.close()
     return [DocRef(doc_id, note="+".join(sets)) for doc_id, sets in found.items()]
 
 
 def _graph(qid: str, docs: dict[str, Doc]) -> tuple[dict, list[DocRef]]:
-    """The hindsight graph of a memory question, and the evidence it cites."""
+    """The nodes of the hindsight graph of a memory question, the articles it rests on, and the evidence it cites. The rest of the
+    graph (edges, impacts, explanation, audit) no stage uses: it is in the release."""
     folder = RAW / "dags" / qid
     if not (folder / "graph.json").is_file():
         return {}, []
     graph = read_json(folder / "graph.json")
-    inter = {"graph": graph["graph"], "actual_outcome_node": graph.get("actual_outcome_event_id")}
-    inter["explanation"] = (graph.get("question") or {}).get("causal_explanation") or ""
+    inter = {"graph": {"nodes": graph["graph"].get("nodes") or []}}
     cited = graph.get("evidence")
     inter["articles"] = [{"id": a["id"], "title": a.get("title") or "", "url": a.get("url") or "", "published": day(a.get("published_date"))}
                          for a in (cited.get("articles") if isinstance(cited, dict) else None) or []]   # what the graph rests on: no text
-    if (folder / "audit.json").is_file():
-        inter["graph_audit"] = read_json(folder / "audit.json")
     refs = []
     if (folder / "evidence.json").is_file():
         for ev in read_json(folder / "evidence.json")["evidence"]:
             doc_id = f"reform/{ev['id']}"
             docs.setdefault(doc_id, Doc(doc_id=doc_id, title=ev.get("title") or "", url=ev.get("url") or "",
-                                        source=ev.get("domain") or "", published=day(ev.get("published_date")),
-                                        meta={"summary": ev.get("summary") or ""}))
+                                        source=ev.get("domain") or "", published=day(ev.get("published_date"))))
             refs.append(DocRef(doc_id, note=",".join(ev.get("roles") or [])))
     return inter, refs
 
@@ -108,6 +103,6 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
                 docs=refs,
                 intermediate=inter,
                 meta={"qid": q["id"], "difficulty": q.get("difficulty"), "question_type_raw": q["question_type"],
-                      "finance": finance},
+                      "finance": {k: finance[k] for k in FINANCE if k in finance}},
             ))
     return cases, list(docs.values())

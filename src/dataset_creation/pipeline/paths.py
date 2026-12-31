@@ -69,9 +69,6 @@ class DatasetPaths:
         recovered)."""
         return self.stage_dir(stage) / "documents.jsonl"
 
-    def sample_file(self, stage: str) -> Path:
-        return self.stage_dir(stage) / "sample.jsonl"
-
     def cases_dir(self, stage: str) -> Path:
         """One file per case, to read by hand (``<case_name>.json``), of a stage that writes them."""
         return self.stage_dir(stage) / "cases"

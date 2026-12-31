@@ -270,4 +270,4 @@ def write(state: State) -> StageResult:
     state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), "items": len(state.items),
                             "answered_questions": sum(map(len, own.values())), "people": len({n for us in own.values() for u in us for n in u["given"]}), "report": str(path)}
     n = len({i["case_id"] for i in state.items})
-    return StageResult(n_in=n, n_out=n, task2_in=n, task2_out=n, sample=False, sections=prune({"steps": state.steps, "result": numbers}), config=state.cfg)
+    return StageResult(n_in=n, n_out=n, task2_in=n, task2_out=n, sections=prune({"steps": state.steps, "result": numbers}), config=state.cfg)

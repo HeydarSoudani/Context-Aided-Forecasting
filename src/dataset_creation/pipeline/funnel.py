@@ -10,10 +10,11 @@ An entry, in this order:
            the version of the pool it worked on, for this dataset: a stage whose version is
            no longer the pool's is stale too
   cases    read (``in``) and written (``out``): no stage removes a case, it only leaves Task 2
-  task2    eligible in, eligible out, and excluded by reason at this stage: a second count, because a
-           case can leave Task 2 and stay in Task 1
+  task2    eligible in, eligible out, and by reason those that are ``pending`` (not finished: they wait for an LLM or a person)
+           and ``excluded`` at this stage: a second count, because a case can leave Task 2 and stay in Task 1. The reasons are
+           the saved ones (schema.MERGED); the numbers of the steps have the exact ones
   the stage's own numbers (its docstring lists them): ``metrics``, or blocks with names of its own
-           (``StageResult.sections``; stage reference: ``steps``, ``result``, ``llm``, ``to_read``)
+           (``StageResult.sections``; stage reference: ``steps``, ``result``, ``llm``)
   config   the options it ran with
 The funnels are what the paper's dataset-statistics table is built from.
 """
@@ -27,6 +28,7 @@ from statistics import quantiles
 
 from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.registry import NO_CASES, writers_before
+from dataset_creation.schema import KEPT
 from utils.paths import BUILD_ROOT
 from utils.io import file_signature, iter_jsonl, read_json, write_readable
 
@@ -37,10 +39,10 @@ class StageResult:
     n_out: int                                           # cases written
     task2_in: int = 0                                    # Task-2-eligible cases read
     task2_out: int = 0                                   # Task-2-eligible cases written
+    pending: Counter = field(default_factory=Counter)    # reason -> cases this stage could not finish
     excluded: Counter = field(default_factory=Counter)   # reason -> cases this stage took out of Task 2
     metrics: dict = field(default_factory=dict)
     sections: dict = field(default_factory=dict)         # the stage's numbers as blocks of the entry with their own names
-    sample: bool = True                                  # False: no sample.jsonl, the stage leaves its own files to read
     config: dict | None = None                           # the options used; None = the stage's config section
 
 
@@ -62,7 +64,7 @@ def make_entry(stage: str, result: StageResult, cfg_used: dict, input_file: Path
             **({"progress": progress} if progress else {}),
         },
         "cases": {"in": result.n_in, "out": result.n_out},
-        "task2": {"in": result.task2_in, "out": result.task2_out, "excluded": dict(result.excluded.most_common())},
+        "task2": {"in": result.task2_in, "out": result.task2_out, "pending": dict(result.pending.most_common()), "excluded": dict(result.excluded.most_common())},
         **({"metrics": result.metrics} if result.metrics or not result.sections else {}),
         **result.sections,
         "config": cfg_used,
@@ -98,7 +100,7 @@ def cases_signature(paths: DatasetPaths) -> str:
         h.update(b"\x1e")
     rows = paths.stage_file("reference")
     for row in iter_jsonl(rows) if rows.is_file() else ():
-        if row["task2_excluded"] is None:
+        if row["status"] == KEPT:
             h.update(f"{row['case_id']}\t{row['t0']}\t{row['known']}\n".encode())
     return h.hexdigest()[:12]
 

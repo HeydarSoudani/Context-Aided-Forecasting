@@ -12,8 +12,8 @@ known, with the favourite, its share and the share of y. Only here does it matte
                share how many of them do. Fewer than ``MIN_DOCUMENTS`` different documents are no view. Of numbers and dates,
                where nearly every document has its own, it is their median (the lower of the two middle ones: always a stated
                value), and its share those that miss y on the same side as it
-  A favourite has a share above ``CLEAR``; else the day has none. A share of documents is no probability: the case records which
-  chain it has (``info.chain``: market, record or llm).
+  A favourite has a share above ``CLEAR``; else the day has none. A share of documents is no probability: ``kind`` of
+  y_hat says which chain it is from (market, forecast or statement).
 
 2. The decision (``pick``), the same for every chain. T0 is a day on which
   - the favourite was wrong (not y), on that day and those before it, ``wrong_days_in_a_row`` in all: one day's jump of a price,
@@ -54,7 +54,7 @@ from dataclasses import dataclass
 
 from dataset_creation.pipeline.context import WAITING
 from dataset_creation.stages.reference import report, values
-from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN, Expectation, Found
+from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, Expectation, Found
 from dataset_creation.stages.reference.work import State
 from dataset_creation.windows import days_between
 from utils.normalize import shift
@@ -197,18 +197,9 @@ def run(state: State) -> None:
         case, r = w.case, w.found
         if w.saved is not None:
             report.apply(case, w.saved)
-            w.part = w.saved["part"]
+            w.part, w.file = "judge" if case.reference and case.reference.kind == "statement" else "rules", report.earlier_file(state, case)
             continue
-        # what the stage records of the case (report.row, report.case_view); the judge's own findings go under "judge"
-        info = case.meta["reference"] = {"part": None if r.status == OPEN else w.part,
-                                         **w.rules.info, "y": w.y, "known": w.known, "llm": w.llm}
-        if w.framing != (case.answer_type, case.options):   # compared in another form (Dr-CiK: a direction)
-            info["compared_as"] = dict(zip(("answer_type", "options"), w.framing))
-        if w.unit != 1:
-            info["unit"] = w.unit
-        if w.asked:   # the judge's question for the case and, when it ran, what it read (also when the rules decide)
-            info["judge"] = {"question": w.asked[0], "answer_form": w.asked[1],
-                             **({"statements": len(w.judge.expectations), **w.judge.info} if w.judge is not None else {})}
+        case.meta["reference"] = {"y": w.y, "known": w.known, "llm": w.llm}
         if w.waiting:
             state.exclude(case, WAITING)
             continue
@@ -218,14 +209,12 @@ def run(state: State) -> None:
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
                                       earliest=shift(w.known, -int(cfg["days_before"])))
-        info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
-                    timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
         if hooks.JUDGE_MAJORITY and w.judge is not None:
-            info["judge"]["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
+            w.measure["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
             if w.part == "rules":   # also when the rules give no T0: the judge is measured on all
                 theirs = judges_day(w, cfg, fixed)
                 agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
-                info["judge"]["vs_rules"] = {True: "agree", False: "disagree", None: "no_view"}[agrees]
+                w.measure["vs_rules"] = {True: "agree", False: "disagree", None: "no_view"}[agrees]
                 if not agrees or theirs.support < MIN_FAVOURITE:   # some passages not read: they may have
                     state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
                     continue

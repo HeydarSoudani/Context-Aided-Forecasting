@@ -38,16 +38,19 @@ contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
 the documents of a case: shared/pool/documents.py; what is written about a case, and the funnel: report.py.
 
-Excludes (``task2_excluded = "reference/<reason>"``):
-  answer_not_comparable   y has not the form of its answer type
-  <the dataset's reasons> its rules say no y_hat is possible
-  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored): not final
-  open                    no rule covers the case, and the judge found nothing (or is not asked about it)
-  judge_failed            the same, but calls on some of its passages failed: run again
-  value_not_comparable, no_valid_t0, too_few_documents, wrong_too_briefly, t0_too_early, weak_favourite, no_prevailing_view, no_majority_view, expectation_right_throughout,
-  name_unclear (y and y_hat are names that may be one: no deviation can be stated)      select.py
-  no_deviation, name_unclear, not_prevailing, t0_after_outcome                          check.py
-  y_hat_not_confirmed, y_hat_rejected                                                   confirm.py
+A case that is not kept has a ``status`` and a ``reason`` ("reference/<reason>"). Not finished (``pending``):
+  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored)
+  judge_failed            nothing found, but calls on some of its passages failed: run again
+  y_hat_not_confirmed     a person has not looked at it yet (confirm.py)
+For good (``excluded``), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the case's file and in the
+counts of the steps:
+  expectation_right       expectation_right_throughout
+  no_expectation          open (no rule covers the case, and the judge found nothing or is not asked), no_market_prices, no_daily_prices,
+                          market_opened_too_late, no_valid_t0, too_few_documents, no_prevailing_view, weak_favourite, no_majority_view
+  not_comparable          answer_not_comparable, value_not_comparable, name_unclear, several_answers, answer_not_in_market,
+                          answer_disagrees_with_market, conversion_does_not_give_y
+  wrong_too_briefly, t0_too_early, y_hat_rejected       saved as they are
+A case that breaks a rule of step check stops the run: it is an error in the code (check.py).
 The log and the funnel say the same: after each step the run prints its counts, and ``steps`` of
 funnel.json holds them, each with the cases the step excluded by reason. What happened to one case is not
 printed: it is in the case's file. In funnel.json (``report.sections``):
@@ -56,10 +59,8 @@ printed: it is in the case's file. In funnel.json (``report.sections``):
            documents the judge reads, all of the cases' days, also per case, and the LLM calls; judge: the grades, what came of the passages, the
            open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: in how many
            its statements give the expectation of the rules); select: the cases with a T0 and a y_hat; check, confirm: those that pass
-  result   the cases with a y_hat, by part, kind and source; days from T0 to T1, and every number the dataset records about its chosen cases (quartiles)
+  result   the cases with a y_hat, by kind; days from T0 to T1, and the support of y_hat (quartiles)
   llm      the LLM calls and tokens
-  to_read  the case files to read first: every case with a y_hat, and a sample of the excluded ones by
-           reason (``report.sample_size``)
 """
 
 from dataset_creation.pipeline.funnel import StageResult
