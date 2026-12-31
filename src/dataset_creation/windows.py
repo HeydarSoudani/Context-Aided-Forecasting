@@ -3,7 +3,7 @@ of build_dataset.py), each counted from a day of the case. ``known`` is the day 
 reference), T0 the day of the forecast.
 
 The documents of a case are one group, chosen by date only (shared/pool/documents.py): its own and every usable article from
-known - 2 x before to known + after (``Days.group``). Each stage reads all of those of its days:
+known - 2 x before to known + after. Each stage reads all of those of its days:
 
     reference   known - before      ..  known - buffer_days    where the judge looks for y_hat; T0 is not before it
     causes      known               ..  known + after          why the outcome came about; the only one that may read what reports it
@@ -44,10 +44,6 @@ class Days:
         both = self.as_dict()
         return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
 
-    def group(self, known: str) -> tuple[str, str]:
-        """The days of all documents of a case: no stage reads an article of another day."""
-        return shift(known, -2 * self.before), shift(known, self.after)
-
     def after_outcome(self, known: str) -> tuple[str, str]:
         """The days stage causes reads."""
         return known, shift(known, self.after)
@@ -57,11 +53,6 @@ def days_between(first: str, last: str) -> list[str]:
     """Every day from ``first`` to ``last`` (both count)."""
     a, b = date.fromisoformat(first), date.fromisoformat(last)
     return [(a + timedelta(n)).isoformat() for n in range((b - a).days + 1)]
-
-
-def before_known(known: str, days_before: int, buffer_days: int) -> tuple[str, str]:
-    """The days stage reference reads (both count)."""
-    return shift(known, -int(days_before)), shift(known, -int(buffer_days))
 
 
 def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:

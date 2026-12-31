@@ -294,6 +294,17 @@ def align(value: str, answer: str, answer_type: str) -> str:
     return value
 
 
+def in_form(stated: str, answer: str, answer_type: str, options: list[str], unit: float = 1.0) -> str | None:
+    """A stated value in the form and unit of y (``answer``: y as the dataset writes it); None when it has none."""
+    if answer_type == "numeric":
+        value = in_unit(stated, unit)
+    elif answer_type == "timeframe":
+        value = stated_date(stated, answer)
+    else:
+        value = normalize(stated, answer_type, options)
+    return None if value is None else align(value, answer, answer_type)
+
+
 def compare(y: str | None, y_hat: str, answer_type: str, cfg: dict) -> tuple[str | None, str | None]:
     """(how y differs from y_hat or None, the reason when they cannot be compared)."""
     if y is None:

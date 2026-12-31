@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--llm-backend", default="none", choices=["api", "vllm", "none"], help="api: a hosted model (litellm); vllm: served on this node's GPUs; none: no LLM is called (stage reference: rules only; it still prepares what the LLM will read, and those cases wait)")
     ap.add_argument("--llm-model", default=None, help=f"default: {DEFAULT_LLM_MODEL['api']} (api), {DEFAULT_LLM_MODEL['vllm']} (vllm)")
     ap.add_argument("--llm-workers", default=0, type=int, help="LLM calls at once; 0 = auto (vllm: max_num_seqs x copies; api: 16)")
-    ap.add_argument("--limit", type=int, default=None, help="stage questions with --source polymarket: N new questions. The stages per dataset, except human: the next N cases not done yet (stage reference: those that wait for the LLM first), added to the stage's files (default: all that are left; 0: only rewrite the files)")
+    ap.add_argument("--limit", type=int, default=None, help="stage questions with --source polymarket: N new questions. The stages per dataset, except human: the next N cases not done yet (stage reference with an LLM: those that wait for it first, those with failed calls last), added to the stage's files (default: all that are left; 0: only rewrite the files)")
     ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
     ap.add_argument("--days-before", type=int, default=windows.BEFORE, help="how long before: T0 is at most so many days before the outcome was known (stage reference), and the corpus of a case is every usable article of so many days before T0 (stage articles: about 2,500 a day; stage relevance reads these). Stage articles downloads these days")
     ap.add_argument("--days-after", type=int, default=windows.AFTER, help="stages articles and causes: the articles on the outcome, up to so many days after it was known")
@@ -136,7 +136,7 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 10   # then the stages reference and articles again
 
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10   # the rules, then the LLM for the cases they leave open (paid: api is the default)
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10 --llm-backend api   # the rules, then the LLM for the cases they leave open (paid)
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10 --llm-backend none   # rules only; the others wait for the LLM
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1

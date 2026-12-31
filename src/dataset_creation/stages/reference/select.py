@@ -6,7 +6,7 @@ some of its passages were not read, and it is open or its chain too thin). A cas
 
 1. The chain (``chain``): one ``Day`` for every calendar day from the first expectation to ``min_gap_days`` before the outcome was
 known, with the favourite, its share and the share of y. Only here does it matter where the expectations come from:
-  records      (``Found.records``: a market's prices, a published forecast, a company's guidance) the newest one of the last
+  records      (``Found.records``: a market's prices, a published forecast) the newest one of the last
                ``view_days`` is what was expected; the shares are its probabilities, or 1 and 0 when it gives none
   statements   (of the judge) those of the last ``view_days``, one per document: the favourite is the answer most of them give, its
                share how many of them do. Fewer than ``MIN_DOCUMENTS`` different documents are no view. Of numbers and dates,
@@ -44,8 +44,8 @@ Reasons when there is none:
   no_majority_view              Dr-CiK (``JUDGE_MAJORITY``): the judge's statements do not give the y_hat of the rules by the same measure
 How strong the expectation was is recorded (``support``: the share), and how many documents are behind it (``statements``).
 
-The measure of the judge (``versus``): for every case the rules found and the judge read, whether the
-rules give a T0 or not, the days on which the judge's statements give the rules' expectation.
+The measure of the judge (``vs_rules``): for every case the rules found and the judge read (Dr-CiK), whether the rules give
+a T0 or not, is what the judge's statements say on the fixed T0 (``judges_day``) the expectation of the rules?
 """
 
 import bisect
@@ -86,15 +86,10 @@ def comparable(expectations: list[Expectation], answer: str, answer_type: str, o
         if e.value is not None and e.wrong is None:
             if e.raw is None:
                 e.raw = e.value
-            if answer_type == "numeric":
-                value = values.in_unit(e.raw, unit)
-            elif answer_type == "timeframe":
-                value = values.stated_date(e.raw, answer)
-            else:
-                value = values.normalize(e.raw, answer_type, options)
+            value = values.in_form(e.raw, answer, answer_type, options, unit)
             if value is None:
                 continue
-            e.value = values.align(value, answer, answer_type)
+            e.value = value
             stated.append(e)
         out.append(e)
     if answer_type == "entity":
@@ -189,41 +184,11 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     return max(against, key=lambda d: (-d.y_share, d.date)), days, None
 
 
-def judge_view(w, t0: str, cfg: dict, fixed: bool = False) -> tuple[str | None, int]:
-    """(what the judge's statements of the last ``view_days`` say on ``t0``, how many they are), for a
-    case the rules found. With a T0 the dataset fixes: all the statements up to it, as for y_hat."""
-    first = "" if fixed else shift(t0, -int(cfg["view_days"]))
-    es = [e for e in w.judge.expectations if first <= e.date <= t0]
-    if not es:
-        return None, 0
-    _, days, _ = pick(Found(FOUND, es), w.y, w.case.answer, *w.framing, w.known, cfg, fixed=t0, unit=w.unit)
-    return (days[-1].value if days else None), len(es)
-
-
-def versus(w, cfg: dict, fixed: str | None) -> dict | None:
-    """For a case the rules found and the judge read: on each day the judge's statements give a
-    prevailing expectation, is it the one of the rules that day? {"days", "agree"}; None when no day
-    has both. The rules' expectation of a day is their latest one of the last ``view_days``."""
-    if not w.judge.expectations or not w.days:
-        return None
-    _, theirs, _ = pick(Found(FOUND, w.judge.expectations), w.y, w.case.answer, *w.framing, w.known, cfg, fixed, w.unit)
-    dates = [d.date for d in w.days]
-    n = agree = 0
-    for d in theirs:
-        k = bisect.bisect_right(dates, d.date) - 1
-        if d.value is None or k < 0 or w.days[k].value is None or dates[k] < shift(d.date, -int(cfg["view_days"])):
-            continue
-        n += 1
-        agree += values.compare(d.value, w.days[k].value, w.answer_type, cfg)[0] is None
-    return {"days": n, "agree": agree} if n else None
-
-
-def confirmed_by_judge(w, cfg: dict, fixed: str) -> bool:
-    """Do the judge's statements give the y_hat of a case the rules found, with as many documents and as large a share as a y_hat of
-    their own would need?"""
+def judges_day(w, cfg: dict, fixed: str) -> Day | None:
+    """What the judge's statements say on ``fixed``, for a case the rules found, by the measure of a y_hat of their own; None when
+    they have no favourite."""
     _, days, _ = pick(Found(FOUND, w.judge.expectations), w.y, w.case.answer, *w.framing, w.known, cfg, fixed, w.unit)
-    d = days[-1] if days else None
-    return d is not None and d.value is not None and d.support >= MIN_FAVOURITE and all(e.value == d.value for e in w.found.expectations)
+    return days[-1] if days and days[-1].value is not None else None
 
 
 def run(state: State) -> None:
@@ -255,15 +220,15 @@ def run(state: State) -> None:
                                       earliest=shift(w.known, -int(cfg["days_before"])))
         info.update(days=len(w.days), wrong_days=sum(d.wrong for d in w.days),
                     timeline=[[d.date, d.value, None if d.support is None else round(d.support, 3), d.wrong] for d in w.days])
-        if w.part == "rules" and w.judge is not None:   # also when the rules give no T0: the judge is measured on all
-            seen = versus(w, cfg, fixed)
-            if seen:
-                info["judge"]["vs_rules"] = seen
         if hooks.JUDGE_MAJORITY and w.judge is not None:
             info["judge"]["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
-            if w.part == "rules" and not confirmed_by_judge(w, cfg, fixed):   # some passages not read: they may have
-                state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
-                continue
+            if w.part == "rules":   # also when the rules give no T0: the judge is measured on all
+                theirs = judges_day(w, cfg, fixed)
+                agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
+                info["judge"]["vs_rules"] = {True: "agree", False: "disagree", None: "no_view"}[agrees]
+                if not agrees or theirs.support < MIN_FAVOURITE:   # some passages not read: they may have
+                    state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
+                    continue
         if w.day is None:
             state.exclude(case, "judge_failed" if reason in THIN and r.info.get("failed") else reason)
             continue

@@ -49,20 +49,11 @@ def numbers(infos: list[dict]) -> dict:
     return {k: quartiles(v) for k, v in out.items()}
 
 
-def rules_vs_judge(cases: list[Case], kept: list[Case]) -> dict | None:
-    """The measure of the judge, on the cases the rules found and it also read. Of the kept ones: does its
-    view at T0 give the same y_hat (agree, disagree, no_statement)? Of all (``all_days``): on the days
-    its statements give a prevailing expectation, is it the one of the rules (``select.versus``)?"""
-    def judged(c: Case) -> dict:
-        return (c.meta.get("reference") or {}).get("judge") or {}
-
-    seen = [judged(c).get("agrees") for c in kept if "at_t0" in judged(c)]
-    days = [judged(c)["vs_rules"] for c in cases if "vs_rules" in judged(c)]
-    if not seen and not days:
-        return None
-    return {"at_t0": {"agree": seen.count(True), "disagree": seen.count(False), "no_statement": seen.count(None)} if seen else None,
-            "all_days": {"cases": len(days), "cases_agree_on_all": sum(d["agree"] == d["days"] for d in days),
-                         "days": sum(d["days"] for d in days), "agree": sum(d["agree"] for d in days)} if days else None}
+def rules_vs_judge(cases: list[Case]) -> dict | None:
+    """The measure of the judge, on the cases the rules found and it also read, with a T0 or not: do its statements give the
+    expectation of the rules (agree, disagree, no_view: they have no favourite; select.py)?"""
+    seen = Counter(((c.meta.get("reference") or {}).get("judge") or {}).get("vs_rules") for c in cases)
+    return {k: seen[k] for k in ("agree", "disagree", "no_view")} if set(seen) - {None} else None
 
 
 #: What the steps record of a case (``case.meta["reference"]``) that has its own key in its row.
@@ -81,14 +72,12 @@ def row(case: Case) -> dict:
         llm             the model that worked on the case (None: none did, the rules decided or it waits for one)
         y, known        y in the form y_hat is compared in; the day the outcome became known
         t0, y_hat, deviation   of a case that passes, or waits for a person to confirm it: T0, the ``Reference`` (value, kind, holder, source,
-                        date, doc_id, quote, probability), how y differs from it
+                        date, doc_id, quote: none when the judge found it, probability), how y differs from it
         info            what the rules and the steps record: the source of the expectation, days and
                         wrong days of the timeline, support, where the chain of expectations comes from (``chain``: market, record or llm), of
                         a y_hat of the judge the documents behind it (``statements``) and what a person said (``y_hat_confirmed``), the dataset's own numbers
         judge           when it read the case: its documents, passages, grades (the best of a document) and statements (``failed``:
-                        passages not read; ``near_miss``: hints (grade 2), nothing stated; ``outcome_reported_from``: the day a second document
-                        reports the outcome; ``outcome_reported_once``: the day of the only one that does); for a case of the rules, ``vs_rules`` (days its view is the rules')
-                        and its view at T0
+                        passages not read; ``near_miss``: hints (grade 2), nothing stated); for a case of the rules, ``vs_rules`` (agree | disagree | no_view)
     """
     info = {k: v for k, v in (case.meta.get("reference") or {}).items() if k not in READ_ONLY}
     own = {k: info.pop(k, None) for k in OWN_KEYS}
@@ -164,7 +153,7 @@ def sections(state: State) -> dict:
     part = {w.case.case_id: w.part for w in state.todo}
     steps = {name: dict(counts) for name, counts in state.steps.items()}
     if state.judged:
-        steps["judge"]["vs_rules"] = rules_vs_judge(state.eligible, kept)
+        steps["judge"]["vs_rules"] = rules_vs_judge(state.eligible)
     return prune({
         "steps": steps,
         "result": {

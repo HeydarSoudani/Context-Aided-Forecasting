@@ -21,6 +21,7 @@ class Work:
     part: str = "rules"              # which of them said so: rules or judge
     asked: tuple[str, str] | None = None   # step rules, of a case that needs an LLM: (the question, the answer form)
     saved: dict | None = None        # ... its row of an earlier run, when what an LLM found then is kept as it is
+    earlier: dict | None = None      # ... that row, whether or not it is kept: ``saved`` when its news is not here now
     held: bool = False               # ... it is over --limit: no LLM is asked about it in this run
     llm: str | None = None           # the model that worked on it in this run
     documents: dict | None = None    # step passages: the days and the number of the documents the judge reads

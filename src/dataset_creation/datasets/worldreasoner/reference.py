@@ -123,11 +123,6 @@ def known(case: Case) -> str | None:
     return markets.known_of(m["prices"], values.normalize(case.answer, case.answer_type, case.options), case.t1)
 
 
-def earliest_outcome(case: Case) -> str | None:
-    """The day the market opened. A news question has no such day: ``question_start`` is a simulated one."""
-    return (case.meta.get("market") or {}).get("start")
-
-
 def unit(case: Case) -> float:
     return UNITS.get(case.case_id) or values.declared_unit(case.question)
 

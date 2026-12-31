@@ -61,9 +61,6 @@ defaults:
     # outcome was known ...
     buffer_days: 2         # ... to buffer_days before it
     own_roles: [supporting, unlabelled, distractor]   # of its own documents these; never outcome
-    outcome_max_days_before: null   # a passage that reports the outcome longer before it was known is about an
-    #                                 earlier event (null: no limit). Only for questions whose dataset gives no first
-    #                                 day the outcome can be reported (earliest_outcome of its reference.py)
     # step documents: the time to fetch the text of the own documents a release names by URL only (the options: articles.texts)
     texts:
       max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
@@ -156,9 +153,6 @@ datasets:
         partial_below: 90      # an article recovered under this % of its text is "partial" ...
         partial_retries: 1     # ... and gets this many retries only: they rarely gain anything
         live: true             # also try the live page
-
-    reference:
-      outcome_max_days_before: 60   # the news questions: they have no real opening day (the markets do)
 
   drcik:
     news:

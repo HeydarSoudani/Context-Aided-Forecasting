@@ -82,12 +82,12 @@ class DocRef:
 
 @dataclass
 class Reference:
-    """The reference prediction y_hat: never generated, always quoted from a dated pre-T0 document."""
+    """The reference prediction y_hat: never generated, always stated by a dated pre-T0 document."""
 
     value: str
     kind: str                      # consensus | poll | market | guidance | plan | favourite | ...
     doc_id: str                    # the pre-T0 document that states it ("polymarket/<slug>" for a market price)
-    quote: str                     # the sentence that states it (for a market: the price that day)
+    quote: str                     # the sentence that states it (for a market: the price that day); empty when the judge read it: its passage is in the case's file
     date: str                      # that document's availability date (a market: the day of the price); fixes T0
     probability: float | None = None   # the probability the source gives y_hat (a market price), if any
     source: str = ""               # own (the dataset's document) | corpus (forecast-news) | market | official (a published forecast)

@@ -20,8 +20,8 @@ so when the judge ran, its statements must give the same y_hat, with the share a
 every y_hat of the judge (``JUDGE_MAJORITY``; ``no_majority_view``). The distractors are written to mislead, so
 a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
 
-The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for the cases the rules leave
-open, where the series of the entity is heading over the forecast window (``judge_question``); it reads the
+The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for every case (also
+those the rules found), where the series of the entity is heading over the forecast window (``judge_question``); it reads the
 distractor documents of the case (``reference.own_roles`` of the config), and its answer counts when it is one of the
 three directions (``judge_value``).
 """

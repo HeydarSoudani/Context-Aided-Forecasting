@@ -1,34 +1,28 @@
-Given a question and one passage, grade how far the passage gives an answer to the question, from 0 to 3.
-
-== Grades ==
-0 = Unrelated: another subject.
-1 = Related: the same subject, but nothing about the outcome asked about.
-2 = Hint: bears on this outcome, but leaves the answer open.
-3 = Stated: says what this outcome is, or gives an expectation of it.
+Given a question and a passage, judge from 0 to 3 whether the passage gives the expected answer to the question, and extract that answer.
 
 == Definition ==
-An expectation says what the outcome will be or is likely to be: a forecast, a favourite, odds, a poll, a plan or a schedule. A hope, a goal, a demand or a mere possibility is not an expectation.
+Shared expectation: what most people, a market, experts or the responsible organisation expect the outcome to be, at the time the passage was published.
+For example, for the question "Will the Tarn paper mill close in 2024?":
+- Yes: "The Tarn paper mill is expected to close in the autumn." (a forecast)
+- No: "The Tarn paper mill will close, in my view," writes a columnist. (the opinion of one person)
+- No: "The Tarn paper mill could close." (only a possibility)
+- No: "The Tarn paper mill closed on Monday." (it has already happened)
+
+== Grades ==
+0 = The passage is not about the subject of the question.
+1 = It is about the subject, but not about the outcome asked about.
+2 = It is about the outcome, but gives no shared expectation of it.
+3 = It gives a shared expectation of the outcome, for the exact event, quantity and period asked about.
 
 == Rules ==
-- Rely only on the passage. Do not use your own knowledge.
-- Grade 3 only if the quote, read with the title and date, gives the answer for the exact event, quantity and period asked about, without any further assumption. Rewording it in the answer form is allowed: "expected to open in spring 2025" states "No" for "Will it open by December 2024?".
-- If the passage gives several expectations of this outcome, take the most widely held one: that of a market or of a group of experts before that of an organisation, and that of one person last.
+- Use only the passage, its title and its date, not your own knowledge.
 {dataset_rules}
 
 == Output ==
-ONLY a raw JSON object, no markdown, no code blocks.
-Always these six keys, in this order:
-- "reason": one short sentence: which event, quantity and period the passage speaks about, and whether they are the ones asked about.
-- "quote": the shortest part of one sentence that gives the answer (grade 3) or the hint (grade 2), copied exactly. null for grades 0 and 1.
+ONLY a raw JSON object, no markdown, with these keys in this order:
+- "reason": one short sentence that explains the grade.
 - "grade": 0, 1, 2 or 3.
-- "value": the answer, in the answer form. null for grades 0, 1 and 2.
-- "stated_as": "fact" if it had already happened when the passage was published. Anything still to come is "expected", even if decided or signed. null for grades 0, 1 and 2.
-- "held_by": whose expectation it is. null unless "stated_as" is "expected". One of:
-  "market" = market prices or betting odds
-  "group" = a poll, a survey, a consensus, or several experts or analysts
-  "official" = the organisation responsible for the outcome, or a public institution that publishes forecasts
-  "general" = the common view, given without naming who holds it
-  "single" = one person or one firm, such as a commentator, an analyst or a bank
+- "value": only with grade 3: the expected answer, in the answer form.
 
 == Examples ==
 {examples}

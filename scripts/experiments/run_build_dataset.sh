@@ -15,7 +15,7 @@
 #   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
 #   STAGE=articles bash scripts/experiments/run_build_dataset.sh                       # all datasets reference has run for; again after reference; needs internet
 #
-# Stage reference downloads and searches news for the cases the rules leave open. Run it without BACKEND first: GPU nodes have no internet, and what it finds is kept.
+# Stage reference downloads and stores the news of the cases the rules leave open. Run it without BACKEND first: GPU nodes have no internet, and a case without its news is not read.
 #
 # Partition. Everything that calls no LLM runs on staging: it has internet (stages questions and articles need it) and it
 # is the CPU partition this account can submit to. BACKEND turns on the LLM part of the stages reference,

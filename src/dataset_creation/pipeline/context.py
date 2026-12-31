@@ -16,7 +16,8 @@ of the code; the LLM answers of the done cases come from the cache. A stage read
 stage before has finished. To start a stage over, delete its folder of the dataset.
 
 A case can be done but ``UNFINISHED``: it waits for an LLM, or some of its LLM calls failed (stage reference). A run with
-an LLM takes these first, then new ones, and ``--limit`` counts both; those over it are ``on_hold``: they come along, so
+an LLM takes those that wait first, then new ones, then those with failed calls (some fail every time: they must not keep the
+others from their turn), and ``--limit`` counts them all; the unfinished ones over it are ``on_hold``: they come along, so
 that their rows stay, and no LLM is asked about them. For a run without an LLM they are done.
 """
 
@@ -35,7 +36,8 @@ from utils.io import iter_jsonl, write_jsonl
 
 
 WAITING = "waiting_for_llm"             # the reason of a case that needs an LLM, in a run without one
-UNFINISHED = (WAITING, "judge_failed")  # the reasons of the cases a run with an LLM takes up again
+FAILED = "judge_failed"                 # ... and of one whose LLM calls failed in part
+UNFINISHED = (WAITING, FAILED)          # a run with an LLM takes these up again
 
 
 @dataclass
@@ -77,14 +79,16 @@ class StageContext:
             if name == "reference" and registry.STAGES.index(self.stage) > registry.STAGES.index("articles"):
                 self._left_at_articles(cases)
         rows = self.own_rows()
-        limit, held = self.limit, []
-        if self.stage == "reference" and self.cfg["llm"].get("backend"):   # the only stage that can run without an LLM
-            again = {i for i, row in rows.items() if unfinished(row)}
-            first = [c.case_id for c in cases if c.case_id in again and c.task2_excluded is None]
-            if limit is not None:
-                held, limit = first[limit:], max(0, limit - len(first))
-        self.on_hold = set(held)
+        limit, held, failed = self.limit, [], []
+        if limit is not None and self.stage == "reference" and self.cfg["llm"].get("backend"):   # the only stage that can run without an LLM
+            def with_reason(reason: str) -> list[str]:
+                return [c.case_id for c in cases if c.task2_excluded is None and c.case_id in rows and reason_of(rows[c.case_id]) == reason]
+            waiting, failed = with_reason(WAITING), with_reason(FAILED)
+            held, limit = waiting[limit:], max(0, limit - len(waiting))
         cases, self.progress = take(cases, set(rows), limit)
+        if failed:   # last: what the waiting and the new ones left of the limit
+            held += failed[limit - self.progress["new"]:]
+        self.on_hold = set(held)
         if held:
             self.progress["done"] -= len(held)
             self.progress["left"] += len(held)
@@ -154,9 +158,14 @@ class StageContext:
                            excluded=excluded, metrics=metrics or {})
 
 
+def reason_of(row: dict) -> str:
+    """Why the stage took the case of this row out of Task 2; "" when it did not."""
+    return (row.get("task2_excluded") or "").split("/", 1)[-1]
+
+
 def unfinished(row: dict) -> bool:
     """Does the case of this row still need an LLM?"""
-    return (row.get("task2_excluded") or "").split("/", 1)[-1] in UNFINISHED
+    return reason_of(row) in UNFINISHED
 
 
 def take(cases: list[Case], done: set[str], limit: int | None) -> tuple[list[Case], dict]:

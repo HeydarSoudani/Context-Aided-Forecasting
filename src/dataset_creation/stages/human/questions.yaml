@@ -37,7 +37,7 @@ article.grade:
 
 case.expected:
   ask: "Does the text say that this was expected: {expected}?"
-  help: Judge the marked words, with the text around them. For a market, the most likely answer is what was expected.
+  help: Judge the marked words, with the text around them, or the whole text when nothing is marked. For a market, the most likely answer is what was expected.
   options:
     - {value: "yes", label: "Yes", hint: It was expected or forecast.}
     - {value: possible, label: Only as a possibility, hint: "It could happen, but the text does not say that it was expected."}

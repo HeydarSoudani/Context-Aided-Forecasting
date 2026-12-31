@@ -8,9 +8,8 @@ each about a figure somebody publishes expectations of:
                                                  gasoline without one: the EIA
     PCE prices                                   the Cleveland Fed's daily nowcast
     WTI, Brent, natural gas, diesel              the EIA's Short-Term Energy Outlook of the target month
-    revenue of Nvidia, Meta, Amazon              the company's own guidance, quoted from documents (guidance.py)
 
-The others (yields, indices, spreads, volatility, other macro series, the other companies) are open.
+The others (yields, indices, spreads, volatility, other macro series, the revenue of companies) are open.
 
 For the open cases the judge (stages/reference/judge.py, prompts/judge/reform.txt) is asked for the
 figure itself, which the annotations name (``judge_question``: the entity and the period of
@@ -41,8 +40,6 @@ the previous value is the resolved value less its change (``intermediate.resolut
              y, the case is impossible (``conversion_does_not_give_y``); without that issue it is used
              unchecked (``conversion_checked``: false). ``margin``: how far, in points, the expected
              change is from the nearest border between two options.
-  guidance   only when it is not older than T0 may be (``days_before``), else the case is open;
-             the middle of the company's range; which options its ends fall in is recorded.
 ``answer_disagrees_with_market``: the figure as first published gives another option than y (payrolls are
 revised for years): the case is about a revision, not a miss.
 
@@ -54,7 +51,7 @@ day it came out:
   a statistic of the month    the market's last day, or the first day the nowcast shows it; without them the
                               earliest day it usually comes out (``USUAL``): some days too early at times,
                               never knowingly too late
-No figure can be reported before its period ends (``earliest_outcome``).
+No figure can be reported before its period ends (``_period_end``).
 """
 
 import calendar
@@ -64,7 +61,6 @@ from functools import lru_cache
 
 import yaml
 
-from dataset_creation.datasets.reform import guidance
 from dataset_creation.external.expectations import kalshi, official
 from dataset_creation.external.expectations.survival import Survival
 from dataset_creation.schema import Case
@@ -80,7 +76,6 @@ KALSHI = {"us_cpi_monthly_change": "cpi", "us_core_cpi_monthly_change": "core_cp
 NOWCAST = {"us_cpi_monthly_change": "cpi", "us_core_cpi_monthly_change": "core_cpi", "us_pce_price_monthly_change": "pce"}
 STEO = {"wti_monthly_return": "wti", "brent_monthly_return": "brent", "henry_hub_monthly_return": "henry_hub",
         "us_diesel_monthly_change": "diesel", "us_gasoline_monthly_change": "gasoline"}
-GUIDANCE = {"nvda": "NVDA", "meta": "META", "amzn": "AMZN"}
 ROUNDED = {"cpi": 0.1, "core_cpi": 0.1, "unemployment": 0.1}   # how the figure is published
 
 
@@ -302,30 +297,11 @@ def _revenue_option(case: Case, billions: float) -> str | None:
     return _option(case, expected if not isinstance(case.intermediate["thresholds"], dict) else expected - (growth - faster))
 
 
-def _from_guidance(case: Case, company: str, cfg: dict) -> Found | None:
-    r = case.intermediate["resolution"]
-    if _revenue_option(case, 1.0) is None:
-        return None
-    end = r["source_observation_date"]
-    option = lambda billions: _revenue_option(case, billions)   # noqa: E731
-    said = guidance.of_quarter(company, end)
-    if not said:
-        return None
-    if max(s["date"] for s in said) < shift(known(case), -int(cfg["days_before"])):
-        return None   # no day of it can be T0: the judge looks for what was expected later, the analysts' consensus
-    low, high = said[0]["low"], said[0]["high"]
-    return found([Expectation(date=s["date"], value=option((low + high) / 2), source="corpus", kind="guidance",
-                              holder=case.meta["finance"]["entity"], doc_id=s["doc_id"], quote=s["quote"]) for s in said],
-                 records=True, expectation="guidance", guidance_billions=[low, high], guidance_options=sorted({option(low), option(high)}))
-
-
 def rules(case: Case, cfg: dict, docs: dict) -> Found:
     family = _family(case)
     for source, call in ((KALSHI, lambda s: _from_kalshi(case, s, cfg)), (NOWCAST, lambda s: _from_nowcast(case, s, cfg)),
-                         (STEO, lambda s: _from_steo(case, s)),
-                         (GUIDANCE, lambda s: _from_guidance(case, s, cfg))):
-        key = family.split("_")[0] if source is GUIDANCE else family
-        result = call(source[key]) if key in source else None
+                         (STEO, lambda s: _from_steo(case, s))):
+        result = call(source[family]) if family in source else None
         if result is not None:
             return result
     return still_open()
@@ -349,6 +325,7 @@ JUDGED = {
         "us_30y_yield_monthly_change", "us_3m_yield_monthly_change", "us_5y_breakeven_monthly_change")},
 }
 _DOWN = re.compile(r"\b(?:fall|fell|drop|decline|decrease|loss|lost|shed|contract\w*|down|lower)\b", re.I)
+_TO_LEVEL = re.compile(r"\b(?:to|at)\s+(?:(?:about|around|only|just|nearly|roughly|some|an?)\s+)*[$€£]?$", re.I)   # before the number
 
 
 def _kind(case: Case) -> str | None:
@@ -356,10 +333,11 @@ def _kind(case: Case) -> str | None:
 
 
 def _number(text: str) -> float | None:
-    """The number of a copied value (``values.number``: of a range, its middle). A fall written in words
-    is negative."""
+    """The number of a copied change (``values.number``: of a range, its middle). A fall written in words is negative
+    ("a fall of 0.2%"), not the figure something falls to ("fall to 0.2%")."""
     v = values.number(text)
-    return -v if v is not None and v > 0 and _DOWN.search(text) else v
+    fall = _DOWN.search(text) and not _TO_LEVEL.search(re.split(r"\.?\d", text, maxsplit=1)[0])
+    return -v if v is not None and v > 0 and fall else v
 
 
 def month_name(month: str) -> str:
@@ -377,7 +355,8 @@ def judge_question(case: Case) -> dict | None:
 
 def judge_value(case: Case, value: str) -> str | None:
     """The option of the figure the judge copied; None when it cannot be read as the series' figure."""
-    kind, v = _kind(case), _number(value)
+    kind = _kind(case)
+    v = _number(value) if kind in ("change", "jobs") else values.number(value)   # the others are levels: no fall makes one negative
     if kind is None or v is None:
         return None
     if kind == "revenue":
@@ -420,7 +399,7 @@ def _usual_day(family: str, month: str) -> str | None:
     return f"{after}-{USUAL[family] or first_friday:02d}"
 
 
-def earliest_outcome(case: Case) -> str | None:
+def _period_end(case: Case) -> str | None:
     """The end of the period the figure is about."""
     if case.meta["finance"]["category"] == "corporate_earnings":
         return case.meta["finance"]["target_period"][-10:]
@@ -430,11 +409,11 @@ def earliest_outcome(case: Case) -> str | None:
 
 def known(case: Case) -> str | None:
     if case.meta["finance"]["category"] == "corporate_earnings":
-        results = earnings_dates().get(_family(case).split("_")[0], {}).get(earliest_outcome(case))
+        results = earnings_dates().get(_family(case).split("_")[0], {}).get(_period_end(case))
         return min(case.t1, results or case.t1)
     family, days = _family(case), [case.t1]
     if family in WATCHED:
-        days.append(earliest_outcome(case))
+        days.append(_period_end(case))
     event = kalshi.events().get((KALSHI.get(family, ""), _month(case)))
     if event:
         days.append(event["close"])

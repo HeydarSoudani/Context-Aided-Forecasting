@@ -178,11 +178,17 @@ def case_item(src: Sources, path: Path, _stratum: str) -> tuple[dict, dict]:
     for p in view["passages"]:   # the parts of a document together
         texts[p["doc_id"]] = (p["title"], "\n".join(filter(None, (texts.get(p["doc_id"], ("", ""))[1], p["text"]))))
 
+    def expectation(e: dict) -> dict:
+        """The quote of y_hat, or, when the judge of stage reference read it (no quote), the passage it read."""
+        read = [] if e["quote"] else src.of("reference", case["case_id"]).get("passages", [])
+        p = next((p for p in read if at_place(p["place"], lambda _: "")[0] == e["doc_id"] and p["answer"]["used"] == "statement"), None)
+        return quote(e) if p is None else {"date": e["date"], "title": p["title"], "before": "", "quote": "", "after": p["text"]}
+
     def quote(e: dict) -> dict:
         return {"date": e["date"], **around(e["quote"], *(texts.get(e["doc_id"]) or src.document(e["doc_id"])))}
     causes = sorted(view["causes"], key=lambda c: digest(case["case_id"], c["text"]))
     shown = {"case_id": case["case_id"], "question": case["question"], "outcome": case["happened"], "expected": case["expected"],
-             "expected_from": case["expected_from"], "t0": case["t0"], "known": case["known"], "evidence": quote(src.y_hats[case["case_id"]]),
+             "expected_from": case["expected_from"], "t0": case["t0"], "known": case["known"], "evidence": expectation(src.y_hats[case["case_id"]]),
              "causes": [{"id": c["cause_id"], "text": c["text"], "evidence": [quote(e) for e in c["evidence"]],
                          "developments": [{"id": d["development_id"], "text": d["text"]} for d in c["developments"]]} for c in causes]}
     return shown, {"explains_deviation": {c["cause_id"]: c["explains_deviation"] for c in causes}}

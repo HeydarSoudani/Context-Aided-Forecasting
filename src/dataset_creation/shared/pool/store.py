@@ -18,7 +18,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT, DatasetPaths
+from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT
 from dataset_creation.shared.text import title_key
 from utils.copies import text_key, url_key
 from utils.io import read_json, replacing
@@ -122,13 +122,3 @@ def find(ids: Collection[str], days: Iterable[str] | None = None) -> dict[str, E
                 out[e.doc_id] = e
                 left.discard(e.doc_id)
     return out
-
-
-# ── for a dataset, which knows no paths of the pipeline ──────────────────────
-def own_documents_file(dataset: str) -> Path:
-    """A dataset's own documents (stage questions)."""
-    return DatasetPaths(dataset).docs_file("questions")
-
-
-def reference_dir(dataset: str) -> Path:
-    return DatasetPaths(dataset).stage_dir("reference")

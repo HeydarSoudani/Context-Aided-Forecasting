@@ -14,8 +14,8 @@ datasets/<name>/reference.py (contract.py) says for each case: found (with dated
 The rules also say which cases need an LLM (``need_llm``): the open ones and, for a dataset that asks for a majority
 (``JUDGE_MAJORITY``: Dr-CiK), those found, when the dataset words a question for them. What an LLM found for a case in an earlier
 run is kept as it is (``Work.saved``) unless this run has the same model: then its answers come from the cache and the case is worked on
-again, by the present code. So a run without an LLM, or with another model, neither loses such a result nor pays for it
-twice. It is not kept when the rules now decide the case, or its y is another one.
+again, by the present code (or kept after all, when news of its days is not stored here: step passages, judge.py). So a run without an LLM, or with another model, neither loses such a result nor pays for it
+twice. It is not kept when the rules now decide the case, or when its y or the day its outcome was known is another one.
 """
 
 from dataset_creation.external.expectations import check_fetched, matches
@@ -67,5 +67,7 @@ def need_llm(state: State) -> None:
             continue
         w.held = w.case.case_id in ctx.on_hold
         row = rows.get(w.case.case_id)
-        if row and row.get("llm") and row["y"] == w.y and (model is None or w.held or (row["llm"] != model and not unfinished(row))):
-            w.saved = row
+        if row and row.get("llm") and (row["y"], row["known"]) == (w.y, w.known):
+            w.earlier = row
+            if model is None or w.held or (row["llm"] != model and not unfinished(row)):
+                w.saved = row

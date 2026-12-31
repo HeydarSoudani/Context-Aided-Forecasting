@@ -5,11 +5,12 @@ Will the $series of $entity increase, stay stable or decrease over the window $w
 one of: increase, stable, decrease
 
 ---rules---
+- For this question, an expectation counts as shared whoever holds it, also one person or one firm.
 - The passage must say where the series itself is heading over the window. A cause of it, a part of it, its present state or a general outlook is not enough for grade 3.
 - The direction is that of the whole series over the window. Staying at the level just before the window is "stable", even if that level is high or low.
 
 ---examples---
-All examples are about this question:
+Both examples are about this question:
 
 Question: Will the electricity consumption of Harlow Court Offices increase, stay stable or decrease over the window 2025-03-02 00:00:00 to 2025-03-06 00:00:00, compared with its level just before the window?
 Answer form: one of: increase, stable, decrease
@@ -21,22 +22,13 @@ Passage: Server room project: closing report
 Electricity consumption at Harlow Court Offices rose through February while the server rooms were being installed. With the work complete, consumption is expected to decline steadily over the coming days.
 
 Output:
-{"reason": "It forecasts the consumption of the offices for the coming days, which is the series and the window asked about.", "quote": "consumption is expected to decline steadily over the coming days", "grade": 3, "value": "decrease", "stated_as": "expected", "held_by": "general"}
+{"reason": "It expects the consumption asked about to decline over the coming days, which is the window asked about.", "grade": 3, "value": "decrease"}
 
 
 ### Example 2
 
-Passage: Peak load outlook
-Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week. The report does not cover use outside peak hours.
+Passage: Summer energy plan
+Electricity consumption at Harlow Court Offices is expected to rise in the summer, when the cooling runs all day. The offices will test the cooling system in May.
 
 Output:
-{"reason": "It forecasts only the afternoon peaks, a part of the consumption asked about.", "quote": "Afternoon peaks in electricity consumption at Harlow Court Offices are projected to climb above 900 kW next week", "grade": 2, "value": null, "stated_as": null, "held_by": null}
-
-
-### Example 3
-
-Passage: Monthly energy review
-Electricity consumption at Harlow Court Offices rose by 12% in February, after two server rooms were added. It is now higher than at any time last year.
-
-Output:
-{"reason": "It reports the consumption in February, before the window asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null, "held_by": null}
+{"reason": "It gives the expected consumption for the summer, not for the window in March asked about.", "grade": 1}

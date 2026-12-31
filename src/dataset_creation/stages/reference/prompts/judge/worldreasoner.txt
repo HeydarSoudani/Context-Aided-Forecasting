@@ -3,7 +3,7 @@ $question
 Resolution: $criteria
 
 ---examples---
-All examples are about this question:
+Both examples are about this question:
 
 Question: Will the Maren Bridge open to traffic by December 31, 2024?
 Resolution: Yes if the bridge is open to public road traffic on or before December 31, 2024.
@@ -14,37 +14,17 @@ Answer form: "Yes" or "No"
 
 Passage: Bridge works slip again
 Published: 2024-09-12
-Inspectors ordered further work on the southern ramp of the Maren Bridge last month. The transport ministry said on Thursday that the bridge is now expected to open in the spring of 2025. The works have already cost 40 million more than planned.
+Inspectors ordered further work on the southern ramp of the Maren Bridge last month. The transport ministry said on Thursday that the bridge is now expected to open in the spring of 2025. "I am sure it will open before Christmas," writes our columnist Piet Oster.
 
 Output:
-{"reason": "It gives the expected opening of the bridge asked about, spring 2025, which is after the date asked about.", "quote": "the bridge is now expected to open in the spring of 2025", "grade": 3, "value": "No", "stated_as": "expected", "held_by": "official"}
+{"reason": "The ministry expects the bridge asked about to open in spring 2025, after the date asked about; the other view is one person's.", "grade": 3, "value": "No"}
 
 
 ### Example 2
 
-Passage: The Maren Bridge will not open this year
-Published: 2024-08-15
-Inspectors have ordered further work on the southern ramp of the Maren Bridge. "I do not see it opening before 2026," writes our columnist Piet Oster, who has followed the project from the start.
+Passage: New station takes shape
+Published: 2024-09-20
+The new railway station beside the Maren Bridge is expected to open in November 2024, the transport ministry said on Friday. Trains will stop there every ten minutes.
 
 Output:
-{"reason": "It gives a columnist's own forecast for the opening of the bridge asked about, 2026, which is after the date asked about.", "quote": "I do not see it opening before 2026", "grade": 3, "value": "No", "stated_as": "expected", "held_by": "single"}
-
-
-### Example 3
-
-Passage: First cars cross the Maren Bridge
-Published: 2024-12-23
-The Maren Bridge opened to traffic on Monday morning, a week earlier than the ministry had forecast. Hundreds of residents came to watch the first cars cross.
-
-Output:
-{"reason": "It reports the opening of the bridge asked about, before the date asked about.", "quote": "The Maren Bridge opened to traffic on Monday morning", "grade": 3, "value": "Yes", "stated_as": "fact", "held_by": null}
-
-
-### Example 4
-
-Passage: A short history of the Maren crossing
-Published: 2024-07-03
-The first Maren Bridge opened to traffic in May 1962. It was closed in 2019 after cracks were found, and work on the new bridge began two years later.
-
-Output:
-{"reason": "It speaks about the opening of the first bridge in 1962, not of the bridge asked about.", "quote": null, "grade": 1, "value": null, "stated_as": null, "held_by": null}
+{"reason": "It gives the expected opening of the railway station, not of the bridge asked about.", "grade": 1}

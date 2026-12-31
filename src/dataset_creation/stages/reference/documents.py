@@ -12,7 +12,8 @@ Which of them the judge reads is not chosen: all of these days (step passages, j
 Dr-CiK, whose documents are its own.
 
 GPU nodes have no internet: run the stage first with --llm-backend none on a node that has it. That run leaves everything
-ready, and the cases wait for the LLM; the next one, with the LLM, uses what is there.
+ready, and the cases wait for the LLM; the next one, with the LLM, uses what is there. A case with a day that is still not here
+(``missing_days``) is not read: it would be judged on a part of its documents, and that result kept. It goes on waiting.
 """
 
 from dataclasses import replace
@@ -23,14 +24,25 @@ from dataset_creation.schema import Case
 from dataset_creation.shared.pool import store
 from dataset_creation.stages.articles import contract as articles
 from dataset_creation.stages.reference.work import State, Work
-from dataset_creation.windows import before_known
 from utils import console, web
+from utils.normalize import shift
 
 
 def days_of(state: State, w: Work) -> tuple[str, str | None]:
     """The first and the last day of the documents the judge reads for a case."""
-    first, _ = before_known(w.known, state.cfg["days_before"], state.cfg["buffer_days"])
-    return first, state.hooks.latest_date(w.case, state.cfg, w.known)
+    return shift(w.known, -int(state.cfg["days_before"])), state.hooks.latest_date(w.case, state.cfg, w.known)
+
+
+def missing_days(first: str, last: str, here: dict[str, bool], absent: set[str]) -> list[str]:
+    """The days of forecast-news from ``first`` to ``last`` that are not stored, without those the corpus does not have (``absent``).
+    ``here``: day -> is it stored, filled as days are asked for."""
+    out = []
+    for day in forecast_news.days_between(first, last):
+        if day not in here:
+            here[day] = store.index_file(day).is_file()
+        if not here[day] and day not in absent:
+            out.append(day)
+    return out
 
 
 def to_recover(state: State, w: Work) -> Case:

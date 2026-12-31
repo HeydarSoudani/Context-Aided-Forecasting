@@ -14,7 +14,7 @@ The judge (judge.py) is one task for every dataset; a dataset only says what it 
                            ``case`` comes without y, the dataset's reasoning and the outcome documents;
                            nothing of ``meta`` that tells the outcome may go in. Default: the question
                            and how it is resolved.
-    judge_value(case, value) -> str | None   what the judge copied from a passage, in the form y_hat is
+    judge_value(case, value) -> str | None   the answer the judge gave, in the form y_hat is
                            compared in (default: as it is); None: not usable
 
 The rules return a ``Found``: found (dated expectations), impossible (a reason: the case leaves Task 2) or
@@ -33,9 +33,6 @@ What it can say about its cases (the default is below):
                            stage questions, step expectations, which fetches them
     known(case)            the day the outcome became known (default T1): T0 is before it. An earlier day than T1 only with
                            evidence: a settled price, a day of publication
-    earliest_outcome(case) the first day the outcome can be reported: the question was opened, or the period
-                           it is about ended (default None: not known). A fact dated before it is an
-                           earlier event or an interim value, not the outcome (judge.settle)
     fixed_t0(case)         a T0 the dataset sets (default None: step select picks it)
     latest_date(case, cfg, known)   the last date of a document given to the judge (default: buffer_days
                            before ``known``)
@@ -62,7 +59,7 @@ class Expectation:
     doc_id: str
     kind: str = "other"            # market, consensus, poll, odds, guidance, plan, forecast, ...
     holder: str = ""
-    quote: str = ""
+    quote: str = ""                # of a record; empty for a statement of the judge, which gives none
     probability: float | None = None     # the probability the source gives the value
     y_probability: float | None = None   # and the one it gives y, when it prices every answer
     wrong: bool | None = None      # set by the rules when comparing the value with y is not enough (a
@@ -75,7 +72,7 @@ class Found:
     status: str                    # FOUND | IMPOSSIBLE | OPEN
     expectations: list[Expectation] = field(default_factory=list)
     records: bool = False          # True: each is what was expected from its day until the next one (a market's favourite, a published
-    #                                forecast, guidance); False: statements of single documents, which count together (the judge's)
+    #                                forecast); False: statements of single documents, which count together (the judge's)
     reason: str | None = None      # why it is impossible
     info: dict = field(default_factory=dict)   # recorded with the case (reference.jsonl: info)
     known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
@@ -142,10 +139,6 @@ class Hooks(registry.DatasetHooks):
     @staticmethod
     def known(case: Case) -> str | None:
         return case.t1
-
-    @staticmethod
-    def earliest_outcome(case: Case) -> str | None:
-        return None
 
     @staticmethod
     def fixed_t0(case: Case) -> str | None:

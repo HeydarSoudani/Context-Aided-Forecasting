@@ -7,14 +7,13 @@ the code that asks it, so that a step and its wording are read together:
 Every system.txt has the same parts in the same order: the task in one sentence, ``== Grades ==`` or
 ``== Definitions ==``, ``== Rules ==``, ``== Output ==``, ``== Examples ==``. There are two kinds of step:
 
-  a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and must quote it: code
-                      checks the quote (``quoted``)
+  a passage judge     reads one passage per call, grades it 0 to 3 (only a 3 counts) and quotes it: code
+                      checks the quote (``quoted``). That of stage reference gives the answer only, no quote
   a statement step    works on the statements a passage judge gave (causes: cause_selection,
                       development_proposal, event_link); cause_selection names the ids of those it used
 
 and one order of the reply's keys: what is judged (the ids of a statement step), the reason, then the grade or
-the decisions, then the quote and the value. The judge of stage reference is older and puts the quote before the
-grade: a changed prompt would be asked, and paid, again. That of stage relevance gives no reason.
+the decisions, then the quote or the value. The judge of stage relevance gives no reason.
 
 The task is worded once, with a file per variant (a dataset) beside the two:
 
@@ -30,8 +29,8 @@ placeholder nothing fills. A placeholder whose section is absent is removed with
 A ``$name`` without a value is an error. A literal dollar sign is written ``$$`` in user.txt and in the
 parts, and as it is in system.txt and in the sections that fill it.
 
-``quoted``: is a quote in the text it is said to come from? Every step that reads a passage must quote it,
-and code checks the quote here, the same way in every stage.
+``quoted``: is a quote in the text it is said to come from? Code checks the quotes of
+the stages causes and relevance here, the same way.
 """
 
 import re

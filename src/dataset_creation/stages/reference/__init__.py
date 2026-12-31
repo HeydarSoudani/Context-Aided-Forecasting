@@ -13,8 +13,8 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                documents                                                            (documents.py)
   4. passages  all documents of its days, and how many LLM calls that makes at most    (judge.py)
   5. judge     LLM. One task for every dataset: it reads one passage at a time and grades (0 to 3)
-               how far it gives an answer to the case's question; of a 3, which value, whether as
-               expected or as a fact, and whose expectation it is. An open case becomes found or stays open  (judge.py)
+               how far it says what the outcome was expected to be; of a 3, which answer. An open case becomes
+               found or stays open                                                  (judge.py)
   6. select    one chain of what was expected day by day, from prices, records or the judge's statements, and one decision for
                all of them: T0 and y_hat (select.py)
   7. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
@@ -28,7 +28,8 @@ is opened once, and only when a case needs it. The core are the questions that a
 there the rules decide everything.
 
 With --llm-backend none step 5 does not run: the cases that need an LLM are ``waiting_for_llm``, with their documents
-ready. A run with an LLM takes these first, then new ones (--limit counts both). What an LLM found is kept by a later
+ready. A run with an LLM takes these first, then new ones, then those with failed calls (--limit counts all). A case with news days
+that are not stored is not read and goes on waiting. What an LLM found is kept by a later
 run without one or with another model (``Work.saved``, prepare.py).
 
 The rules are the dataset's, and of the judge its question, its passages and the form of its values
@@ -40,12 +41,12 @@ the documents of a case: shared/pool/documents.py; what is written about a case,
 Excludes (``task2_excluded = "reference/<reason>"``):
   answer_not_comparable   y has not the form of its answer type
   <the dataset's reasons> its rules say no y_hat is possible
-  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet: not final
+  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored): not final
   open                    no rule covers the case, and the judge found nothing (or is not asked about it)
   judge_failed            the same, but calls on some of its passages failed: run again
   value_not_comparable, no_valid_t0, too_few_documents, wrong_too_briefly, t0_too_early, weak_favourite, no_prevailing_view, no_majority_view, expectation_right_throughout,
   name_unclear (y and y_hat are names that may be one: no deviation can be stated)      select.py
-  no_deviation, name_unclear, not_prevailing, t0_after_outcome, dates_conflict          check.py
+  no_deviation, name_unclear, not_prevailing, t0_after_outcome                          check.py
   y_hat_not_confirmed, y_hat_rejected                                                   confirm.py
 The log and the funnel say the same: after each step the run prints its counts, and ``steps`` of
 funnel.json holds them, each with the cases the step excluded by reason. What happened to one case is not
@@ -53,9 +54,8 @@ printed: it is in the case's file. In funnel.json (``report.sections``):
   steps    prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
            impossible (by reason), open, and how many need an LLM; documents: the days and texts fetched; passages: the
            documents the judge reads, all of the cases' days, also per case, and the LLM calls; judge: the grades, what came of the passages, the
-           open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: whether
-           its statements at T0 give the same y_hat, and, with a T0 or not, on how many days its view
-           is the rules', ``all_days``); select: the cases with a T0 and a y_hat; check, confirm: those that pass
+           open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: in how many
+           its statements give the expectation of the rules); select: the cases with a T0 and a y_hat; check, confirm: those that pass
   result   the cases with a y_hat, by part, kind and source; days from T0 to T1, and every number the dataset records about its chosen cases (quartiles)
   llm      the LLM calls and tokens
   to_read  the case files to read first: every case with a y_hat, and a sample of the excluded ones by
