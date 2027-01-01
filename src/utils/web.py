@@ -1,13 +1,15 @@
-"""Requests to the outside: a throttle, GET with retries, the forms of a page's URL, and a check of
-which services this machine reaches. (The Wayback captures of a page: external/recovery/wayback.py.)
+"""Requests to the outside: a throttle, GET with retries, a service that stops answering, the forms of a page's URL, and a
+check of which services this machine reaches. (The Wayback captures of a page: external/recovery/wayback.py.)
 """
 
 import re
 import threading
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (compatible; dataset-rehydration; research use)"
+WAYBACK = "https://web.archive.org/"
 BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 
@@ -25,10 +27,63 @@ class Throttle:
         if delay:
             time.sleep(delay)
 
+    def result(self, url: str, answered: bool) -> None:
+        """``fetch`` tells how a request went; only a ``Service`` uses it."""
+
+
+class ServiceDown(Exception):
+    """A service does not answer any more: what was being fetched is not a failure of the page."""
+
+
+class Service(Throttle):
+    """The throttle of one service, shared by the threads that use it, which notices when the service stops answering. After
+    ``FAILURES`` requests in a row without an answer (any HTTP status is one) its ``home`` page is asked, ``PROBES`` times with ``PAUSE``
+    seconds between them, so that a short outage ends nothing. If that does not answer either, this request and every later one
+    raise ``ServiceDown``."""
+
+    FAILURES = 3    # not more than the tries of a ``fetch``: else a page could fail before it is noticed
+    PROBES = 3
+    PAUSE = 60
+
+    def __init__(self, interval: float, home: str, name: str):
+        super().__init__(interval)
+        self.home, self.name = home, name
+        self.failures, self.down, self.checking = 0, False, threading.Lock()
+
+    def _stop_if_down(self) -> None:
+        if self.down:
+            raise ServiceDown(f"{self.name} stopped answering")
+
+    def wait(self) -> None:
+        self._stop_if_down()
+        super().wait()
+        self._stop_if_down()   # noticed by another thread meanwhile
+
+    def result(self, url: str, answered: bool) -> None:
+        if urlsplit(url).hostname != urlsplit(self.home).hostname:
+            return
+        if answered:
+            self.failures = 0
+            return
+        with self.checking:    # the other threads wait for the outcome
+            self._stop_if_down()
+            self.failures += 1
+            if self.failures < self.FAILURES:
+                return
+            for k in range(self.PROBES):
+                if k:
+                    time.sleep(self.PAUSE)
+                if reachable(self.home):
+                    self.failures = 0
+                    return
+            self.down = True
+            self._stop_if_down()
+
 
 def fetch(session, url: str, throttle: Throttle | None, timeout: int = 40, tries: int = 4, **kw):
     """(response or None, status): ``ok``; ``gone`` (403/404/410/451: final); ``error`` (timeouts,
-    rate limits, server errors after every try: worth trying again later)."""
+    rate limits, server errors after every try: worth trying again later). Raises ``ServiceDown`` when ``throttle`` is a
+    ``Service`` that does not answer any more."""
     import requests
 
     for attempt in range(tries):
@@ -38,6 +93,8 @@ def fetch(session, url: str, throttle: Throttle | None, timeout: int = 40, tries
             r = session.get(url, timeout=timeout, **kw)
         except requests.RequestException:
             r = None
+        if throttle:
+            throttle.result(url, r is not None)
         if r is not None and r.status_code == 200:
             return r, "ok"
         if r is not None and r.status_code in (403, 404, 410, 451):
@@ -66,7 +123,7 @@ def url_variants(url: str, extended: bool = False) -> list[str]:
     bare = url.split("#", 1)[0].split("?", 1)[0]
     out = [url] if bare == url else [url, bare]
     if extended:
-        from urllib.parse import urlsplit, urlunsplit
+        from urllib.parse import urlunsplit
 
         p = urlsplit(bare)
         path = p.path.rstrip("/")
@@ -109,4 +166,4 @@ class Online:
 
 
 def online() -> Online:
-    return Online(hub=reachable("https://huggingface.co/"), wayback=reachable("https://web.archive.org/"))
+    return Online(hub=reachable("https://huggingface.co/"), wayback=reachable(WAYBACK))

@@ -1,6 +1,11 @@
-"""The Wayback captures of a page (``find_captures``): the CDX index, else the availability API."""
+"""The Wayback captures of a page (``find_captures``): the CDX index, else the availability API. Every request to the Wayback
+Machine goes through one ``service``, which raises ``ServiceDown`` when it stops answering (passes.py ends the pass)."""
 
-from utils.web import Throttle, fetch, original_url, url_variants
+from utils.web import WAYBACK, Service, Throttle, fetch, original_url, url_variants
+
+
+def service(interval: float) -> Service:
+    return Service(interval, WAYBACK, "the Wayback Machine")
 
 
 def cdx(session, throttle: Throttle, url: str, tries: int = 4) -> tuple[list[str], bool]:

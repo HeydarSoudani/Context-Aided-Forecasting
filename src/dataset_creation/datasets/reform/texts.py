@@ -230,7 +230,7 @@ def one_pass(docs: list[Doc], opts: dict, *, retry: bool, label: str, budget: Bu
             skipped[f"last:{last[d.doc_id]['verdict']}"] += 1
     console.detail(f"{label}: {len(todo)} documents to do; skipped {dict(skipped)}")
     ua = opts.get("sec_user_agent") or os.environ.get("CAF_SEC_USER_AGENT")
-    throttle, sec_throttle = web.Throttle(opts["interval"]), web.Throttle(0.15)   # SEC allows 10 requests/s
+    throttle, sec_throttle = wayback.service(opts["interval"]), web.Throttle(0.15)   # SEC allows 10 requests/s
 
     def setup(local) -> None:
         import requests
@@ -256,7 +256,7 @@ def one_pass(docs: list[Doc], opts: dict, *, retry: bool, label: str, budget: Bu
     counts = Counter(e["verdict"] for e in entries)
     if todo:
         console.detail(f"{label}: done, {dict(counts)}"
-                       + (f"; {out_of_time} left for the next run (time budget)" if out_of_time else ""))
+                       + (f"; {out_of_time} left for the next run ({budget.why()})" if out_of_time else ""))
     return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "out_of_time": out_of_time}
 
 
@@ -279,7 +279,7 @@ def _wanted(cases: list[Case], docs: list[Doc], skip_hosts) -> tuple[list[Doc], 
 
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
-    the time budget ran out or the Wayback Machine does not answer: run stage corpus again to continue."""
+    the time budget ran out or the Wayback Machine does not answer (any more): run stage corpus again to continue."""
     todo, _ = _wanted(cases, docs, opts["skip_hosts"])
     out: dict = {"sec": "sec.gov" if (opts["sec_user_agent"] or os.environ.get("CAF_SEC_USER_AGENT")) else "wayback"}
     console.detail(f"{len(todo)} documents named by URL only; filings from {out['sec']}")

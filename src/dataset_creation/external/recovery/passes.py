@@ -22,14 +22,23 @@ from utils.io import append_jsonl, iter_appended
 
 
 class Budget:
-    """The time a step that fetches (step.py) may take, for all datasets together (None = no limit)."""
+    """The time a step that fetches (step.py) may take, for all datasets together (None = no limit). It is over at once when a service
+    the step needs stops answering (``stop``): what is left waits for the next run."""
 
     def __init__(self, hours: float | None):
         self.hours = hours
         self.deadline = time.monotonic() + 3600 * hours if hours is not None else None
+        self.stopped = ""      # why, when it was stopped
+
+    def stop(self, why: str) -> None:
+        self.stopped = why
 
     def over(self) -> bool:
-        return self.deadline is not None and time.monotonic() > self.deadline
+        return bool(self.stopped) or (self.deadline is not None and time.monotonic() > self.deadline)
+
+    def why(self) -> str:
+        """Why it is over."""
+        return self.stopped or "time budget"
 
     def left(self) -> float | None:
         """Hours left (None = no limit)."""
@@ -57,7 +66,8 @@ def job_hours_left() -> float | None:
 def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget: Budget | None = None,
              setup: Callable | None = None, note: Callable[[list[dict]], str] | None = None) -> tuple[list[dict], int]:
     """Run ``attempt(item, local, status) -> (entry, ok)`` on every item; returns the entries and
-    how many items were not started because the budget ran out (left for the next run).
+    how many items are left for the next run because the budget is over: not started, or given up when a service stopped
+    answering (``web.ServiceDown``, which ends the budget). Such an item has no result, so the next run takes it again.
 
     ``local`` is the worker's own state: ``local.session`` (a requests session) and whatever
     ``setup(local)`` adds. ``status(text)`` shows what the worker is on. ``attempt`` records its
@@ -69,12 +79,13 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
 
     if not todo:
         return [], 0
+    budget = budget or Budget(None)
     local, lock, slots = threading.local(), threading.Lock(), iter(range(workers))
     bars = console.worker_bars(len(todo), label, workers)
     entries: list[dict] = []
 
     def work(item):
-        if budget is not None and budget.over():
+        if budget.over():
             return None
         if not hasattr(local, "session"):
             local.session = requests.Session()
@@ -84,7 +95,11 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
             with lock:
                 local.slot = next(slots)
         slot = local.slot
-        entry, ok, name, text = attempt(item, local, lambda t: bars.status(slot, t))
+        try:
+            entry, ok, name, text = attempt(item, local, lambda t: bars.status(slot, t))
+        except web.ServiceDown as e:
+            budget.stop(str(e))
+            return None
         with lock:
             entries.append(entry)
             if note:
@@ -92,15 +107,15 @@ def run_pass(todo: list, attempt: Callable, *, label: str, workers: int, budget:
         bars.done(slot, name, text, ok=ok)
         return entry
 
-    out_of_time = 0
+    left = 0
     pool = ThreadPoolExecutor(workers)
     try:
         for future in as_completed([pool.submit(work, item) for item in todo]):
-            out_of_time += future.result() is None
+            left += future.result() is None
     finally:   # on an error, do not work through the rest of the queue first
         pool.shutdown(wait=True, cancel_futures=True)
         bars.close()
-    return entries, out_of_time
+    return entries, left
 
 
 class Store:

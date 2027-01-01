@@ -69,7 +69,7 @@ def run(dataset: str, stage: str, module: ModuleType, opts: dict, cases: list, d
         metrics.update(module.fetch(cases, docs, opts, budget, online))
         metrics["hours"] = round((time.monotonic() - start) / 3600, 2)
         if not metrics["finished"]:
-            why = "no Wayback Machine" if not wayback else "time budget" if budget.over() else "a service did not answer"
+            why = "no Wayback Machine" if not wayback else budget.why() if budget.over() else "a service did not answer"
             text = f"; NOT finished ({why}): run stage {stage} again"
     else:
         text = "; fetching disabled in the config"
