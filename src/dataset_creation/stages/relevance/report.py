@@ -15,31 +15,24 @@ from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
 def row(w: Work) -> dict:
-    """relevance.jsonl: {"case_id", "pool" (the documents judged, against one target or more: which, is in judge.jsonl), "gold" (target id ->
-    its gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}; of a case that
-    is not kept the status and the reason too (``row_of``)."""
+    """relevance.jsonl: {"case_id", "gold" (target id -> its gold documents; a target without one is not there), "copies" (gold document -> its
+    copies among the documents of the case), "info"}; of a case that is not kept the status and the reason too (``row_of``). Which documents
+    were judged, and how many calls failed, is in judge.jsonl."""
     return row_of(
-        w.case, always=("pool", "gold"),
-        pool=list(dict.fromkeys(p.doc_id for p in w.pairs)),
-        gold={t.target_id: w.gold(t.target_id) for t in w.case.targets()},
-        copies=w.gold_copies,
-        info={"pre_t0": w.pre_t0, "coverage": w.coverage,
-              "causes": {c.cause_id: w.evidence(c) for c in w.case.causes},
-              "stated": any(t.origin == "stated" and w.gold(t.target_id) for t in w.case.targets()),
-              "pairs": len(w.pairs), **({"failed": w.failed} if w.failed else {})})
+        w.case, gold={t.target_id: gold for t in w.case.targets() if (gold := w.gold(t.target_id))}, copies=w.gold_copies,
+        info={"pre_t0": w.pre_t0, "coverage": w.coverage, "causes": {c.cause_id: w.evidence(c) for c in w.case.causes}})
 
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row: the gold documents of every target, and without the
     developments that have none."""
-    gold = row["gold"]
+    gold = row.get("gold", {})
     for c in case.causes:
         c.gold_doc_ids = gold.get(c.cause_id, [])
         for d in c.developments:
             d.gold_doc_ids = gold.get(d.development_id, [])
         c.developments = [d for d in c.developments if d.gold_doc_ids]
     case.outcome_of(row)
-    case.pre_t0_doc_ids = row["pool"]
     case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
     case.gold_copies = row.get("copies", {})
     case.meta["relevance"] = row["info"]
@@ -129,7 +122,7 @@ def sections(state: State) -> dict:
             "cases": dict(Counter(w.pre_t0 for w in kept).most_common()),
             "causes_with_evidence": dict(Counter(w.coverage for w in kept).most_common()),
             "causes": cause_counts(kept),
-            "with_stated_gold": sum(row(w)["info"]["stated"] for w in with_gold),
+            "with_stated_gold": sum(any(w.evidence(c).get("by") == "cause" for c in w.case.causes) for w in with_gold),
             "targets": {o: {"all": sum(t.origin == o for _, t in targets),
                             "with_gold": sum(t.origin == o and bool(w.gold(t.target_id)) for w, t in targets)}
                         for o in ORIGINS if o in ("stated", "hypothesised") or any(t.origin == o for _, t in targets)},

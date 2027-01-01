@@ -20,10 +20,8 @@ def own_documents(paths: DatasetPaths) -> dict[str, dict]:
 
 
 def corpus(row: dict, own: dict[str, dict]) -> Iterator[dict]:
-    """Every document of the case's corpus: its own, then the articles by day. None of a case without a corpus (``judge_failed``). Raises when
+    """Every document of the case's corpus: its own, then the articles by day. Raises when
     the store has another number of articles for its days than when the stage ran."""
-    if "info" not in row:
-        return
     left_out, counts = set(row.get("left_out", ())), {day: store.n_articles(day) for day in (days_between(*row["days"]) if "days" in row else ())}
     n = sum(counts.values()) - len(left_out)
     if n != row["info"]["articles"]:

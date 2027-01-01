@@ -13,7 +13,8 @@ the quote only with a 3; no reason. The judge sees the question (what the target
 to), the target and the document. It does not see y, y_hat, whether the target is a cause or a development, or, of
 a development, its cause; nor any date: code chose the documents (prepare.py). Two causes can have a
 development in the same words: it is judged once. A case without a gold document stays, with a label
-(``Work.pre_t0``), unless calls on it failed: then it leaves Task 2 as ``judge_failed``, until it is run again.
+(``Work.pre_t0``). One whose calls failed for more than a few of its pairs (pipeline/state.py ``too_many_failed``) waits as
+``judge_failed``, with gold documents or without, until it is run again.
 """
 
 from collections import Counter
@@ -24,7 +25,7 @@ from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.pipeline.state import by_grade
+from dataset_creation.pipeline.state import by_grade, too_many_failed
 from dataset_creation.shared.passages import best_of_each
 from dataset_creation.stages.relevance.work import Pair, State
 
@@ -68,7 +69,7 @@ def run(state: State) -> None:
             p.used = used(p)
     for w in state.works:
         w.pairs = of_documents(w.pairs)
-        if w.failed and w.pre_t0 != "gold":
+        if too_many_failed(w.failed, len(w.pairs)):
             state.exclude(w.case, "judge_failed")
     pairs = [p for w in state.works for p in w.pairs]
     state.steps["judge"] = {

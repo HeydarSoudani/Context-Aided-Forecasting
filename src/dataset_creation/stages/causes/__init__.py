@@ -35,8 +35,8 @@ Excludes (``reason = "causes/<reason>"``):
                        passages failed: run again
 A cause without a target stays with its case, as an explanation, and so does a case none of whose causes has
 one (each names a day after T0, and none has a development; ``Case.targets``). To drop such cases
-would leave the misses that could be seen coming. The strict subset is ``info.stated`` of stage relevance: a gold
-document for a cause itself.
+would leave the misses that could be seen coming. The strict subset are those with a gold document
+for a cause itself (stage relevance).
 
 In funnel.json (``report.sections``): ``steps`` (the counts of each step, with the cases it excluded),
 ``result`` (causes, developments and targets, also per case; sources per cause), and ``llm``.

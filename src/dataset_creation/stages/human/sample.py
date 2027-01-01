@@ -14,7 +14,7 @@ from functools import cached_property
 from pathlib import Path
 
 from dataset_creation import registry
-from dataset_creation.shared.passages import at_place
+from dataset_creation.shared.passages import at_place, doc_of
 from dataset_creation.shared.pool.documents import Lookup
 from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.pipeline.state import StageState
@@ -76,11 +76,6 @@ def around(quote: str, title: str, text: str) -> dict:
 
 def by_case(found) -> dict[str, dict]:
     return {r["case_id"]: r for r in found}
-
-
-def doc_of(place: str) -> str:
-    """The id of the document of a passage."""
-    return at_place(place, lambda _: "")[0]
 
 
 class Sources:

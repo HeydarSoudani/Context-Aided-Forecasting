@@ -16,11 +16,12 @@ class Corpus:
     articles: int                      # how many are
     first: str | None                  # the dates of its documents
     last: str | None
+    judged: list[str] = field(default_factory=list)   # those of its documents an LLM judged in stage relevance
 
 
 @dataclass
 class State(StageState):
     docs: dict[str, Doc]                                         # the dataset's documents
-    corpora: dict[str, Corpus] = field(default_factory=dict)     # case_id -> its corpus; none of a case that waits
+    corpora: dict[str, Corpus] = field(default_factory=dict)     # case_id -> its corpus
     documents: int = 0                                           # of all corpora, each once
     of_several: int = 0                                          # ... those in the corpus of several cases

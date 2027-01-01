@@ -10,7 +10,7 @@ In judge.jsonl a passage of a grade below ``TO_READ`` has no row of its own: ``b
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from functools import partial
 
@@ -121,3 +121,23 @@ def at_place(place: str, text_of: Callable[[str], str]) -> tuple[str, str]:
     doc_id, k, n = (m[1], int(m[2]), int(m[3])) if m else (place, 1, 1)
     parts = parts_of(text_of(doc_id))
     return doc_id, parts[k - 1] if len(parts) == n else ""
+
+
+def doc_of(place: str) -> str:
+    """The id of the document of a ``Passage.place``."""
+    m = _PLACE.match(place)
+    return m[1] if m else place
+
+
+def judged_documents(said: Iterable[dict], gold: Collection[str] = ()) -> list[str]:
+    """The ids of the documents that were judged, of parts of a row of judge.jsonl (``said``: each with ``passages`` and ``others``; of stage
+    relevance one per target). One with a failed call is not among them, unless it is ``gold``: it may be relevant, and nobody knows."""
+    read, failed = {}, set()
+    for part in said:
+        read |= dict.fromkeys(doc_of(p["place"]) for p in part.get("passages", ()))
+        for grade, places in part.get("others", {}).items():
+            if grade == "failed":
+                failed |= set(map(doc_of, places))
+            else:
+                read |= dict.fromkeys(map(doc_of, places))
+    return [i for i in read if i not in failed or i in gold]

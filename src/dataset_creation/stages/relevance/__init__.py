@@ -23,13 +23,15 @@ A case without a gold document stays on the way to Task 2, with a label: ``info.
 the last two belong in Task 2 is decided at the end, from their numbers; to drop them would leave the misses
 that could be seen coming. Each cause has its own label too (``info.causes``, ``Work.evidence``), and the case
 says whether all, some or none of its causes have evidence (``info.coverage``). "None" means none among the
-documents judged, not that nothing could be seen.
+documents judged, not that nothing could be seen. The strict subset are the cases with a gold document for a cause itself
+(``by`` of ``info.causes`` is "cause").
 
 Of a dataset whose documents are available by design (Dr-CiK) only the documents of the case are judged, whatever
 their dates. Its causes come from the same documents: report it apart.
 
 Excludes (``reason = "relevance/<reason>"``):
-  judge_failed   no target has a gold document, and LLM calls on the case failed: run again
+  judge_failed   the calls on more than a few of its pairs of a target and a document failed (pipeline/state.py
+                 ``too_many_failed``): run again. Of a case with fewer, the documents whose call failed count as not judged
 
 In funnel.json (``report.sections``): ``steps``, ``result`` (the cases by ``pre_t0`` and by
 ``coverage``; the causes by evidence; targets and gold documents, by

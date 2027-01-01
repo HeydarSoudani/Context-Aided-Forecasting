@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.shared.passages import Passage
-from dataset_creation.pipeline.state import StageState
+from dataset_creation.pipeline.state import StageState, too_many_failed
 from dataset_creation.schema import ORIGINS, Case, Cause, Target
 
 
@@ -43,7 +43,7 @@ class Work:
 
     def evidence(self, cause: Cause) -> dict:
         """What was found before T0 of one cause: {"pre_t0": gold | no_gold_passage | no_document (the case has
-        none in the window) | no_target | judge_failed (none found, but calls on it failed), and
+        none in the window) | no_target | judge_failed (none found, and too many calls on it failed), and
 
           "by"          of gold, the strongest: cause (a document reports the cause itself) | both, annotated,
                         hypothesised (it reports only a development, of this origin)
@@ -57,13 +57,13 @@ class Work:
         pairs = [p for p in self.pairs if p.target.target_id in origins]
         if not pairs:
             return {"pre_t0": "no_document"}
-        if any(p.used == "failed" for p in pairs):
+        if too_many_failed(sum(p.used == "failed" for p in pairs), len(pairs)):
             return {"pre_t0": "judge_failed"}
-        return {"pre_t0": "no_gold_passage", "best_grade": max(p.answer.grade for p in pairs)}
+        return {"pre_t0": "no_gold_passage", "best_grade": max(p.answer.grade for p in pairs if p.answer)}
 
     @property
     def coverage(self) -> str:
-        """How many of the causes have evidence before T0: all | some | none; "unsettled" when failed calls leave one open."""
+        """How many of the causes have evidence before T0: all | some | none; "unsettled" when too many failed calls leave one open."""
         found = [self.evidence(c)["pre_t0"] for c in self.case.causes]
         if "judge_failed" in found:
             return "unsettled"

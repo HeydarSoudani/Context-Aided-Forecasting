@@ -10,16 +10,15 @@ Files, in data_build/5_release/<dataset>/:
                       days       the first and the last day: every stored article of these days is in the corpus (null: a dataset without news) ...
                       left_out   ... but these: the copies of one that is in it, or of a document that reports the outcome
                       own        the dataset's own documents in it
-                      gold, judged   those of its documents that are gold, and that an LLM judged
+                      gold, judged   those of its documents that are gold, and that an LLM judged (not one whose call failed)
                       info       the counts
-  excluded.jsonl, pending.jsonl   the cases that are not kept, with the reason; no file without a row
   documents.jsonl   the dataset's own documents of all corpora, once, with their text, in the format of an article (shared/pool/store.py)
 
 ``read.corpus(row, own)`` gives the whole corpus of a case, with the texts. So the store belongs to the release: a stage corpus that changes
 the articles of its days makes it old (``read.corpus`` raises when their number is another one).
 
 Stage relevance judged only a part of them (--search-space-reduction): the best articles for each target. A document it did not judge
-counts as not relevant, as in TREC; which were judged is in relevance.jsonl (``pool``), against which target in its judge.jsonl. Were the corpus only what was
+counts as not relevant, as in TREC; against which target one was judged is in judge.jsonl of stage relevance. Were the corpus only what was
 judged, it would be the few articles our own search found, and the task too easy. That search is BM25, so the labels favour
 it: for another retriever, judge the best documents it finds that have no label yet.
 
@@ -32,8 +31,7 @@ A document available by design (Dr-CiK) has no such days. A judged document that
 A case stage causes found nothing to look for in (``info.pre_t0`` of relevance is "no_target") has a corpus too, without a
 judged document, and is counted.
 
-Excludes (``reason = "release/<reason>"``):
-  judge_failed   calls of stage relevance on the case failed: some documents have no label. Run relevance again, then this
+It takes no case out: one on which too many calls failed waits in stage relevance (``judge_failed``) and does not come here.
 """
 
 from dataset_creation.pipeline.funnel import StageResult
