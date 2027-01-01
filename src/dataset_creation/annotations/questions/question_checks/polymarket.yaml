@@ -1756,3 +1756,899 @@
   same_event: false
   why: New model releases change the ranking
   checked_by: claude
+
+- case: polymarket/events/162207
+  question: 'Grammys: Best Latin Pop Album Winner'
+  y: Cancionera - Natalia Lafourcade
+  y_hat: Tropicoqueta - KAROL G
+  t0: '2026-01-28'
+  closed: '2026-02-02'
+  explainable: null
+
+- case: polymarket/events/21902
+  question: US military action against Iran before July?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-06-09'
+  closed: '2025-06-22'
+  explainable: null
+
+- case: polymarket/events/21369
+  question: Barron Trump public statement before July?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-05-11'
+  closed: '2025-06-03'
+  explainable: null
+
+- case: polymarket/events/190733
+  question: Will BP (BP) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-05'
+  closed: '2026-02-10'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/184464: Will Amazon (AMZN) beat quarterly earnings?'
+  - 'polymarket/events/190650: Will S&P Global (SPGI) beat quarterly earnings?'
+  same_event: null
+
+- case: polymarket/events/638386
+  question: Next Google Gemini Pro Model released on...?
+  y: No release by July 31
+  y_hat: July 17
+  t0: '2026-07-07'
+  closed: '2026-08-01'
+  explainable: null
+
+- case: polymarket/events/190521
+  question: Will Lady Gaga attend the Met Gala?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-04-12'
+  closed: '2026-05-05'
+  explainable: null
+
+- case: polymarket/events/79231
+  question: China x Philippines military clash before 2027?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-07-12'
+  closed: '2026-07-20'
+  explainable: null
+
+- case: polymarket/events/336745
+  question: Who will Trump announce as next Attorney General by June 30?
+  y: Todd Blanche
+  y_hat: No Announcement by June 30
+  t0: '2026-05-28'
+  closed: '2026-06-04'
+  explainable: null
+
+- case: polymarket/events/192044
+  question: Will T-Mobile (TMUS) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-09'
+  closed: '2026-02-11'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/184464: Will Amazon (AMZN) beat quarterly earnings?'
+  - 'polymarket/events/190733: Will BP (BP) beat quarterly earnings?'
+  same_event: null
+
+- case: polymarket/events/96013
+  question: 'Which company has the #3 AI model end of January? (Style Control On)'
+  y: Google
+  y_hat: xAI
+  t0: '2026-01-04'
+  closed: '2026-01-31'
+  explainable: null
+
+- case: polymarket/events/966691
+  question: '#2 Spotify song in the US this week? (September 11)'
+  y: BbY WOW - KAROL G, Judeline, rusowsky
+  y_hat: Earrings - Malcolm Todd
+  t0: '2026-09-10'
+  closed: '2026-09-28'
+  explainable: null
+
+- case: polymarket/events/400623
+  question: Will an Iranian agent be charged in the US by May 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-05-12'
+  closed: '2026-05-17'
+  explainable: null
+
+- case: polymarket/events/21300
+  question: Trump's birthright citizenship ban unblocked before July?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-06-08'
+  closed: '2025-06-28'
+  explainable: null
+
+- case: polymarket/events/205438
+  question: Will Lowe's (LOW) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-23'
+  closed: '2026-02-25'
+  explainable: null
+
+- case: polymarket/events/850694
+  question: Best AI model on August 31?
+  y: claude-opus-5-max
+  y_hat: claude-opus-5-high
+  t0: '2026-08-22'
+  closed: '2026-08-31'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/816196: Best AI model on August 24?'
+  same_event: null
+
+- case: polymarket/events/154017
+  question: 'BAFTA Film Awards: Best Leading Actor Winner'
+  y: Robert Aramayo
+  y_hat: Timothée Chalamet
+  t0: '2026-01-28'
+  closed: '2026-02-22'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/153778: BAFTA Film Awards: Children''s & Family Film Winner'
+  same_event: null
+
+- case: polymarket/events/198546
+  question: US downs another Iranian drone by February 28?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-02-27'
+  closed: '2026-03-01'
+  explainable: null
+
+- case: polymarket/events/95022
+  question: NJ-11 Special Election Democratic Primary Winner
+  y: Analilia Mejia
+  y_hat: Tom Malinowski
+  t0: '2026-02-05'
+  closed: '2026-02-11'
+  explainable: null
+
+- case: polymarket/events/78486
+  question: Will DICK'S Sporting Goods (DKS) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-11-21'
+  closed: '2025-12-02'
+  explainable: null
+
+- case: polymarket/events/95996
+  question: 'Which company has the #2 AI model end of January? (Style Control On)'
+  y: xAI
+  y_hat: Google
+  t0: '2026-01-09'
+  closed: '2026-01-31'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/96013: Which company has the #3 AI model end of January? (Style Control On)'
+  same_event: null
+
+- case: polymarket/events/196761
+  question: 'PGA Awards: Best Short-Form Program'
+  y: 'Adolescence: The Making of Adolescence'
+  y_hat: Overtime with Bill Maher
+  t0: '2026-02-13'
+  closed: '2026-02-27'
+  explainable: null
+
+- case: polymarket/events/215617
+  question: Will Iran close its airspace by February 28, 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-02-26'
+  closed: '2026-03-01'
+  explainable: null
+
+- case: polymarket/events/34587
+  question: Portugal Presidential Election
+  y: António José Seguro (IND)
+  y_hat: Luís Marques Mendes (PSD)
+  t0: '2026-01-04'
+  closed: '2026-02-09'
+  explainable: null
+
+- case: polymarket/events/27701
+  question: Will Chamath launch a SPAC in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-07-21'
+  closed: '2025-08-19'
+  explainable: null
+
+- case: polymarket/events/177275
+  question: 'DGA Awards: Movies for Television Winner'
+  y: Stephen Chbosky - Nonnas
+  y_hat: 'Michael Morris - Bridget Jones: Mad About the Boy'
+  t0: '2026-02-06'
+  closed: '2026-02-08'
+  explainable: null
+
+- case: polymarket/events/372273
+  question: Where will the next US-Iran diplomatic meeting happen?
+  y: Switzerland
+  y_hat: No Meeting by June 30
+  t0: '2026-06-09'
+  closed: '2026-06-21'
+  explainable: null
+
+- case: polymarket/events/326580
+  question: Jang Dong-hyeok out as PPP Leader by June 30, 2026?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-06-03'
+  closed: '2026-07-01'
+  explainable: null
+
+- case: polymarket/events/542904
+  question: 'Avg. # of ships transiting Strait of Hormuz end of June?'
+  y: 20-40
+  y_hat: 0-10
+  t0: '2026-06-09'
+  closed: '2026-07-07'
+  explainable: null
+
+- case: polymarket/events/428616
+  question: Who will win Chopped Castaways?
+  y: Paulette Tejada
+  y_hat: Jean-Paul Bourgeois
+  t0: '2026-06-06'
+  closed: '2026-07-05'
+  explainable: null
+
+- case: polymarket/events/301325
+  question: North Korea missile test/launch by April 15?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-04'
+  closed: '2026-04-08'
+  explainable: null
+
+- case: polymarket/events/101245
+  question: Maine Governor Democratic Primary Winner
+  y: Hannah Pingree
+  y_hat: Troy Jackson
+  t0: '2026-06-03'
+  closed: '2026-06-19'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
+  same_event: null
+
+- case: polymarket/events/212242
+  question: Will Teleflex (TFX) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-24'
+  closed: '2026-02-26'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/205438: Will Lowe''s (LOW) beat quarterly earnings?'
+  same_event: null
+
+- case: polymarket/events/686144
+  question: 'Emmys 2026: Outstanding supporting actress in a drama series'
+  y: Allison Janney – “The Diplomat”
+  y_hat: Katherine LaNasa – “The Pitt”
+  t0: '2026-08-20'
+  closed: '2026-09-15'
+  explainable: null
+
+- case: polymarket/events/23948
+  question: Israel x Hamas ceasefire before 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-14'
+  closed: '2025-10-09'
+  explainable: null
+
+- case: polymarket/events/37337
+  question: Samoa Legislative Assembly Election Winner
+  y: FAST
+  y_hat: HRPP
+  t0: '2025-08-27'
+  closed: '2025-09-05'
+  explainable: null
+
+- case: polymarket/events/75605
+  question: Canada recession before 2027?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-05-02'
+  closed: '2026-05-29'
+  explainable: null
+
+- case: polymarket/events/25278
+  question: New Orleans escape mastermind last man standing?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-06-03'
+  closed: '2025-06-27'
+  explainable: null
+
+- case: polymarket/events/168315
+  question: Iran strike on US military by February 28?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-02-27'
+  closed: '2026-03-01'
+  explainable: null
+
+- case: polymarket/events/482896
+  question: 'LA Mayoral Election: First Round Second Place?'
+  y: Nithya Raman
+  y_hat: Spencer Pratt
+  t0: '2026-06-01'
+  closed: '2026-06-09'
+  explainable: null
+
+- case: polymarket/events/534747
+  question: South African Reserve Bank decision in July?
+  y: No Change
+  y_hat: 25 bps hike
+  t0: '2026-07-06'
+  closed: '2026-07-23'
+  explainable: null
+
+- case: polymarket/events/154058
+  question: 'BAFTA Film Awards: Best Supporting Actor Winner'
+  y: Sean Penn
+  y_hat: Stellan Skarsgård
+  t0: '2026-02-20'
+  closed: '2026-02-22'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/153778: BAFTA Film Awards: Children''s & Family Film Winner'
+  - 'polymarket/events/154017: BAFTA Film Awards: Best Leading Actor Winner'
+  same_event: null
+
+- case: polymarket/events/189845
+  question: US next strikes Iran on...?
+  y: February 28
+  y_hat: No strike by February 28
+  t0: '2026-02-07'
+  closed: '2026-03-04'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/95358: Israel strikes Iran by March 31, 2026?'
+  same_event: null
+
+- case: polymarket/events/28984
+  question: Will Kamala Harris endorse Mamdani?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-09'
+  closed: '2025-09-23'
+  explainable: null
+
+- case: polymarket/events/89478
+  question: Price of dozen eggs in November?
+  y: $2.75–3.00
+  y_hat: $3.25–3.50
+  t0: '2025-12-16'
+  closed: '2025-12-18'
+  explainable: null
+
+- case: polymarket/events/177249
+  question: 'DGA Awards: First-Time Theatrical Feature Film Winner'
+  y: Charlie Polinger - The Plague
+  y_hat: Eva Victor - Sorry, Baby
+  t0: '2026-02-06'
+  closed: '2026-02-08'
+  explainable: null
+
+- case: polymarket/events/528445
+  question: Will Trump praise Allah again by June 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-06-02'
+  closed: '2026-06-10'
+  explainable: null
+
+- case: polymarket/events/14828
+  question: Will 3+ Trump cabinet picks fail to get appointed?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-05-30'
+  closed: '2025-07-01'
+  explainable: null
+
+- case: polymarket/events/770097
+  question: Reserve Bank of Australia Decision in September
+  y: 25 bps increase
+  y_hat: No change
+  t0: '2026-09-01'
+  closed: '2026-09-29'
+  explainable: null
+
+- case: polymarket/events/21319
+  question: Baldoni x Lively lawsuit dismissed before July?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-06-24'
+  closed: '2025-06-29'
+  explainable: null
+
+- case: polymarket/events/25403
+  question: Will Russia capture Yablunivka before July?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-06-11'
+  closed: '2025-07-01'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/25488: Will Russia capture Yunakivka before July?'
+  same_event: null
+
+- case: polymarket/events/284268
+  question: Aliens.gov confirmed immigration website?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-05-08'
+  closed: '2026-05-29'
+  explainable: null
+
+- case: polymarket/events/112204
+  question: Will WD-40 Company (WDFC) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-01-02'
+  closed: '2026-01-08'
+  explainable: null
+
+- case: polymarket/events/56712
+  question: 'Grammys: Song of the Year Winner'
+  y: Wildflower - Billie Eilish
+  y_hat: Golden [From "KPop Demon Hunters"] - Ejae and Mark Sonnenblick
+  t0: '2026-01-24'
+  closed: '2026-02-02'
+  explainable: null
+
+- case: polymarket/events/89410
+  question: Maduro leaves Venezuela by March 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-12-27'
+  closed: '2026-01-03'
+  explainable: null
+
+- case: polymarket/events/79973
+  question: 2026 Seoul Mayoral Election Winner
+  y: Oh Se-hoon
+  y_hat: Chong Won-oh
+  t0: '2026-05-12'
+  closed: '2026-06-04'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
+  same_event: null
+
+- case: polymarket/events/197626
+  question: Will Waystar (WAY) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-13'
+  closed: '2026-02-17'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/190650: Will S&P Global (SPGI) beat quarterly earnings?'
+  - 'polymarket/events/190733: Will BP (BP) beat quarterly earnings?'
+  - 'polymarket/events/192044: Will T-Mobile (TMUS) beat quarterly earnings?'
+  same_event: null
+
+- case: polymarket/events/119282
+  question: 'The Actor Awards Winner: Best Supporting Actress - Film'
+  y: Amy Madigan
+  y_hat: Teyana Taylor
+  t0: '2026-02-15'
+  closed: '2026-03-02'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/119777: The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
+  - 'polymarket/events/119833: The Actor Awards Winner: Best Actress in a Comedy Series'
+  - 'polymarket/events/119810: The Actor Awards Winner: Best Actress in a Drama Series'
+  same_event: null
+
+- case: polymarket/events/307821
+  question: FISA Section 702 reauthorized before it expires?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-06'
+  closed: '2026-04-18'
+  explainable: null
+
+- case: polymarket/events/485327
+  question: 'LA Mayoral Election: Who will advance to the 2nd round?'
+  y: Bass & Raman
+  y_hat: Bass & Pratt
+  t0: '2026-05-28'
+  closed: '2026-06-09'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
+  - 'polymarket/events/79973: 2026 Seoul Mayoral Election Winner'
+  same_event: null
+
+- case: polymarket/events/139379
+  question: What day will Trump announce Fed Chair nominee?
+  y: January 30
+  y_hat: No announcement by Jan 31
+  t0: '2026-01-28'
+  closed: '2026-01-30'
+  explainable: null
+
+- case: polymarket/events/779100
+  question: How many Emmys will “Widow's Bay” win?
+  y: 6-7
+  y_hat: 2-3
+  t0: '2026-08-19'
+  closed: '2026-09-15'
+  explainable: null
+
+- case: polymarket/events/38357
+  question: Israel x Hamas ceasefire by October 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-22'
+  closed: '2025-10-09'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/23948: Israel x Hamas ceasefire before 2026?'
+  same_event: null
+
+- case: polymarket/events/101766
+  question: South Carolina Governor Republican Primary Winner
+  y: Alan Wilson
+  y_hat: Pamela Evette
+  t0: '2026-06-02'
+  closed: '2026-06-24'
+  explainable: null
+
+- case: polymarket/events/534691
+  question: Bank of Korea decision in August?
+  y: 25 bps hike
+  y_hat: No Change
+  t0: '2026-08-11'
+  closed: '2026-08-27'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/524943: Bank of Israel decision in August?'
+  same_event: null
+
+- case: polymarket/events/23834
+  question: Diddy found guilty of sex trafficking?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-06-08'
+  closed: '2025-07-02'
+  explainable: null
+
+- case: polymarket/events/628311
+  question: US-Iran 60 day negotiation period extended?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-08-06'
+  closed: '2026-08-21'
+  explainable: null
+
+- case: polymarket/events/106210
+  question: West Virginia Democratic Senate Primary Winner
+  y: Rachel Anderson
+  y_hat: Jeffrey Kessler
+  t0: '2026-05-11'
+  closed: '2026-05-13'
+  explainable: null
+
+- case: polymarket/events/404117
+  question: Spirit Airlines shutdown/liquidation by May 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-29'
+  closed: '2026-05-02'
+  explainable: null
+
+- case: polymarket/events/177289
+  question: 'DGA Awards: Sports Winner'
+  y: Matthew Gangl - 2025 World Series - Game 7 - Los Angeles Dodgers vs. Toronto Blue Jays
+  y_hat: Rich Russo - Super Bowl LIX - Philadelphia Eagles vs. Kansas City Chiefs
+  t0: '2026-02-03'
+  closed: '2026-02-08'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/177307: DGA Awards: Documentary Series / News Winner'
+  - 'polymarket/events/177275: DGA Awards: Movies for Television Winner'
+  - 'polymarket/events/177249: DGA Awards: First-Time Theatrical Feature Film Winner'
+  same_event: null
+
+- case: polymarket/events/166972
+  question: Vidbir 2026 Winner
+  y: Leléka
+  y_hat: Jerry Heil
+  t0: '2026-02-03'
+  closed: '2026-02-07'
+  explainable: null
+
+- case: polymarket/events/53212
+  question: 'Netherlands Parliamentary Election: GL-PvdA vs CDA'
+  y: GL-PvdA
+  y_hat: CDA
+  t0: '2025-10-21'
+  closed: '2025-11-03'
+  explainable: null
+
+- case: polymarket/events/64099
+  question: Who will acquire Warner Bros. Discovery?
+  y: Netflix
+  y_hat: Paramount
+  t0: '2025-11-14'
+  closed: '2025-12-05'
+  explainable: null
+
+- case: polymarket/events/727050
+  question: Which streaming service will win the most Emmys?
+  y: Apple TV
+  y_hat: HBO Max
+  t0: '2026-08-29'
+  closed: '2026-09-28'
+  explainable: null
+
+- case: polymarket/events/624242
+  question: Where will the next next round of US-Iran peace talks be...?
+  y: USA
+  y_hat: No Meeting by September 30
+  t0: '2026-09-17'
+  closed: '2026-09-23'
+  explainable: null
+
+- case: polymarket/events/32807
+  question: Will Trump veto a bill in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-12-29'
+  closed: '2025-12-31'
+  explainable: null
+
+- case: polymarket/events/50353
+  question: Will Abbott Laboratories (ABT) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-10-13'
+  closed: '2025-10-15'
+  explainable: null
+
+- case: polymarket/events/205144
+  question: Clavicular charged again by June 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-03-25'
+  closed: '2026-03-27'
+  explainable: null
+
+- case: polymarket/events/33669
+  question: Will Russia capture Dorozhnje by August 31?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-08-13'
+  closed: '2025-09-01'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/33665: Will Russia capture Novopavlivka by August 31?'
+  same_event: null
+
+- case: polymarket/events/37220
+  question: Will EJ Antoni be confirmed as BLS Commissioner in 2025?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-09-05'
+  closed: '2025-10-01'
+  explainable: null
+
+- case: polymarket/events/87073
+  question: BLS delays another CPI release before 2027?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-22'
+  closed: '2026-02-04'
+  explainable: null
+
+- case: polymarket/events/37579
+  question: '''The Life of a Showgirl'' first week album sales?'
+  y: ≥4M
+  y_hat: <2.5M
+  t0: '2025-09-24'
+  closed: '2025-10-11'
+  explainable: null
+
+- case: polymarket/events/71692
+  question: Khamenei out as Supreme Leader of Iran by June 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-02-06'
+  closed: '2026-03-01'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/162818: Khamenei out as Supreme Leader of Iran by February 28?'
+  - 'polymarket/events/71693: Khamenei out as Supreme Leader of Iran in 2026?'
+  same_event: null
+
+- case: polymarket/events/338237
+  question: Venice Mayoral Election Winner
+  y: Simone Venturini
+  y_hat: Andrea Martella
+  t0: '2026-05-17'
+  closed: '2026-05-26'
+  explainable: null
+
+- case: polymarket/events/36925
+  question: Will OPEC hike production by next meeting?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-02'
+  closed: '2025-09-08'
+  explainable: null
+
+- case: polymarket/events/100332
+  question: 'Critics Choice Awards: Best Foreign Language Film Winner'
+  y: The Secret Agent
+  y_hat: It Was Just an Accident
+  t0: '2025-12-27'
+  closed: '2026-01-05'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/100273: Critics Choice Awards: Best Editing Winner'
+  same_event: null
+
+- case: polymarket/events/102768
+  question: North Korea missile launch by January 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-12-20'
+  closed: '2025-12-29'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/90946: North Korea missile launch by December 31?'
+  same_event: null
+
+- case: polymarket/events/32779
+  question: Will Eric Adams endorse Cuomo?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-27'
+  closed: '2025-10-23'
+  explainable: null
+
+- case: polymarket/events/22590
+  question: Will Trump remove majority of reciprocal tariffs before 90 day deadline?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-07-06'
+  closed: '2025-07-10'
+  explainable: null
+
+- case: polymarket/events/119271
+  question: 'The Actor Awards Winner: Best Actor - Film'
+  y: Michael B. Jordan
+  y_hat: Timothée Chalamet
+  t0: '2026-02-19'
+  closed: '2026-03-02'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/119777: The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
+  - 'polymarket/events/119833: The Actor Awards Winner: Best Actress in a Comedy Series'
+  - 'polymarket/events/119810: The Actor Awards Winner: Best Actress in a Drama Series'
+  - 'polymarket/events/119282: The Actor Awards Winner: Best Supporting Actress - Film'
+  same_event: null
+
+- case: polymarket/events/261681
+  question: Will an Iranian agent be charged in the US by April 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-04-06'
+  closed: '2026-04-19'
+  explainable: null
+
+- case: polymarket/events/19626
+  question: Any Dems convicted of voter fraud in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-05-27'
+  closed: '2025-06-23'
+  explainable: null
+
+- case: polymarket/events/655664
+  question: Central Bank of Colombia decision in September
+  y: 25 bps increase
+  y_hat: No change
+  t0: '2026-09-07'
+  closed: '2026-09-30'
+  explainable: null
+
+- case: polymarket/events/106980
+  question: 'Critics Choice Awards: Best Sound Winner'
+  y: F1
+  y_hat: Sinners
+  t0: '2026-01-02'
+  closed: '2026-01-05'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/100273: Critics Choice Awards: Best Editing Winner'
+  - 'polymarket/events/108141: Critics Choice Awards: Best Supporting Actress in a Comedy Series Winner'
+  - 'polymarket/events/100332: Critics Choice Awards: Best Foreign Language Film Winner'
+  same_event: null
+
+- case: polymarket/events/524355
+  question: US-Iran nuclear deal by July 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-06-11'
+  closed: '2026-06-15'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/108031: US-Iran nuclear deal by June 30?'
+  same_event: null
+
+- case: polymarket/events/101824
+  question: Wisconsin Governor Democratic Primary Winner
+  y: David Crowley
+  y_hat: Francesca Hong
+  t0: '2026-07-16'
+  closed: '2026-08-12'
+  explainable: null
+
+- case: polymarket/events/25325
+  question: Elon Musk Net Worth on June 30?
+  y: $360b - $370b
+  y_hat: <$350b
+  t0: '2025-06-08'
+  closed: '2025-07-01'
+  explainable: null
+
+- case: polymarket/events/102773
+  question: Khamenei out as Supreme Leader of Iran by March 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-02-16'
+  closed: '2026-03-04'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/162818: Khamenei out as Supreme Leader of Iran by February 28?'
+  - 'polymarket/events/71693: Khamenei out as Supreme Leader of Iran in 2026?'
+  - 'polymarket/events/71692: Khamenei out as Supreme Leader of Iran by June 30?'
+  same_event: null
+
+- case: polymarket/events/400879
+  question: 'Colombia Presidential Election 1st round: 2nd place'
+  y: Iván Cepeda Castro
+  y_hat: Abelardo de la Espriella
+  t0: '2026-05-05'
+  closed: '2026-06-04'
+  explainable: null
+  same_event_as:
+  - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
+  same_event: null
+
+- case: polymarket/events/161747
+  question: Will Texas Instruments (TXN) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-01-25'
+  closed: '2026-01-28'
+  explainable: null
+
+- case: polymarket/events/145517
+  question: North Korea missile launch by January 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-24'
+  closed: '2026-01-27'
+  explainable: null
