@@ -1763,7 +1763,9 @@
   y_hat: Tropicoqueta - KAROL G
   t0: '2026-01-28'
   closed: '2026-02-02'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another album
+  checked_by: claude
 
 - case: polymarket/events/21902
   question: US military action against Iran before July?
@@ -1771,7 +1773,9 @@
   y_hat: 'No'
   t0: '2025-06-09'
   closed: '2025-06-22'
-  explainable: null
+  explainable: true
+  why: The government decided on the attack
+  checked_by: claude
 
 - case: polymarket/events/21369
   question: Barron Trump public statement before July?
@@ -1779,7 +1783,9 @@
   y_hat: 'No'
   t0: '2025-05-11'
   closed: '2025-06-03'
-  explainable: null
+  explainable: false
+  why: A personal decision; no development before it to follow
+  checked_by: claude
 
 - case: polymarket/events/190733
   question: Will BP (BP) beat quarterly earnings?
@@ -1787,11 +1793,13 @@
   y_hat: 'Yes'
   t0: '2026-02-05'
   closed: '2026-02-10'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/184464: Will Amazon (AMZN) beat quarterly earnings?'
   - 'polymarket/events/190650: Will S&P Global (SPGI) beat quarterly earnings?'
-  same_event: null
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/638386
   question: Next Google Gemini Pro Model released on...?
@@ -1799,7 +1807,9 @@
   y_hat: July 17
   t0: '2026-07-07'
   closed: '2026-08-01'
-  explainable: null
+  explainable: true
+  why: The company decided on the date
+  checked_by: claude
 
 - case: polymarket/events/190521
   question: Will Lady Gaga attend the Met Gala?
@@ -1807,7 +1817,9 @@
   y_hat: 'Yes'
   t0: '2026-04-12'
   closed: '2026-05-05'
-  explainable: null
+  explainable: false
+  why: A personal decision; no reason for it was reported
+  checked_by: claude
 
 - case: polymarket/events/79231
   question: China x Philippines military clash before 2027?
@@ -1815,7 +1827,9 @@
   y_hat: 'No'
   t0: '2026-07-12'
   closed: '2026-07-20'
-  explainable: null
+  explainable: true
+  why: A dispute at sea led to the clash
+  checked_by: claude
 
 - case: polymarket/events/336745
   question: Who will Trump announce as next Attorney General by June 30?
@@ -1823,7 +1837,9 @@
   y_hat: No Announcement by June 30
   t0: '2026-05-28'
   closed: '2026-06-04'
-  explainable: null
+  explainable: true
+  why: The president decided on the nominee
+  checked_by: claude
 
 - case: polymarket/events/192044
   question: Will T-Mobile (TMUS) beat quarterly earnings?
@@ -1831,11 +1847,13 @@
   y_hat: 'Yes'
   t0: '2026-02-09'
   closed: '2026-02-11'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/184464: Will Amazon (AMZN) beat quarterly earnings?'
   - 'polymarket/events/190733: Will BP (BP) beat quarterly earnings?'
-  same_event: null
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/96013
   question: 'Which company has the #3 AI model end of January? (Style Control On)'
@@ -1843,7 +1861,9 @@
   y_hat: xAI
   t0: '2026-01-04'
   closed: '2026-01-31'
-  explainable: null
+  explainable: true
+  why: New model releases change the ranking
+  checked_by: claude
 
 - case: polymarket/events/966691
   question: '#2 Spotify song in the US this week? (September 11)'
@@ -1851,7 +1871,9 @@
   y_hat: Earrings - Malcolm Todd
   t0: '2026-09-10'
   closed: '2026-09-28'
-  explainable: null
+  explainable: false
+  why: 'The place in a weekly count of streams: no event decides it'
+  checked_by: claude
 
 - case: polymarket/events/400623
   question: Will an Iranian agent be charged in the US by May 31?
@@ -1859,7 +1881,9 @@
   y_hat: 'No'
   t0: '2026-05-12'
   closed: '2026-05-17'
-  explainable: null
+  explainable: true
+  why: An investigation led to the charges
+  checked_by: claude
 
 - case: polymarket/events/21300
   question: Trump's birthright citizenship ban unblocked before July?
@@ -1867,7 +1891,9 @@
   y_hat: 'No'
   t0: '2025-06-08'
   closed: '2025-06-28'
-  explainable: null
+  explainable: true
+  why: A court decided on it
+  checked_by: claude
 
 - case: polymarket/events/205438
   question: Will Lowe's (LOW) beat quarterly earnings?
@@ -1875,7 +1901,9 @@
   y_hat: 'Yes'
   t0: '2026-02-23'
   closed: '2026-02-25'
-  explainable: null
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/850694
   question: Best AI model on August 31?
@@ -1883,10 +1911,12 @@
   y_hat: claude-opus-5-high
   t0: '2026-08-22'
   closed: '2026-08-31'
-  explainable: null
+  explainable: false
   same_event_as:
   - 'polymarket/events/816196: Best AI model on August 24?'
-  same_event: null
+  same_event: false
+  why: 'Two settings of the same model: a tiny step of a score'
+  checked_by: claude
 
 - case: polymarket/events/154017
   question: 'BAFTA Film Awards: Best Leading Actor Winner'
@@ -1894,10 +1924,12 @@
   y_hat: Timothée Chalamet
   t0: '2026-01-28'
   closed: '2026-02-22'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/153778: BAFTA Film Awards: Children''s & Family Film Winner'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another actor
+  checked_by: claude
 
 - case: polymarket/events/198546
   question: US downs another Iranian drone by February 28?
@@ -1905,7 +1937,9 @@
   y_hat: 'No'
   t0: '2026-02-27'
   closed: '2026-03-01'
-  explainable: null
+  explainable: true
+  why: The military decided to shoot it down, in a conflict that could be followed
+  checked_by: claude
 
 - case: polymarket/events/95022
   question: NJ-11 Special Election Democratic Primary Winner
@@ -1913,7 +1947,9 @@
   y_hat: Tom Malinowski
   t0: '2026-02-05'
   closed: '2026-02-11'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/78486
   question: Will DICK'S Sporting Goods (DKS) beat quarterly earnings?
@@ -1921,7 +1957,9 @@
   y_hat: 'Yes'
   t0: '2025-11-21'
   closed: '2025-12-02'
-  explainable: null
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/95996
   question: 'Which company has the #2 AI model end of January? (Style Control On)'
@@ -1929,10 +1967,12 @@
   y_hat: Google
   t0: '2026-01-09'
   closed: '2026-01-31'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/96013: Which company has the #3 AI model end of January? (Style Control On)'
-  same_event: null
+  same_event: true
+  why: The same two companies changed places in the same ranking
+  checked_by: claude
 
 - case: polymarket/events/196761
   question: 'PGA Awards: Best Short-Form Program'
@@ -1940,7 +1980,9 @@
   y_hat: Overtime with Bill Maher
   t0: '2026-02-13'
   closed: '2026-02-27'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another programme
+  checked_by: claude
 
 - case: polymarket/events/215617
   question: Will Iran close its airspace by February 28, 2026?
@@ -1948,7 +1990,9 @@
   y_hat: 'No'
   t0: '2026-02-26'
   closed: '2026-03-01'
-  explainable: null
+  explainable: true
+  why: The government decided on it, in a military conflict
+  checked_by: claude
 
 - case: polymarket/events/34587
   question: Portugal Presidential Election
@@ -1956,7 +2000,9 @@
   y_hat: Luís Marques Mendes (PSD)
   t0: '2026-01-04'
   closed: '2026-02-09'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/27701
   question: Will Chamath launch a SPAC in 2025?
@@ -1964,7 +2010,9 @@
   y_hat: 'No'
   t0: '2025-07-21'
   closed: '2025-08-19'
-  explainable: null
+  explainable: true
+  why: The investor decided on the launch
+  checked_by: claude
 
 - case: polymarket/events/177275
   question: 'DGA Awards: Movies for Television Winner'
@@ -1972,7 +2020,9 @@
   y_hat: 'Michael Morris - Bridget Jones: Mad About the Boy'
   t0: '2026-02-06'
   closed: '2026-02-08'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another director
+  checked_by: claude
 
 - case: polymarket/events/372273
   question: Where will the next US-Iran diplomatic meeting happen?
@@ -1980,7 +2030,9 @@
   y_hat: No Meeting by June 30
   t0: '2026-06-09'
   closed: '2026-06-21'
-  explainable: null
+  explainable: true
+  why: The two governments agreed on talks
+  checked_by: claude
 
 - case: polymarket/events/326580
   question: Jang Dong-hyeok out as PPP Leader by June 30, 2026?
@@ -1988,7 +2040,9 @@
   y_hat: 'Yes'
   t0: '2026-06-03'
   closed: '2026-07-01'
-  explainable: null
+  explainable: true
+  why: The party leader decided not to step down
+  checked_by: claude
 
 - case: polymarket/events/542904
   question: 'Avg. # of ships transiting Strait of Hormuz end of June?'
@@ -1996,7 +2050,9 @@
   y_hat: 0-10
   t0: '2026-06-09'
   closed: '2026-07-07'
-  explainable: null
+  explainable: true
+  why: The agreement between the US and Iran let ships return to the strait
+  checked_by: claude
 
 - case: polymarket/events/428616
   question: Who will win Chopped Castaways?
@@ -2004,7 +2060,9 @@
   y_hat: Jean-Paul Bourgeois
   t0: '2026-06-06'
   closed: '2026-07-05'
-  explainable: null
+  explainable: false
+  why: Result of a cooking contest on television, recorded before; no development to follow
+  checked_by: claude
 
 - case: polymarket/events/301325
   question: North Korea missile test/launch by April 15?
@@ -2012,7 +2070,9 @@
   y_hat: 'No'
   t0: '2026-04-04'
   closed: '2026-04-08'
-  explainable: null
+  explainable: true
+  why: The government decided on the launch
+  checked_by: claude
 
 - case: polymarket/events/101245
   question: Maine Governor Democratic Primary Winner
@@ -2020,10 +2080,12 @@
   y_hat: Troy Jackson
   t0: '2026-06-03'
   closed: '2026-06-19'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
-  same_event: null
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/212242
   question: Will Teleflex (TFX) beat quarterly earnings?
@@ -2031,10 +2093,12 @@
   y_hat: 'Yes'
   t0: '2026-02-24'
   closed: '2026-02-26'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/205438: Will Lowe''s (LOW) beat quarterly earnings?'
-  same_event: null
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/686144
   question: 'Emmys 2026: Outstanding supporting actress in a drama series'
@@ -2042,7 +2106,9 @@
   y_hat: Katherine LaNasa – “The Pitt”
   t0: '2026-08-20'
   closed: '2026-09-15'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another actress
+  checked_by: claude
 
 - case: polymarket/events/23948
   question: Israel x Hamas ceasefire before 2026?
@@ -2050,7 +2116,9 @@
   y_hat: 'No'
   t0: '2025-09-14'
   closed: '2025-10-09'
-  explainable: null
+  explainable: true
+  why: The two sides agreed; talks could be followed
+  checked_by: claude
 
 - case: polymarket/events/37337
   question: Samoa Legislative Assembly Election Winner
@@ -2058,7 +2126,9 @@
   y_hat: HRPP
   t0: '2025-08-27'
   closed: '2025-09-05'
-  explainable: null
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
 
 - case: polymarket/events/75605
   question: Canada recession before 2027?
@@ -2066,7 +2136,9 @@
   y_hat: 'No'
   t0: '2026-05-02'
   closed: '2026-05-29'
-  explainable: null
+  explainable: true
+  why: Output was far below the expectation; such a gap has reported economic reasons
+  checked_by: claude
 
 - case: polymarket/events/25278
   question: New Orleans escape mastermind last man standing?
@@ -2074,7 +2146,9 @@
   y_hat: 'Yes'
   t0: '2025-06-03'
   closed: '2025-06-27'
-  explainable: null
+  explainable: true
+  why: A police search led to the arrest
+  checked_by: claude
 
 - case: polymarket/events/168315
   question: Iran strike on US military by February 28?
@@ -2082,7 +2156,9 @@
   y_hat: 'No'
   t0: '2026-02-27'
   closed: '2026-03-01'
-  explainable: null
+  explainable: true
+  why: The government decided on the strike, in a military conflict
+  checked_by: claude
 
 - case: polymarket/events/482896
   question: 'LA Mayoral Election: First Round Second Place?'
@@ -2090,7 +2166,9 @@
   y_hat: Spencer Pratt
   t0: '2026-06-01'
   closed: '2026-06-09'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/534747
   question: South African Reserve Bank decision in July?
@@ -2098,7 +2176,9 @@
   y_hat: 25 bps hike
   t0: '2026-07-06'
   closed: '2026-07-23'
-  explainable: null
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
 
 - case: polymarket/events/154058
   question: 'BAFTA Film Awards: Best Supporting Actor Winner'
@@ -2106,11 +2186,13 @@
   y_hat: Stellan Skarsgård
   t0: '2026-02-20'
   closed: '2026-02-22'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/153778: BAFTA Film Awards: Children''s & Family Film Winner'
   - 'polymarket/events/154017: BAFTA Film Awards: Best Leading Actor Winner'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another actor
+  checked_by: claude
 
 - case: polymarket/events/189845
   question: US next strikes Iran on...?
@@ -2118,10 +2200,12 @@
   y_hat: No strike by February 28
   t0: '2026-02-07'
   closed: '2026-03-04'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/95358: Israel strikes Iran by March 31, 2026?'
-  same_event: null
+  same_event: true
+  why: The government decided on the attack
+  checked_by: claude
 
 - case: polymarket/events/28984
   question: Will Kamala Harris endorse Mamdani?
@@ -2129,7 +2213,9 @@
   y_hat: 'No'
   t0: '2025-09-09'
   closed: '2025-09-23'
-  explainable: null
+  explainable: true
+  why: The politician decided on the endorsement
+  checked_by: claude
 
 - case: polymarket/events/89478
   question: Price of dozen eggs in November?
@@ -2137,7 +2223,9 @@
   y_hat: $3.25–3.50
   t0: '2025-12-16'
   closed: '2025-12-18'
-  explainable: null
+  explainable: false
+  why: A small step of a published price
+  checked_by: claude
 
 - case: polymarket/events/177249
   question: 'DGA Awards: First-Time Theatrical Feature Film Winner'
@@ -2145,7 +2233,9 @@
   y_hat: Eva Victor - Sorry, Baby
   t0: '2026-02-06'
   closed: '2026-02-08'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another director
+  checked_by: claude
 
 - case: polymarket/events/528445
   question: Will Trump praise Allah again by June 30?
@@ -2153,7 +2243,9 @@
   y_hat: 'No'
   t0: '2026-06-02'
   closed: '2026-06-10'
-  explainable: null
+  explainable: true
+  why: The president wrote it in a post on the conflict with Iran, which could be followed
+  checked_by: claude
 
 - case: polymarket/events/14828
   question: Will 3+ Trump cabinet picks fail to get appointed?
@@ -2161,7 +2253,9 @@
   y_hat: 'No'
   t0: '2025-05-30'
   closed: '2025-07-01'
-  explainable: null
+  explainable: true
+  why: The administration decided to withdraw a nominee
+  checked_by: claude
 
 - case: polymarket/events/770097
   question: Reserve Bank of Australia Decision in September
@@ -2169,7 +2263,9 @@
   y_hat: No change
   t0: '2026-09-01'
   closed: '2026-09-29'
-  explainable: null
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
 
 - case: polymarket/events/21319
   question: Baldoni x Lively lawsuit dismissed before July?
@@ -2177,7 +2273,9 @@
   y_hat: 'No'
   t0: '2025-06-24'
   closed: '2025-06-29'
-  explainable: null
+  explainable: true
+  why: A court decided on it
+  checked_by: claude
 
 - case: polymarket/events/25403
   question: Will Russia capture Yablunivka before July?
@@ -2185,10 +2283,12 @@
   y_hat: 'Yes'
   t0: '2025-06-11'
   closed: '2025-07-01'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/25488: Will Russia capture Yunakivka before July?'
-  same_event: null
+  same_event: false
+  why: The military situation around the village decided it
+  checked_by: claude
 
 - case: polymarket/events/284268
   question: Aliens.gov confirmed immigration website?
@@ -2196,7 +2296,9 @@
   y_hat: 'No'
   t0: '2026-05-08'
   closed: '2026-05-29'
-  explainable: null
+  explainable: true
+  why: The administration decided on the use of the website
+  checked_by: claude
 
 - case: polymarket/events/112204
   question: Will WD-40 Company (WDFC) beat quarterly earnings?
@@ -2204,7 +2306,9 @@
   y_hat: 'Yes'
   t0: '2026-01-02'
   closed: '2026-01-08'
-  explainable: null
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/56712
   question: 'Grammys: Song of the Year Winner'
@@ -2212,7 +2316,9 @@
   y_hat: Golden [From "KPop Demon Hunters"] - Ejae and Mark Sonnenblick
   t0: '2026-01-24'
   closed: '2026-02-02'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose another song
+  checked_by: claude
 
 - case: polymarket/events/89410
   question: Maduro leaves Venezuela by March 31?
@@ -2220,7 +2326,9 @@
   y_hat: 'No'
   t0: '2025-12-27'
   closed: '2026-01-03'
-  explainable: null
+  explainable: true
+  why: A US military operation took him out of the country
+  checked_by: claude
 
 - case: polymarket/events/79973
   question: 2026 Seoul Mayoral Election Winner
@@ -2228,10 +2336,12 @@
   y_hat: Chong Won-oh
   t0: '2026-05-12'
   closed: '2026-06-04'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
-  same_event: null
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/197626
   question: Will Waystar (WAY) beat quarterly earnings?
@@ -2239,12 +2349,14 @@
   y_hat: 'Yes'
   t0: '2026-02-13'
   closed: '2026-02-17'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/190650: Will S&P Global (SPGI) beat quarterly earnings?'
   - 'polymarket/events/190733: Will BP (BP) beat quarterly earnings?'
   - 'polymarket/events/192044: Will T-Mobile (TMUS) beat quarterly earnings?'
-  same_event: null
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/119282
   question: 'The Actor Awards Winner: Best Supporting Actress - Film'
@@ -2252,12 +2364,14 @@
   y_hat: Teyana Taylor
   t0: '2026-02-15'
   closed: '2026-03-02'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/119777: The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
   - 'polymarket/events/119833: The Actor Awards Winner: Best Actress in a Comedy Series'
   - 'polymarket/events/119810: The Actor Awards Winner: Best Actress in a Drama Series'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another actress
+  checked_by: claude
 
 - case: polymarket/events/307821
   question: FISA Section 702 reauthorized before it expires?
@@ -2265,7 +2379,9 @@
   y_hat: 'No'
   t0: '2026-04-06'
   closed: '2026-04-18'
-  explainable: null
+  explainable: true
+  why: Congress voted on it
+  checked_by: claude
 
 - case: polymarket/events/485327
   question: 'LA Mayoral Election: Who will advance to the 2nd round?'
@@ -2273,11 +2389,13 @@
   y_hat: Bass & Pratt
   t0: '2026-05-28'
   closed: '2026-06-09'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
   - 'polymarket/events/79973: 2026 Seoul Mayoral Election Winner'
-  same_event: null
+  same_event: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/139379
   question: What day will Trump announce Fed Chair nominee?
@@ -2285,7 +2403,9 @@
   y_hat: No announcement by Jan 31
   t0: '2026-01-28'
   closed: '2026-01-30'
-  explainable: null
+  explainable: true
+  why: The president decided on the date
+  checked_by: claude
 
 - case: polymarket/events/779100
   question: How many Emmys will “Widow's Bay” win?
@@ -2293,7 +2413,9 @@
   y_hat: 2-3
   t0: '2026-08-19'
   closed: '2026-09-15'
-  explainable: null
+  explainable: true
+  why: The voters of the award chose the series far more often than expected
+  checked_by: claude
 
 - case: polymarket/events/38357
   question: Israel x Hamas ceasefire by October 31?
@@ -2301,10 +2423,12 @@
   y_hat: 'No'
   t0: '2025-09-22'
   closed: '2025-10-09'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/23948: Israel x Hamas ceasefire before 2026?'
-  same_event: null
+  same_event: true
+  why: The two sides agreed; talks could be followed
+  checked_by: claude
 
 - case: polymarket/events/101766
   question: South Carolina Governor Republican Primary Winner
@@ -2312,7 +2436,9 @@
   y_hat: Pamela Evette
   t0: '2026-06-02'
   closed: '2026-06-24'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/534691
   question: Bank of Korea decision in August?
@@ -2320,10 +2446,12 @@
   y_hat: No Change
   t0: '2026-08-11'
   closed: '2026-08-27'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/524943: Bank of Israel decision in August?'
-  same_event: null
+  same_event: false
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
 
 - case: polymarket/events/23834
   question: Diddy found guilty of sex trafficking?
@@ -2331,7 +2459,9 @@
   y_hat: 'Yes'
   t0: '2025-06-08'
   closed: '2025-07-02'
-  explainable: null
+  explainable: true
+  why: A jury decided after a trial
+  checked_by: claude
 
 - case: polymarket/events/628311
   question: US-Iran 60 day negotiation period extended?
@@ -2339,7 +2469,9 @@
   y_hat: 'Yes'
   t0: '2026-08-06'
   closed: '2026-08-21'
-  explainable: null
+  explainable: true
+  why: The two governments did not agree on an extension in time
+  checked_by: claude
 
 - case: polymarket/events/106210
   question: West Virginia Democratic Senate Primary Winner
@@ -2347,7 +2479,9 @@
   y_hat: Jeffrey Kessler
   t0: '2026-05-11'
   closed: '2026-05-13'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/404117
   question: Spirit Airlines shutdown/liquidation by May 31?
@@ -2355,7 +2489,9 @@
   y_hat: 'No'
   t0: '2026-04-29'
   closed: '2026-05-02'
-  explainable: null
+  explainable: true
+  why: The company ran out of money and decided to stop
+  checked_by: claude
 
 - case: polymarket/events/177289
   question: 'DGA Awards: Sports Winner'
@@ -2363,12 +2499,14 @@
   y_hat: Rich Russo - Super Bowl LIX - Philadelphia Eagles vs. Kansas City Chiefs
   t0: '2026-02-03'
   closed: '2026-02-08'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/177307: DGA Awards: Documentary Series / News Winner'
   - 'polymarket/events/177275: DGA Awards: Movies for Television Winner'
   - 'polymarket/events/177249: DGA Awards: First-Time Theatrical Feature Film Winner'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another director
+  checked_by: claude
 
 - case: polymarket/events/166972
   question: Vidbir 2026 Winner
@@ -2376,7 +2514,9 @@
   y_hat: Jerry Heil
   t0: '2026-02-03'
   closed: '2026-02-07'
-  explainable: null
+  explainable: true
+  why: The jury and the public chose another act
+  checked_by: claude
 
 - case: polymarket/events/53212
   question: 'Netherlands Parliamentary Election: GL-PvdA vs CDA'
@@ -2384,7 +2524,9 @@
   y_hat: CDA
   t0: '2025-10-21'
   closed: '2025-11-03'
-  explainable: null
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
 
 - case: polymarket/events/64099
   question: Who will acquire Warner Bros. Discovery?
@@ -2392,7 +2534,9 @@
   y_hat: Paramount
   t0: '2025-11-14'
   closed: '2025-12-05'
-  explainable: null
+  explainable: true
+  why: The companies decided on the deal
+  checked_by: claude
 
 - case: polymarket/events/727050
   question: Which streaming service will win the most Emmys?
@@ -2400,7 +2544,9 @@
   y_hat: HBO Max
   t0: '2026-08-29'
   closed: '2026-09-28'
-  explainable: null
+  explainable: true
+  why: The voters of the awards chose the series of another service
+  checked_by: claude
 
 - case: polymarket/events/624242
   question: Where will the next next round of US-Iran peace talks be...?
@@ -2408,7 +2554,9 @@
   y_hat: No Meeting by September 30
   t0: '2026-09-17'
   closed: '2026-09-23'
-  explainable: null
+  explainable: true
+  why: The two governments agreed on talks
+  checked_by: claude
 
 - case: polymarket/events/32807
   question: Will Trump veto a bill in 2025?
@@ -2416,7 +2564,9 @@
   y_hat: 'No'
   t0: '2025-12-29'
   closed: '2025-12-31'
-  explainable: null
+  explainable: true
+  why: The president decided on it
+  checked_by: claude
 
 - case: polymarket/events/50353
   question: Will Abbott Laboratories (ABT) beat quarterly earnings?
@@ -2424,7 +2574,9 @@
   y_hat: 'Yes'
   t0: '2025-10-13'
   closed: '2025-10-15'
-  explainable: null
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/205144
   question: Clavicular charged again by June 30?
@@ -2432,7 +2584,9 @@
   y_hat: 'No'
   t0: '2026-03-25'
   closed: '2026-03-27'
-  explainable: null
+  explainable: true
+  why: Prosecutors decided on the charges
+  checked_by: claude
 
 - case: polymarket/events/33669
   question: Will Russia capture Dorozhnje by August 31?
@@ -2440,10 +2594,12 @@
   y_hat: 'Yes'
   t0: '2025-08-13'
   closed: '2025-09-01'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/33665: Will Russia capture Novopavlivka by August 31?'
-  same_event: null
+  same_event: false
+  why: The military situation around the village decided it
+  checked_by: claude
 
 - case: polymarket/events/37220
   question: Will EJ Antoni be confirmed as BLS Commissioner in 2025?
@@ -2451,7 +2607,9 @@
   y_hat: 'Yes'
   t0: '2025-09-05'
   closed: '2025-10-01'
-  explainable: null
+  explainable: true
+  why: The White House withdrew the nominee
+  checked_by: claude
 
 - case: polymarket/events/87073
   question: BLS delays another CPI release before 2027?
@@ -2459,7 +2617,9 @@
   y_hat: 'No'
   t0: '2026-01-22'
   closed: '2026-02-04'
-  explainable: null
+  explainable: true
+  why: A government shutdown delayed the release
+  checked_by: claude
 
 - case: polymarket/events/37579
   question: '''The Life of a Showgirl'' first week album sales?'
@@ -2467,7 +2627,9 @@
   y_hat: <2.5M
   t0: '2025-09-24'
   closed: '2025-10-11'
-  explainable: null
+  explainable: true
+  why: Album sales far above the projections, with reported reasons
+  checked_by: claude
 
 - case: polymarket/events/71692
   question: Khamenei out as Supreme Leader of Iran by June 30?
@@ -2475,11 +2637,13 @@
   y_hat: 'No'
   t0: '2026-02-06'
   closed: '2026-03-01'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/162818: Khamenei out as Supreme Leader of Iran by February 28?'
   - 'polymarket/events/71693: Khamenei out as Supreme Leader of Iran in 2026?'
-  same_event: null
+  same_event: true
+  why: His removal is a major political event
+  checked_by: claude
 
 - case: polymarket/events/338237
   question: Venice Mayoral Election Winner
@@ -2487,7 +2651,9 @@
   y_hat: Andrea Martella
   t0: '2026-05-17'
   closed: '2026-05-26'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/36925
   question: Will OPEC hike production by next meeting?
@@ -2495,7 +2661,9 @@
   y_hat: 'No'
   t0: '2025-09-02'
   closed: '2025-09-08'
-  explainable: null
+  explainable: true
+  why: The member countries decided on it
+  checked_by: claude
 
 - case: polymarket/events/100332
   question: 'Critics Choice Awards: Best Foreign Language Film Winner'
@@ -2503,10 +2671,12 @@
   y_hat: It Was Just an Accident
   t0: '2025-12-27'
   closed: '2026-01-05'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/100273: Critics Choice Awards: Best Editing Winner'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another film
+  checked_by: claude
 
 - case: polymarket/events/102768
   question: North Korea missile launch by January 31?
@@ -2514,10 +2684,12 @@
   y_hat: 'No'
   t0: '2025-12-20'
   closed: '2025-12-29'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/90946: North Korea missile launch by December 31?'
-  same_event: null
+  same_event: true
+  why: The government decided on the launch
+  checked_by: claude
 
 - case: polymarket/events/32779
   question: Will Eric Adams endorse Cuomo?
@@ -2525,7 +2697,9 @@
   y_hat: 'No'
   t0: '2025-09-27'
   closed: '2025-10-23'
-  explainable: null
+  explainable: true
+  why: The politician decided on the endorsement
+  checked_by: claude
 
 - case: polymarket/events/22590
   question: Will Trump remove majority of reciprocal tariffs before 90 day deadline?
@@ -2533,7 +2707,9 @@
   y_hat: 'No'
   t0: '2025-07-06'
   closed: '2025-07-10'
-  explainable: null
+  explainable: true
+  why: The president decided on it
+  checked_by: claude
 
 - case: polymarket/events/119271
   question: 'The Actor Awards Winner: Best Actor - Film'
@@ -2541,13 +2717,15 @@
   y_hat: Timothée Chalamet
   t0: '2026-02-19'
   closed: '2026-03-02'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/119777: The Actor Awards Winner: Best Actress - TV Movie or Limited Series'
   - 'polymarket/events/119833: The Actor Awards Winner: Best Actress in a Comedy Series'
   - 'polymarket/events/119810: The Actor Awards Winner: Best Actress in a Drama Series'
   - 'polymarket/events/119282: The Actor Awards Winner: Best Supporting Actress - Film'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another actor
+  checked_by: claude
 
 - case: polymarket/events/261681
   question: Will an Iranian agent be charged in the US by April 30?
@@ -2555,7 +2733,9 @@
   y_hat: 'No'
   t0: '2026-04-06'
   closed: '2026-04-19'
-  explainable: null
+  explainable: true
+  why: An investigation led to the charges
+  checked_by: claude
 
 - case: polymarket/events/19626
   question: Any Dems convicted of voter fraud in 2025?
@@ -2563,7 +2743,9 @@
   y_hat: 'No'
   t0: '2025-05-27'
   closed: '2025-06-23'
-  explainable: null
+  explainable: true
+  why: A court decided on the conviction
+  checked_by: claude
 
 - case: polymarket/events/655664
   question: Central Bank of Colombia decision in September
@@ -2571,7 +2753,9 @@
   y_hat: No change
   t0: '2026-09-07'
   closed: '2026-09-30'
-  explainable: null
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
 
 - case: polymarket/events/106980
   question: 'Critics Choice Awards: Best Sound Winner'
@@ -2579,12 +2763,14 @@
   y_hat: Sinners
   t0: '2026-01-02'
   closed: '2026-01-05'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/100273: Critics Choice Awards: Best Editing Winner'
   - 'polymarket/events/108141: Critics Choice Awards: Best Supporting Actress in a Comedy Series Winner'
   - 'polymarket/events/100332: Critics Choice Awards: Best Foreign Language Film Winner'
-  same_event: null
+  same_event: false
+  why: The voters of the award chose another film
+  checked_by: claude
 
 - case: polymarket/events/524355
   question: US-Iran nuclear deal by July 31?
@@ -2592,10 +2778,12 @@
   y_hat: 'No'
   t0: '2026-06-11'
   closed: '2026-06-15'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/108031: US-Iran nuclear deal by June 30?'
-  same_event: null
+  same_event: true
+  why: The two governments agreed; talks could be followed
+  checked_by: claude
 
 - case: polymarket/events/101824
   question: Wisconsin Governor Democratic Primary Winner
@@ -2603,7 +2791,9 @@
   y_hat: Francesca Hong
   t0: '2026-07-16'
   closed: '2026-08-12'
-  explainable: null
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/25325
   question: Elon Musk Net Worth on June 30?
@@ -2611,7 +2801,9 @@
   y_hat: <$350b
   t0: '2025-06-08'
   closed: '2025-07-01'
-  explainable: null
+  explainable: false
+  why: A small step of a fortune that follows the share price
+  checked_by: claude
 
 - case: polymarket/events/102773
   question: Khamenei out as Supreme Leader of Iran by March 31?
@@ -2619,12 +2811,14 @@
   y_hat: 'No'
   t0: '2026-02-16'
   closed: '2026-03-04'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/162818: Khamenei out as Supreme Leader of Iran by February 28?'
   - 'polymarket/events/71693: Khamenei out as Supreme Leader of Iran in 2026?'
   - 'polymarket/events/71692: Khamenei out as Supreme Leader of Iran by June 30?'
-  same_event: null
+  same_event: true
+  why: His removal is a major political event
+  checked_by: claude
 
 - case: polymarket/events/400879
   question: 'Colombia Presidential Election 1st round: 2nd place'
@@ -2632,10 +2826,12 @@
   y_hat: Abelardo de la Espriella
   t0: '2026-05-05'
   closed: '2026-06-04'
-  explainable: null
+  explainable: true
   same_event_as:
   - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
-  same_event: null
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
 
 - case: polymarket/events/161747
   question: Will Texas Instruments (TXN) beat quarterly earnings?
@@ -2643,7 +2839,9 @@
   y_hat: 'Yes'
   t0: '2026-01-25'
   closed: '2026-01-28'
-  explainable: null
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
 
 - case: polymarket/events/145517
   question: North Korea missile launch by January 31?
@@ -2651,4 +2849,1025 @@
   y_hat: 'No'
   t0: '2026-01-24'
   closed: '2026-01-27'
-  explainable: null
+  explainable: true
+  why: The government decided on the launch
+  checked_by: claude
+
+- case: polymarket/events/168607
+  question: Will Marine Le Pen win her appeal to lift ineligibility ban in 2026?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-07-07'
+  closed: '2026-07-09'
+  explainable: true
+  why: A court decided on it
+  checked_by: claude
+
+- case: polymarket/events/575318
+  question: 'SpaceX IPO: Closing Price Up/Down End of First Month?'
+  y: Up
+  y_hat: Down
+  t0: '2026-06-28'
+  closed: '2026-06-30'
+  explainable: false
+  why: 'A share price compared between two days: price noise'
+  checked_by: claude
+
+- case: polymarket/events/42376
+  question: Who will Trump endorse for NYC Mayor?
+  y: Andrew Cuomo
+  y_hat: No endorsement
+  t0: '2025-11-01'
+  closed: '2025-11-04'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/28797: Will Trump endorse a candidate for NYC Mayor?'
+  same_event: true
+  why: The president decided on the endorsement
+  checked_by: claude
+
+- case: polymarket/events/204470
+  question: Will Zoom Communications (ZM) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-21'
+  closed: '2026-02-25'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/205438: Will Lowe''s (LOW) beat quarterly earnings?'
+  - 'polymarket/events/212242: Will Teleflex (TFX) beat quarterly earnings?'
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/32434
+  question: Will Eric Adams drop out?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-29'
+  closed: '2025-09-28'
+  explainable: true
+  why: The candidate decided to end the campaign
+  checked_by: claude
+
+- case: polymarket/events/162196
+  question: January Inflation Argentina - Monthly
+  y: 2.9–3.1%
+  y_hat: 2.3–2.5%
+  t0: '2026-01-27'
+  closed: '2026-02-11'
+  explainable: false
+  why: A small step of a published monthly figure
+  checked_by: claude
+
+- case: polymarket/events/424300
+  question: Major US official out by May 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-05-17'
+  closed: '2026-05-22'
+  explainable: true
+  why: The official or the administration decided on it
+  checked_by: claude
+
+- case: polymarket/events/301531
+  question: Bank of Brazil Decision in June?
+  y: Decrease
+  y_hat: No Change
+  t0: '2026-06-09'
+  closed: '2026-06-18'
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/34767
+  question: Missing Epstein cell footage released in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-01'
+  closed: '2025-09-03'
+  explainable: true
+  why: Congress decided to release the footage
+  checked_by: claude
+
+- case: polymarket/events/168370
+  question: Number of TSA Passengers January 25?
+  y: <1.7M
+  y_hat: '>2.1M'
+  t0: '2026-01-24'
+  closed: '2026-01-26'
+  explainable: true
+  why: A winter storm led to more than 10,000 cancelled flights that day
+  checked_by: claude
+
+- case: polymarket/events/31574
+  question: James Comey indicted before October?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-22'
+  closed: '2025-09-26'
+  explainable: true
+  why: Prosecutors and a grand jury decided on it
+  checked_by: claude
+
+- case: polymarket/events/53178
+  question: Will Fastenal (FAST) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-10-11'
+  closed: '2025-10-13'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/53190: Will Glacier Bancorp (GBCI) beat quarterly earnings?'
+  - 'polymarket/events/50353: Will Abbott Laboratories (ABT) beat quarterly earnings?'
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/80918
+  question: Who will win the Lyon mayoral election?
+  y: Grégory Doucet
+  y_hat: Jean-Michel Aulas
+  t0: '2026-02-20'
+  closed: '2026-03-27'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/413680
+  question: Bank of Russia decision in July?
+  y: Decrease
+  y_hat: No Change
+  t0: '2026-07-12'
+  closed: '2026-07-24'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/534747: South African Reserve Bank decision in July?'
+  same_event: false
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/37977
+  question: Will Brazilian president Lula announce re-election run by December 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-20'
+  closed: '2025-10-23'
+  explainable: true
+  why: The president decided to run again
+  checked_by: claude
+
+- case: polymarket/events/619832
+  question: Next UK Chancellor of the Exchequer in 2026?
+  y: John Healey
+  y_hat: Shabana Mahmood
+  t0: '2026-07-18'
+  closed: '2026-07-20'
+  explainable: true
+  why: The prime minister decided on the appointment
+  checked_by: claude
+
+- case: polymarket/events/107420
+  question: Slovenian Parliamentary Election Winner
+  y: Freedom Movement (GS)
+  y_hat: Slovenian Democratic Party (SDS)
+  t0: '2026-03-09'
+  closed: '2026-03-31'
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/49951
+  question: Will Citigroup (C) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-10-03'
+  closed: '2025-10-14'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/53190: Will Glacier Bancorp (GBCI) beat quarterly earnings?'
+  - 'polymarket/events/50353: Will Abbott Laboratories (ABT) beat quarterly earnings?'
+  - 'polymarket/events/53178: Will Fastenal (FAST) beat quarterly earnings?'
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/33838
+  question: Jersey City Mayoral Election
+  y: James Solomon
+  y_hat: Jim McGreevey
+  t0: '2025-11-04'
+  closed: '2025-12-03'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/78476
+  question: Will HP (HPQ) beat quarterly earnings?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-11-17'
+  closed: '2025-11-26'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/78488: Will The J. M. Smucker (SJM) beat quarterly earnings?'
+  - 'polymarket/events/78486: Will DICK''S Sporting Goods (DKS) beat quarterly earnings?'
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/16111
+  question: Who will win Dem nomination for NYC Mayor?
+  y: Zohran Mamdani
+  y_hat: Andrew Cuomo
+  t0: '2025-05-26'
+  closed: '2025-06-28'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/708157
+  question: Will Meta (META) beat quarterly earnings?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-07-24'
+  closed: '2026-07-29'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/708160: Will Qualcomm (QCOM) beat quarterly earnings?'
+  same_event: false
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/101865
+  question: Minnesota Governor Republican Primary Winner
+  y: Lisa Demuth
+  y_hat: Mike Lindell
+  t0: '2026-08-06'
+  closed: '2026-08-13'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/739933: TN-05 Republican Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/60668
+  question: Will Harley-Davidson (HOG) beat quarterly earnings?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-25'
+  closed: '2025-11-04'
+  explainable: true
+  why: Company results have reported reasons
+  checked_by: claude
+
+- case: polymarket/events/38544
+  question: Will the Patient Focus (PF) win a seat in Norwegian Election?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-09-05'
+  closed: '2025-09-15'
+  explainable: true
+  why: Voters gave the party fewer votes than expected
+  checked_by: claude
+
+- case: polymarket/events/102378
+  question: US bank failure by January 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-27'
+  closed: '2026-01-31'
+  explainable: true
+  why: Regulators closed a bank, for reasons they report
+  checked_by: claude
+
+- case: polymarket/events/98211
+  question: Georgia Governor Republican Primary Winner
+  y: Rick Jackson
+  y_hat: Burt Jones
+  t0: '2026-05-23'
+  closed: '2026-06-17'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101766: South Carolina Governor Republican Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/688094
+  question: Bank of Israel Decision in September?
+  y: Decrease
+  y_hat: No Change
+  t0: '2026-08-25'
+  closed: '2026-09-01'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/524943: Bank of Israel decision in August?'
+  - 'polymarket/events/534691: Bank of Korea decision in August?'
+  same_event: false
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/38539
+  question: Will the Progress Party (FrP) win 22% or more of vote in Norwegian election?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-09-01'
+  closed: '2025-09-15'
+  explainable: true
+  why: The campaign moved voters
+  checked_by: claude
+
+- case: polymarket/events/119603
+  question: 3rd largest company end of January?
+  y: Apple
+  y_hat: Alphabet
+  t0: '2026-01-02'
+  closed: '2026-01-31'
+  explainable: false
+  why: 'Rank between close market values on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/31900
+  question: Will Steve Bannon be in the Epstein Files?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-16'
+  closed: '2025-08-26'
+  explainable: true
+  why: The authorities released files that mention him
+  checked_by: claude
+
+- case: polymarket/events/435072
+  question: Central Bank of Colombia decision in July?
+  y: No change
+  y_hat: 50+ bps increase
+  t0: '2026-07-29'
+  closed: '2026-07-31'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/413680: Bank of Russia decision in July?'
+  same_event: false
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/23933
+  question: Will South Korea presidential election winner get over 50% of votes?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-05-21'
+  closed: '2025-06-04'
+  explainable: true
+  why: Voters gave the winner less support than expected
+  checked_by: claude
+
+- case: polymarket/events/79207
+  question: US bank failure by March 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-01'
+  closed: '2026-01-31'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/102378: US bank failure by January 31?'
+  same_event: true
+  why: Regulators closed a bank, for reasons they report
+  checked_by: claude
+
+- case: polymarket/events/410970
+  question: Ulsan Mayoral Election Winner
+  y: Kim Sang-wook
+  y_hat: Kim Doo-kyum
+  t0: '2026-05-27'
+  closed: '2026-06-04'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/482896: LA Mayoral Election: First Round Second Place?'
+  - 'polymarket/events/79973: 2026 Seoul Mayoral Election Winner'
+  - 'polymarket/events/485327: LA Mayoral Election: Who will advance to the 2nd round?'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/631072
+  question: 2nd Largest Company end of July?
+  y: Apple
+  y_hat: Alphabet
+  t0: '2026-07-01'
+  closed: '2026-07-31'
+  explainable: false
+  same_event_as:
+  - 'polymarket/events/651921: 3rd largest private company end of July?'
+  same_event: false
+  why: 'Rank between close market values on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/18195
+  question: Japan prime minister Ishiba out in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-08-22'
+  closed: '2025-09-07'
+  explainable: true
+  why: The prime minister decided to resign, under pressure of the party
+  checked_by: claude
+
+- case: polymarket/events/145833
+  question: Bank of Israel Decision in March?
+  y: No Change
+  y_hat: Decrease
+  t0: '2026-02-27'
+  closed: '2026-03-30'
+  explainable: true
+  why: The bank decided on it, for economic reasons
+  checked_by: claude
+
+- case: polymarket/events/194637
+  question: Government shutdown on Saturday?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-12'
+  closed: '2026-02-15'
+  explainable: false
+  why: Funding of one department did lapse that day; the answer turns on what the resolution source announced
+  checked_by: claude
+
+- case: polymarket/events/119604
+  question: 3rd largest company end of March?
+  y: Alphabet
+  y_hat: Apple
+  t0: '2026-03-20'
+  closed: '2026-04-01'
+  explainable: false
+  why: 'Rank between close market values on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/502875
+  question: 'Sweden Parliamentary Election: 3rd Place'
+  y: Sweden Democrats (SD)
+  y_hat: Moderate Party (M)
+  t0: '2026-09-10'
+  closed: '2026-09-28'
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/25322
+  question: Largest company end of June?
+  y: NVIDIA
+  y_hat: Microsoft
+  t0: '2025-06-24'
+  closed: '2025-06-30'
+  explainable: false
+  why: 'Rank between close market values on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/64124
+  question: John Rustad out as Leader of the Opposition in BC by Dec 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-11-17'
+  closed: '2025-12-05'
+  explainable: true
+  why: The party leader left, under pressure of the party
+  checked_by: claude
+
+- case: polymarket/events/488818
+  question: 2nd largest company end of June?
+  y: Alphabet
+  y_hat: Apple
+  t0: '2026-06-25'
+  closed: '2026-06-30'
+  explainable: false
+  same_event_as:
+  - 'polymarket/events/488841: 3rd largest company end of June?'
+  same_event: false
+  why: 'Rank between close market values on one day: share price noise'
+  checked_by: claude
+
+- case: polymarket/events/32289
+  question: Han Duck-soo in jail by August 15?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-08-03'
+  closed: '2025-08-16'
+  explainable: true
+  why: The court and the prosecutors decided on the detention
+  checked_by: claude
+
+- case: polymarket/events/97520
+  question: Colorado Governor Democratic Primary Winner
+  y: Phil Weiser
+  y_hat: Michael Bennet
+  t0: '2026-06-11'
+  closed: '2026-07-01'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/879965
+  question: Hamilton East—Stoney Creek Provincial By-Election Winner
+  y: Jeff Beattie
+  y_hat: Monique Taylor
+  t0: '2026-08-29'
+  closed: '2026-09-28'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/179673
+  question: Will Bill or Hillary Clinton be held in contempt of Congress by Feb 28?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-02-01'
+  closed: '2026-03-01'
+  explainable: true
+  why: The Clintons and the House agreed on their testimony
+  checked_by: claude
+
+- case: polymarket/events/304787
+  question: SCOTUS bars counting mail ballots after election day?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-06-19'
+  closed: '2026-06-29'
+  explainable: true
+  why: A court decided on it
+  checked_by: claude
+
+- case: polymarket/events/428442
+  question: Israel enacts military exemption for Yeshiva students by Sep 30?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-07-12'
+  closed: '2026-07-14'
+  explainable: true
+  why: The parliament or the government decided on it
+  checked_by: claude
+
+- case: polymarket/events/34049
+  question: Bolivia Senate Election Winner
+  y: PDC
+  y_hat: Libre
+  t0: '2025-08-17'
+  closed: '2025-08-20'
+  explainable: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/53318
+  question: Zohran Mamdani Parlay
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-11-05'
+  closed: '2025-12-03'
+  explainable: false
+  why: 'The answer turns on whether the margin of victory reached 10%: a detail of how it is settled'
+  checked_by: claude
+
+- case: polymarket/events/230927
+  question: Galway-West By-Election Winner?
+  y: Seán Kyne
+  y_hat: Noel Thomas
+  t0: '2026-04-27'
+  closed: '2026-05-24'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/96058
+  question: Montana Democratic Senate Primary Winner
+  y: Alani Bankhead
+  y_hat: Reilly Neill
+  t0: '2026-05-10'
+  closed: '2026-06-03'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/26876
+  question: NYC Mayor Dem Primary 1st round Winner
+  y: Zohran Mamdani
+  y_hat: Andrew Cuomo
+  t0: '2025-06-20'
+  closed: '2025-07-23'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/16111: Who will win Dem nomination for NYC Mayor?'
+  same_event: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/52247
+  question: Will Mike Bloomberg endorse Cuomo?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-26'
+  closed: '2025-10-30'
+  explainable: true
+  why: The politician decided on the endorsement
+  checked_by: claude
+
+- case: polymarket/events/343919
+  question: B.C. Conservative Party Leadership Election Winner
+  y: Kerry-Lynne Findlay
+  y_hat: Caroline Elliott
+  t0: '2026-05-13'
+  closed: '2026-05-31'
+  explainable: true
+  why: The members of the party chose another leader
+  checked_by: claude
+
+- case: polymarket/events/80065
+  question: Alabama Democratic Senate Primary Winner
+  y: Everett Wess
+  y_hat: Kyle Sweetser
+  t0: '2026-05-18'
+  closed: '2026-06-17'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/25223
+  question: Trump approval >45% on July 1?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-06-18'
+  closed: '2025-07-02'
+  explainable: false
+  why: A small step of an average of polls
+  checked_by: claude
+
+- case: polymarket/events/726903
+  question: 'Michigan Democratic Senate Primary: Wayne County (Detroit) Winner'
+  y: Haley Stevens
+  y_hat: Abdul El-Sayed
+  t0: '2026-08-03'
+  closed: '2026-08-06'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/62671
+  question: 'NYC Mayoral Election: Staten Island Winner'
+  y: Andrew Cuomo
+  y_hat: Curtis Sliwa
+  t0: '2025-10-27'
+  closed: '2025-12-03'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/26010
+  question: Will Trump end DOGE in 2025?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-10-30'
+  closed: '2025-11-24'
+  explainable: true
+  why: The administration decided on the end of the department
+  checked_by: claude
+
+- case: polymarket/events/14874
+  question: Poland Presidential Election
+  y: Karol Nawrocki
+  y_hat: Rafał Trzaskowski
+  t0: '2025-05-08'
+  closed: '2025-06-02'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/23933: Will South Korea presidential election winner get over 50% of votes?'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/577958
+  question: 2026 Aberdeen South By-Election Winner
+  y: Douglas Lumsden
+  y_hat: Richard Gordon Thomson
+  t0: '2026-06-16'
+  closed: '2026-06-19'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/41641
+  question: 'Elections go right: October'
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2025-10-12'
+  closed: '2025-10-20'
+  explainable: true
+  why: Voters in Bolivia, one of the four elections, turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/766107
+  question: 'Michigan Democratic Senate Primary: Macomb County Winner'
+  y: Haley Stevens
+  y_hat: Abdul El-Sayed
+  t0: '2026-08-04'
+  closed: '2026-08-06'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/726903: Michigan Democratic Senate Primary: Wayne County (Detroit) Winner'
+  same_event: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/842954
+  question: 'Sweden Parliamentary Election: Liberals Win Seats?'
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-08-20'
+  closed: '2026-09-17'
+  explainable: true
+  why: The campaign moved voters
+  checked_by: claude
+
+- case: polymarket/events/80063
+  question: Another MP leaves Conservative Party of Canada by December 31?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2025-12-10'
+  closed: '2025-12-12'
+  explainable: true
+  why: The politician decided to leave the party
+  checked_by: claude
+
+- case: polymarket/events/452834
+  question: 2026 Jeonbuk Province Gubernatorial Election Winner
+  y: Lee Won-taek
+  y_hat: Kim Kwan-young
+  t0: '2026-05-30'
+  closed: '2026-06-04'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/42603
+  question: Next Japanese Prime Minister
+  y: Sanae Takaichi
+  y_hat: Shinjirō Koizumi
+  t0: '2025-10-03'
+  closed: '2025-10-21'
+  explainable: true
+  why: The party chose another leader
+  checked_by: claude
+
+- case: polymarket/events/842971
+  question: 'Sweden Parliamentary Election: More Votes to SD or M?'
+  y: M
+  y_hat: SD
+  t0: '2026-09-10'
+  closed: '2026-09-17'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/842954: Sweden Parliamentary Election: Liberals Win Seats?'
+  - 'polymarket/events/502875: Sweden Parliamentary Election: 3rd Place'
+  same_event: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/64726
+  question: Billionaire one-time wealth tax on California ballot?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-06-17'
+  closed: '2026-06-26'
+  explainable: true
+  why: The campaign for the measure collected enough signatures
+  checked_by: claude
+
+- case: polymarket/events/580306
+  question: Icelandic European Union membership negotiations referendum passes?
+  y: 'No'
+  y_hat: 'Yes'
+  t0: '2026-08-17'
+  closed: '2026-09-22'
+  explainable: true
+  why: Voters decided against the negotiations
+  checked_by: claude
+
+- case: polymarket/events/80505
+  question: US government shutdown Saturday?
+  y: 'Yes'
+  y_hat: 'No'
+  t0: '2026-01-24'
+  closed: '2026-02-04'
+  explainable: true
+  why: Congress voted on it
+  checked_by: claude
+
+- case: polymarket/events/886931
+  question: RI-02 Republican Primary Winner
+  y: Victor Mellor
+  y_hat: Stephen Skoly
+  t0: '2026-09-07'
+  closed: '2026-09-28'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/90330
+  question: ME-02 Democratic Primary Winner
+  y: Matthew Dunlap
+  y_hat: Joe Baldacci
+  t0: '2026-05-29'
+  closed: '2026-06-19'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
+  - 'polymarket/events/101245: Maine Governor Democratic Primary Winner'
+  - 'polymarket/events/80065: Alabama Democratic Senate Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/502873
+  question: 'Sweden Parliamentary Election: 2nd Place'
+  y: Moderate Party (M)
+  y_hat: Sweden Democrats (SD)
+  t0: '2026-08-17'
+  closed: '2026-09-28'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/502875: Sweden Parliamentary Election: 3rd Place'
+  same_event: true
+  why: Voters turned to another party
+  checked_by: claude
+
+- case: polymarket/events/95227
+  question: KY-04 Republican Primary Winner
+  y: Ed Gallrein
+  y_hat: Thomas Massie
+  t0: '2026-05-03'
+  closed: '2026-05-20'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/403390
+  question: MT-01 Democratic Primary Winner
+  y: Samuel Forstag
+  y_hat: Ryan Busse
+  t0: '2026-05-28'
+  closed: '2026-06-03'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/96058: Montana Democratic Senate Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/112070
+  question: IL-07 Democratic Primary Winner
+  y: La Shawn Ford
+  y_hat: Melissa Conyears Ervin
+  t0: '2026-03-13'
+  closed: '2026-03-18'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/403295
+  question: OK-01 Republican Primary Winner
+  y: Mark Tedford
+  y_hat: Jackson Lahmeyer
+  t0: '2026-06-13'
+  closed: '2026-07-10'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/90376
+  question: PA-03 Democratic Primary Winner
+  y: Chris Rabb
+  y_hat: Sharif Street
+  t0: '2026-05-10'
+  closed: '2026-05-20'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/106210: West Virginia Democratic Senate Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/109007
+  question: SC-01 Republican Primary Winner
+  y: Jenny Costa Honeycutt
+  y_hat: Mark Smith
+  t0: '2026-05-28'
+  closed: '2026-06-24'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101766: South Carolina Governor Republican Primary Winner'
+  - 'polymarket/events/98211: Georgia Governor Republican Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/753269
+  question: FL-24 Democratic Primary Winner
+  y: Oliver Gilbert
+  y_hat: Shevrin Jones
+  t0: '2026-08-17'
+  closed: '2026-08-19'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101824: Wisconsin Governor Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/200758
+  question: TX-02 Republican Primary Winner
+  y: Steve Toth
+  y_hat: Daniel Crenshaw
+  t0: '2026-02-24'
+  closed: '2026-03-04'
+  explainable: true
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/403556
+  question: MI-07 Democratic Primary Winner
+  y: William Lawrence
+  y_hat: Bridget Brink
+  t0: '2026-07-05'
+  closed: '2026-08-05'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101824: Wisconsin Governor Democratic Primary Winner'
+  - 'polymarket/events/726903: Michigan Democratic Senate Primary: Wayne County (Detroit) Winner'
+  - 'polymarket/events/766107: Michigan Democratic Senate Primary: Macomb County Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/739935
+  question: MN-05 Republican Primary Winner
+  y: John Nagel
+  y_hat: Dalia Al-Aqidi
+  t0: '2026-08-09'
+  closed: '2026-08-12'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/739933: TN-05 Republican Primary Winner'
+  - 'polymarket/events/101865: Minnesota Governor Republican Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/681950
+  question: MO-04 Democratic Primary Winner
+  y: Jordan Herrera
+  y_hat: Hartzell Gray
+  t0: '2026-07-23'
+  closed: '2026-08-05'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101824: Wisconsin Governor Democratic Primary Winner'
+  - 'polymarket/events/726903: Michigan Democratic Senate Primary: Wayne County (Detroit) Winner'
+  - 'polymarket/events/766107: Michigan Democratic Senate Primary: Macomb County Winner'
+  - 'polymarket/events/403556: MI-07 Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/90400
+  question: MO-01 Democratic Primary Winner
+  y: Wesley Bell
+  y_hat: Cori Bush
+  t0: '2026-07-10'
+  closed: '2026-08-05'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/101824: Wisconsin Governor Democratic Primary Winner'
+  - 'polymarket/events/726903: Michigan Democratic Senate Primary: Wayne County (Detroit) Winner'
+  - 'polymarket/events/766107: Michigan Democratic Senate Primary: Macomb County Winner'
+  - 'polymarket/events/403556: MI-07 Democratic Primary Winner'
+  - 'polymarket/events/681950: MO-04 Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
+
+- case: polymarket/events/403574
+  question: CO-01 Democratic Primary Winner
+  y: Melat Kiros
+  y_hat: Diana DeGette
+  t0: '2026-06-15'
+  closed: '2026-07-01'
+  explainable: true
+  same_event_as:
+  - 'polymarket/events/90318: NY-17 Democratic Primary Winner'
+  - 'polymarket/events/97520: Colorado Governor Democratic Primary Winner'
+  same_event: false
+  why: Voters turned to another candidate
+  checked_by: claude
