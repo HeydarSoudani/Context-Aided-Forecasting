@@ -33,11 +33,6 @@ defaults:
       extra_args: []               # more vLLM flags, after the spec's
       health_timeout: 1200
 
-  # ── stage corpus: the sample to read by hand (1_corpus/sample.jsonl)
-  report:
-    sample_size: 50
-    seed: 0
-
   # ── questions: step complete has one time budget for all datasets ──────────────
   questions:
     max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's

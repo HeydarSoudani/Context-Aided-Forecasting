@@ -1,8 +1,8 @@
 """The usable articles of forecast-news on disk, one pair of files per day, shared by every stage and dataset:
 
-    data_build/forecast_news/<YYYY-MM>/<day>.jsonl         the articles, one row each: id, title, content, date (the day it
+    data_build/1_corpus/news/<YYYY-MM>/<day>.jsonl         the articles, one row each: id, title, content, date (the day it
                                                            was available: ``schema.Doc.available``), url, part, available_by_design
-    data_build/forecast_news/<YYYY-MM>/<day>.index.jsonl   first what the day was read with (``settings``), the counts and a
+    data_build/1_corpus/news/<YYYY-MM>/<day>.lookup.jsonl   first what the day was read with (``settings``), the counts and a
                                                            ``hash`` of its articles; then per article its place, length, title and
                                                            keys (utils/copies.py). It is written last: with it the day is stored
 
@@ -18,16 +18,13 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.pipeline.paths import POOL_COVERAGE, POOL_MANIFEST, POOL_ROOT
+from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT
 from dataset_creation.shared.text import title_key
 from utils.copies import text_key, url_key
 from utils.io import read_json, replacing
-from utils.paths import BUILD_ROOT
 
-NEWS_ROOT = BUILD_ROOT / "forecast_news"
+NEWS_ROOT = POOL_ROOT / "news"
 MANIFEST_FILE = POOL_MANIFEST              # what stage corpus built (stages/corpus/build.py)
-COVERAGE_FILE = POOL_COVERAGE
-SAMPLE_FILE = POOL_ROOT / "sample.jsonl"
 FORMAT = 1   # of the files of a day; another one: read again
 
 
@@ -40,8 +37,8 @@ def text_file(day: str) -> Path:
     return NEWS_ROOT / day[:7] / f"{day}.jsonl"
 
 
-def index_file(day: str) -> Path:
-    return NEWS_ROOT / day[:7] / f"{day}.index.jsonl"
+def lookup_file(day: str) -> Path:
+    return NEWS_ROOT / day[:7] / f"{day}.lookup.jsonl"
 
 
 @dataclass(slots=True)
@@ -64,7 +61,7 @@ def keys(url: str, text: str) -> tuple[str, ...]:
 
 
 def write_day(day: str, rows: list[dict], counts: dict, settings: dict) -> None:
-    index_file(day).unlink(missing_ok=True)   # the two belong together
+    lookup_file(day).unlink(missing_ok=True)   # the two belong together
     places, offset, h = [], 0, hashlib.sha1()
     with replacing(text_file(day)) as tmp, open(tmp, "wb") as f:
         for row in sorted(rows, key=lambda r: r["id"]):
@@ -74,15 +71,15 @@ def write_day(day: str, rows: list[dict], counts: dict, settings: dict) -> None:
             places.append([row["id"], row["date"], offset, len(line), len(row["content"].strip()), row["title"] or "", keys(row["url"], row["content"])])
             offset += len(line)
     head = {"format": FORMAT, "settings": settings, "counts": counts, "hash": h.hexdigest()[:16]}
-    with replacing(index_file(day)) as tmp, open(tmp, "w", encoding="utf-8") as f:
+    with replacing(lookup_file(day)) as tmp, open(tmp, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, *places))
 
 
 def head_of(day: str) -> dict | None:
     """What a day was stored with; None when it is not stored."""
-    if not index_file(day).is_file():
+    if not lookup_file(day).is_file():
         return None
-    with open(index_file(day), encoding="utf-8") as f:
+    with open(lookup_file(day), encoding="utf-8") as f:
         return json.loads(f.readline())
 
 
@@ -99,10 +96,10 @@ def stored(day: str, settings: dict) -> bool:
 
 def read_day(day: str) -> list[Entry]:
     """The articles of a day, by id; none when it is not stored."""
-    if not index_file(day).is_file():
+    if not lookup_file(day).is_file():
         return []
     path = text_file(day)
-    with open(index_file(day), encoding="utf-8") as f:
+    with open(lookup_file(day), encoding="utf-8") as f:
         next(f)
         return [Entry(i, date, path, offset, length, chars, title, title_key(title, i), tuple(k))
                 for i, date, offset, length, chars, title, k in map(json.loads, f)]
@@ -119,7 +116,7 @@ def find(ids: Collection[str], days: Iterable[str] | None = None) -> dict[str, E
     """id -> its ``Entry``, for the articles of ``ids`` that are stored (``days``: only looked for on these)."""
     left, out = set(ids), {}
     if days is None:
-        days = sorted(p.name.removesuffix(".index.jsonl") for p in NEWS_ROOT.glob("*/*.index.jsonl")) if left else ()
+        days = sorted(p.name.removesuffix(".lookup.jsonl") for p in NEWS_ROOT.glob("*/*.lookup.jsonl")) if left else ()
     for day in days:
         if not left:
             break

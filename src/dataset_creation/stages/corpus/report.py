@@ -23,10 +23,9 @@ def stored(filled: dict) -> str:
     return f"{filled['days']:,} days ({filled['read_now']:,} read now) in {store.NEWS_ROOT}"
 
 
-def written(manifest: dict) -> str:
-    own = ", ".join(f"{name} {p['own_documents']:,}" for name, p in manifest["parts"].items())
-    return (f"version {manifest['version']}: {manifest['articles']:,} usable articles of {manifest['news_days']['stored']:,} days; "
-            f"own documents: {own}")
+def described(counts: dict) -> str:
+    own = ", ".join(f"{name} {c['own_documents']:,}" for name, c in counts["datasets"].items())
+    return f"{counts['articles']:,} usable articles of {counts['news_days']:,} days; own documents: {own}"
 
 
 def coverage(summary: dict) -> str:
@@ -68,14 +67,14 @@ def status(config: Path, overrides: dict) -> None:
     print(f"  collect  2 download  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the repository"
           + (f"; {missing} MISSING" if missing else ""))
     wanted = sorted(days & have)
-    stored = sum(store.stored(d, build.news.settings(p.opts)) for d in wanted)
+    stored = [d for d in wanted if store.stored(d, build.news.settings(p.opts))]
     m = store.manifest()
     old = build.to_run_again(m["datasets"]) if m else ""
-    print(f"           3 store     {stored:,}/{len(wanted):,} days stored")
+    print(f"           3 store     {len(stored):,}/{len(wanted):,} days stored, {sum(map(store.n_articles, stored)):,} articles")
     for d, ctx in contexts.items():
         if (module := contract.texts(d)) is not None and (cases := texts.to_fetch(p, d, docs := ctx.read_documents())):
             print(f"           4 texts     {d}: " + module.summary(module.report(cases, list(docs.values()), texts.options(ctx, module))))
-    print("           5 coverage  " + (f"version {m['version']}, {m['articles']:,} articles" if m else "no manifest: run step collect")
+    print("           5 coverage  " + (f"version {m['version']}" if m else "no manifest: run step collect")
           + (f"; worked on another version, run again: {old}" if old else ""))
     in_store = len(news_index.stored_days())   # also days of earlier runs
     print(f"  index    {in_store - len(news_index.to_index()):,}/{in_store:,} stored days in the index")

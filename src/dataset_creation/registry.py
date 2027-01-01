@@ -29,7 +29,7 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved with the prices and forecasts that say what was expected, labelled, in our format",
-    "corpus": "stage 1: the news every later stage reads, in two steps (--step): collect downloads and stores every article of the days around the outcome of each question, by date only; index makes them searchable (writes no cases)",
+    "corpus": "stage 1: the news every later stage reads, in two steps (--step): collect downloads and stores every article of the days around the outcome of each question, by date only; index makes them searchable (takes out the cases it cannot serve)",
     "reference": "stage 2: y_hat, T0, y != y_hat, by rule, else by an LLM; only what is certain goes on",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
@@ -40,20 +40,20 @@ STAGES = tuple(STAGE_INFO)
 SHARED = ("questions", "corpus")   # run over several datasets at once
 # The steps of a stage that can be run on their own (--step), in run order; without --step all of them run.
 STAGE_STEPS = {"corpus": ("collect", "index")}
-# Stages that write nothing per case: their output is shared and sits at their folder's root only, and
-# the next stage reads what the stage before them wrote. Stage corpus changes no case: it stores the
-# articles and records each case's coverage in 1_corpus/coverage.jsonl; the few it takes out of Task 2 are in excluded.jsonl.
+# Stages whose rows are no input of the next stage, which reads what the stage before them wrote. The rows of stage corpus
+# (corpus.jsonl) say which days a case has and take the few cases out that the news cannot serve (pipeline/context.py
+# ``_left_at_corpus``); whether a later stage is out of date, the version in its manifest says (pipeline/funnel.py).
 NO_CASES = ("corpus",)
 
 
 def writers_before(name: str) -> list[str]:
-    """The stages before ``name`` that write per case, in run order: questions (the cases), then those that
-    write rows."""
+    """The stages before ``name`` that its cases come from, in run order: questions (the cases), then those whose
+    rows are laid over them."""
     return [s for s in STAGES[:STAGES.index(name)] if s not in NO_CASES]
 
 
 def cases_from(name: str) -> str | None:
-    """The stage whose file is the input of stage ``name``: the last one before it that writes per case."""
+    """The stage whose file is the input of stage ``name``: the last one of ``writers_before``."""
     before = writers_before(name)
     return before[-1] if before else None
 

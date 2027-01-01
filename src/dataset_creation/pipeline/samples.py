@@ -1,34 +1,14 @@
-"""What a stage leaves to read by hand: one file per case (cases/; causes, relevance, release), or a sample (stage corpus).
+"""What a stage leaves to read by hand: one file per case (cases/; causes, relevance, release).
 
 ``write_case_files``: cases/<case>.json, one per case the stage has something to say about beside its row. Which to read first:
 the kept ones are those with ``status: kept`` in its rows.
-``draw``: a few cases (``report.sample_size``, fixed seed), for the sample of stage corpus; ``cut`` shortens their long texts.
 """
 
-import random
-from typing import Any, Callable
+from typing import Callable
 
 from dataset_creation.pipeline.paths import case_name
 from dataset_creation.schema import Case
 from utils.io import write_readable
-
-MAX_CHARS = 600
-
-
-def cut(value: Any) -> Any:
-    if isinstance(value, str) and len(value) > MAX_CHARS:
-        return value[:MAX_CHARS] + f" ... [{len(value)} chars]"
-    if isinstance(value, dict):
-        return {k: cut(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [cut(v) for v in value]
-    return value
-
-
-def draw(cfg: dict, cases: list[Case]) -> list[Case]:
-    """``report.sample_size`` of the cases, with the config's seed."""
-    report = cfg.get("report") or {}
-    return random.Random(report.get("seed", 0)).sample(cases, min(report.get("sample_size", 50), len(cases)))
 
 
 def write_case_files(ctx, cases: list[Case], view: Callable[[Case], dict | None]) -> int:

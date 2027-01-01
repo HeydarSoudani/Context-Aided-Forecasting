@@ -127,7 +127,7 @@ A case has some 60,000 to 75,000 articles in the 29 days a stage searches (quest
 
 - **The case's own documents** are always judged, on top of k. Dr-CiK has no others, so nothing is searched there.
 - **The corpus keeps every article of the days.** One that was not judged counts as not relevant, as in TREC. The labels favour BM25: before another retriever is compared with it, judge those of its top results that have no label.
-- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Step `index` of stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run `--stage corpus --step index`; the step does so itself when the index is not what its manifest says. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
+- **The index** is one for all stages and datasets, in `data_build/1_corpus/search_index/`. Step `index` of stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run `--stage corpus --step index`; the step does so itself when the index is not what its manifest says. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
 - **The rankings** are kept in `search.jsonl` of the stage and used again, because the scores of BM25 change a little when days are added. A larger `--top-k` searches again; a smaller one uses the first of the ranking that is there.
 - **Setup** (once): Java 21 (`brew install openjdk@21`; on Snellius the launcher loads the module), `pip install "pyjnius>=1.7.0"` and `pip install --no-deps pyserini==2.5.0`. Of Pyserini only its Lucene library is used, so PyTorch is not needed. Is the setup right? `python -m unittest tests.test_retriever` must skip nothing. Does the finished index work? `python src/retriever/indexing/index_test.py` searches for random articles by their own title. Neither calls an LLM.
 - **Code:** indexing and searching are a component of their own, `src/retriever/`, which knows nothing of the pipeline, so that agents can use it too. What belongs to the pipeline is in `shared/search_space/`: `select.py`, which the stages call, and `news_index.py` (the index of the stored articles). BM25's k1 and b are in the config (`search`).
@@ -221,7 +221,7 @@ Two steps, which need different things. `--step` runs one alone; without it both
 | `--step` | What it does | Needs |
 |---|---|---|
 | `collect` | brings the news and the texts of all cases, in the five parts below, and writes `1_corpus/` | internet; can take hours |
-| `index` | adds every stored day that is not in it yet, whichever run stored it, to the BM25 index, `data_build/bm25_index/` ([which articles the LLM judges](#which-articles-the-llm-judges)); writes nothing in `1_corpus/` (`shared/search_space/news_index.py`, `src/retriever/`) | Java 21, no internet; takes minutes |
+| `index` | adds every stored day that is not in it yet, whichever run stored it, to the BM25 index, `data_build/1_corpus/search_index/` ([which articles the LLM judges](#which-articles-the-llm-judges)); writes nothing else (`shared/search_space/news_index.py`, `src/retriever/`) | Java 21, no internet; takes minutes |
 
 Run `index` after every `collect`: alone, `collect` ends with the number of stored days that are not indexed yet. `index` does not use `--days-before` and `--days-after`, and is not run with `--search-space-reduction no`.
 
@@ -230,10 +230,10 @@ The parts of `collect`:
 | # | Part | What it does | Code |
 |---|---|---|---|
 | 1 | days | per case, the day K its outcome became known, by the rules of `reference` (no LLM), and the days it can read: K - 2B .. K + A | `stages/corpus/build.py` |
-| 2 | download | the forecast-news days of the cases, once for all datasets. A case leaves Task 2 when the repository has no day at all before its outcome, or none after it (`outside_news`, in `1_corpus/excluded.jsonl`) | `external/forecast_news.py`; `mark_outside` of `stages/corpus/build.py` |
-| 3 | store | stores the usable articles of these days, `news.workers` days at once, in `data_build/forecast_news/`; a day stored before is not read again | `external/news.py`, `stages/corpus/build.py` |
+| 2 | download | the forecast-news days of the cases, once for all datasets. A case leaves Task 2 when the repository has no day at all before its outcome, or none after it (`outside_news`, in `corpus.jsonl`) | `external/forecast_news.py`; `mark_outside` of `stages/corpus/build.py` |
+| 3 | store | stores the usable articles of these days, `news.workers` days at once, in `data_build/1_corpus/news/`; a day stored before is not read again | `external/news.py`, `stages/corpus/build.py` |
 | 4 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of those a stage can read: looked up in the news days that are here, then fetched from the web and verified. A document that is undated or from outside the days of its cases is never read, so it is not fetched, unless it reports the outcome. What was recovered is in `data_raw/<dataset>/recovered/`; the documents, with their text, in `1_corpus/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/corpus/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
-| 5 | coverage | writes the manifest; per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
+| 5 | coverage | per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/<dataset>/corpus.jsonl`); then the manifest | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
 
 **There is no topic filter here.** Stage `corpus` stores by date only, and the search comes later, in the stages with an LLM. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 in 2025 and 2026, more before (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
 
@@ -243,7 +243,6 @@ It takes every case on the way to Task 2, before there is a T0: that costs some 
 - **Time budget and resuming.** Part 4 saves every result as it comes and has one time budget for all datasets: `corpus.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `corpus.reserve_minutes` (360). When it runs out, the line says `NOT finished` and the funnel has `texts.finished: false`: run `collect` again to continue. An article already being fetched is finished first.
 - **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
 - **Version.** `manifest.json` has a `version` per dataset (`datasets`), a hash of what its cases read: its documents, and the days of its cases with the articles they have. The stages after `corpus`, except `human`, record the version they used in their funnel (`pool_version`). When a dataset's part changes, the stage names those that worked on the old version, and `--status` marks them `CHANGED: run again`; their LLM calls on unchanged documents come from the cache.
-- **The sample** shows, per case, the question, K, its days and its coverage.
 
 ### The steps of `reference`
 
@@ -404,7 +403,7 @@ A development without a gold document is dropped. A case without any gold docume
 | 1 | collect | per case, all its documents of the days `relevance` worked on, copies once; checks that those judged are among them, each judged against its targets | `stages/release/collect.py` |
 | 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article), `cases/` (the own and the gold documents), `funnel.json` | `stages/release/report.py` |
 
-The articles are not copied: they stay in `data_build/forecast_news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
+The articles are not copied: they stay in `data_build/1_corpus/news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
 
 A case is searched in its own corpus only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. `info.judged` says how many were judged. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
@@ -437,7 +436,7 @@ What is empty is not written in `cases.jsonl` and `documents.jsonl`: a missing k
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_release`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the manifest and the coverage in `1_corpus/`). The articles themselves are in `data_build/forecast_news/`, and their index in `data_build/bm25_index/`, for all stages. Stage `corpus` writes no cases: its dataset folders hold only the documents whose text it recovered, the few cases it takes out of Task 2 are in `excluded.jsonl`, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases as `questions` left them.
+`data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_release`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root: in `1_corpus/` the manifest, the articles (`news/`) and their index (`search_index/`), which all later stages read. Deleting `1_corpus/` deletes these too; they are built again from `data_raw/` without a download. A row of `corpus.jsonl` has the `status` and `reason` of the case, K (`known`) and its `coverage`. The stage after it, `reference`, reads the cases as `questions` left them, without those `corpus` excluded.
 
 Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`; `reference` has its excluded and pending cases in `excluded.jsonl` and `pending.jsonl`, and only the kept ones in `reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts) and `corpus` (news, withheld text).
 
@@ -449,7 +448,6 @@ Only `questions` writes the cases. A later stage writes one row per case with wh
 | `documents.jsonl` | one `Doc` per line, of `questions`, and of `corpus` those whose text was recovered; of `release`, the dataset's own documents of all corpora, in the format of an article |
 | `judge.jsonl` | `reference` only, when an LLM read cases: what it said, one row per case |
 | `cases/<case>.json` | `causes`, `relevance` and `release`: one file per case, to read by hand |
-| `sample.jsonl` | `corpus` only: 50 cases with their days and coverage, drawn with a fixed seed (`report.sample_size`, `report.seed`) |
 | `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `corpus`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
 
 `--status` compares the file a stage read with the file as it is now: when a stage before it has run again since, also an earlier one, the stage's row says `CHANGED: run again`, and a stage that reads it prints a warning. Files are recorded by their path inside the build root, so `data_build/` can be moved.
@@ -480,18 +478,18 @@ The loader does not interpret: it sets no T0 and does not say whether a document
 
 ### The articles
 
-The usable forecast-news articles are stored a day at a time, for all stages and datasets, in `data_build/forecast_news/<YYYY-MM>/`:
+The usable forecast-news articles are stored a day at a time, for all stages and datasets, in `data_build/1_corpus/news/<YYYY-MM>/`:
 
 | File | Content |
 |---|---|
 | `<day>.jsonl` | the articles of the day, one row each: `id`, `title`, `content` (the whole text), `date` (availability date = max(published, crawled), ignoring a publication date later than the crawl date), `url`, `part` (`forecast_news`), `available_by_design` |
-| `<day>.index.jsonl` | first the options the day was read with, the counts and a hash; then per article its place in the file, length, title and the keys that find copies. The documents of a case are chosen from it without reading a text |
+| `<day>.lookup.jsonl` | first the options the day was read with, the counts and a hash; then per article its place in the file, length, title and the keys that find copies. The documents of a case are chosen from it without reading a text |
 
 Which articles a case has is written nowhere: its days say it. Which articles it gets never depends on y, ŷ or causes. The own documents of a case stay in the `documents.jsonl` of `questions`, those whose text was recovered in that of `corpus`. An undated document never enters a corpus, unless it is `available_by_design`.
 
 Two documents are copies when they have the same URL without tracking parameters, the same normalised text, or the same title and nearly the same text. Of the copies a case reads its own, else the earliest of its days, and none when one of them is its outcome document.
 
-`data_build/1_corpus/manifest.json` has the versions, the days and the counts.
+`data_build/1_corpus/manifest.json` has the versions, the days and the options the articles were chosen with. The counts are in the `funnel.json` of each dataset.
 
 ## Files
 
@@ -502,11 +500,10 @@ data_raw/forecast_dojo/daily_prices.jsonl    the daily prices of its events
 data_raw/polymarket/                        the events per day, the prices looked at, and drawn.jsonl: the questions drawn so far
 data_raw/corpora/forecast-news/             the downloaded days of the external corpus
 data_build/0_questions/<dataset>/           cases.jsonl, documents.jsonl, funnel.json
-data_build/forecast_news/<YYYY-MM>/         the usable articles, two files per day (<day>.jsonl, <day>.index.jsonl)
-data_build/bm25_index/                      the search index of these articles
-data_build/1_corpus/manifest.json           the days, the versions, the counts (+ excluded.jsonl)
-data_build/1_corpus/<dataset>/              documents.jsonl: the own documents whose text was recovered
-data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
+data_build/1_corpus/news/<YYYY-MM>/         the usable articles, two files per day (<day>.jsonl, <day>.lookup.jsonl)
+data_build/1_corpus/search_index/           the search index of these articles
+data_build/1_corpus/manifest.json           the days, the options, the versions
+data_build/1_corpus/<dataset>/              corpus.jsonl (each case's days and coverage), funnel.json; documents.jsonl: the own documents whose text was recovered
 data_build/2_reference/<dataset>/           reference.jsonl (the kept cases), excluded.jsonl, pending.jsonl, funnel.json; when an LLM read cases
                                             also judge.jsonl (what it said) and llm_cache.jsonl
 src/dataset_creation/annotations/reference/market_matches/       which market is about which question, confirmed by a person

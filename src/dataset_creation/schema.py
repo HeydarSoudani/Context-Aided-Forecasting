@@ -6,8 +6,8 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 (pipeline/context.py).
 
     questions  case_id .. intermediate, meta; the documents
-    corpus     status and reason of a case the news cannot serve (excluded.jsonl); the text of documents named by URL only
-               (1_corpus/<dataset>/documents.jsonl); a case's coverage is in 1_corpus/coverage.jsonl, and later stages do not get it
+    corpus     status and reason of a case the news cannot serve; the text of documents named by URL only
+               (1_corpus/<dataset>/documents.jsonl); a case's coverage is in its row too, and later stages do not get it
     reference  reference, t0, meta["reference"] (y, outcome_known_date)
     causes     causes, with their developments
     relevance  pre_t0_doc_ids (those it judged), gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case

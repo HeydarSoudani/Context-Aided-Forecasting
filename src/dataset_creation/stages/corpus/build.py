@@ -7,11 +7,12 @@ The usable articles are stored a day at a time, for every stage and dataset (ext
 listed with its articles: its days say which they are (windows.py, shared/pool/documents.py). So
 
   fill       stores the days of the cases that are not stored yet
-  write      (first of step coverage, when the texts of the own documents are here)
-             data_build/1_corpus/excluded.jsonl   per case that left Task 2 here: {case_id, reason} (``mark_outside``)
-             data_build/1_corpus/manifest.json    the days (windows.py), the counts, the ``version`` of all, and per dataset
-                                                    (``datasets``) the ``version`` of its part and the ``cases`` it was made for
-                                                    (pipeline/funnel.py ``cases_signature``)
+  describe   (first of step coverage, when the texts of the own documents are here) what goes into the manifest, and the counts
+  save       (last of step coverage, when the rows of the datasets are written)
+             data_build/1_corpus/manifest.json    the days (windows.py), the options of ``news``, the ``version`` of all, and per
+                                                    dataset (``datasets``) the ``version`` of its part and the ``cases`` it was made
+                                                    for (pipeline/funnel.py ``cases_signature``). A dataset that failed is not in it,
+                                                    so the stages after corpus stop for it. The counts are in its funnel.json
 
 Version. A dataset's version is one of what its cases read: its own documents, and its cases' days with the articles they have.
 The stages after corpus, except human, record the version of their dataset in their funnel (``pipeline/funnel.py``). A run that
@@ -21,17 +22,18 @@ changes it makes them stale: ``to_run_again`` names them. What another dataset a
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from dataset_creation.external import forecast_news, news
 from dataset_creation.pipeline.funnel import cases_signature, uses_pool
-from dataset_creation.pipeline.paths import STAGES, DatasetPaths, outside_news_file, stage_root
+from dataset_creation.pipeline.paths import STAGES, DatasetPaths, stage_root
 from dataset_creation.schema import Case, Doc
 from dataset_creation.shared.pool import store
 from dataset_creation.stages.reference.contract import Hooks
 from dataset_creation.windows import Days
-from utils.io import iter_jsonl, read_json, write_json, write_jsonl
+from utils.io import iter_jsonl, read_json, write_json
 from utils.normalize import shift
 
 OUTSIDE = "outside_news"   # the reason of a case forecast-news cannot serve
@@ -128,13 +130,13 @@ def fill(p: Plan) -> dict:
     return news.fill(set().union(*(p.news_days(d) for d in p.cases)), p.opts, p.workers, store.stored, store.write_day)
 
 
-def write(p: Plan) -> dict:
-    """Writes the files; returns the manifest."""
+def describe(p: Plan) -> tuple[dict, dict]:
+    """(the manifest without its ``version``, which ``save`` adds; the counts: of each dataset, in ``datasets``, and of all)."""
     days = {d: p.news_days(d) for d in p.cases}
     all_days = set().union(*days.values())
     heads = {d: head for d in sorted(all_days) if (head := store.head_of(d))}
 
-    datasets, parts = {}, {}
+    datasets, counts = {}, {}
     for dataset in p.cases:
         docs = own_documents(dataset, p.eligible(dataset))
         with_text = [d for d in docs if d.text.strip()]
@@ -146,11 +148,17 @@ def write(p: Plan) -> dict:
         for day in sorted(days[dataset] & set(heads)):
             h.update(f"{day}{heads[day]['hash']}".encode())
         datasets[dataset] = {"version": h.hexdigest()[:12], "cases": cases_signature(DatasetPaths(dataset))}
-        parts[dataset] = {"own_documents": len(with_text), "without_text": len(docs) - len(with_text), "days": len(days[dataset])}
+        stored = days[dataset] & set(heads)
+        counts[dataset] = {"own_documents": len(with_text), "without_text": len(docs) - len(with_text),
+                           "news_days": {"wanted": len(days[dataset]), "stored": len(stored)}, "articles": sum(heads[d]["counts"]["usable"] for d in stored)}
+    return ({"days": p.days.as_dict(), "buffer_days": p.buffer, "settings": news.settings(p.opts), "datasets": datasets},
+            {"datasets": counts, "articles": sum(head["counts"]["usable"] for head in heads.values()), "news_days": len(heads)})
+
+
+def save(manifest: dict, done: Collection[str]) -> dict:
+    """Writes the manifest, with the datasets that are ``done`` only; returns it."""
+    datasets = {d: part for d, part in manifest["datasets"].items() if d in done}
     manifest = {"version": hashlib.sha1("".join(datasets[d]["version"] for d in sorted(datasets)).encode()).hexdigest()[:12],
-                "built": datetime.now(timezone.utc).isoformat(timespec="seconds"), "days": p.days.as_dict(), "buffer_days": p.buffer,
-                "datasets": datasets, "parts": parts, "articles": sum(head["counts"]["usable"] for head in heads.values()),
-                "news_days": {"wanted": len(all_days), "stored": len(heads)}, "settings": news.settings(p.opts)}
-    write_jsonl(outside_news_file(), ({"case_id": i, "reason": f"corpus/{OUTSIDE}"} for d in p.cases for i in p.outside(d)))
+                "built": datetime.now(timezone.utc).isoformat(timespec="seconds"), **manifest, "datasets": datasets}
     write_json(store.MANIFEST_FILE, manifest)
     return manifest

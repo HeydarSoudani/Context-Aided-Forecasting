@@ -1,6 +1,5 @@
 """The funnel: what a stage did to the cases of one dataset, in
-data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
-writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
+data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset).
 
 An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
@@ -26,8 +25,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import quantiles
 
-from dataset_creation.pipeline.paths import POOL_COVERAGE, POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
-from dataset_creation.registry import NO_CASES, writers_before
+from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build
+from dataset_creation.registry import writers_before
 from utils.paths import BUILD_ROOT
 from utils.io import file_signature, iter_jsonl, read_json, write_readable
 
@@ -113,7 +112,7 @@ def check_pool(paths: DatasetPaths) -> None:
 def check_known(paths: DatasetPaths) -> None:
     """Raises when stage reference has another day for the outcome of a case than stage corpus had, which decides the days of its
     articles. Both take it from the same rules, so then something they read has changed since: a market match that was confirmed, say."""
-    had = {r["case_id"]: r["known"] for r in iter_jsonl(POOL_COVERAGE) if r["dataset"] == paths.name} if POOL_COVERAGE.is_file() else {}
+    had = {r["case_id"]: r["known"] for r in paths.rows("corpus")}
     rows = paths.stage_file("reference")   # the kept cases only
     other = [r["case_id"] for r in iter_jsonl(rows) if had.get(r["case_id"]) != r["outcome_known_date"]] if rows.is_file() else []
     if other:
@@ -126,16 +125,8 @@ def uses_pool(stage: str) -> bool:
     return STAGES.index(stage) > STAGES.index("corpus") and stage != "human"
 
 
-def shared_file(stage: str) -> Path:
-    """The one funnel file of a stage that writes no cases: {dataset: entry}."""
-    return stage_root(stage) / "funnel.json"
-
-
 def read(paths: DatasetPaths, stage: str) -> dict | None:
     """The stage's funnel entry for this dataset; None when the stage has not run."""
-    if stage in NO_CASES:
-        path = shared_file(stage)
-        return read_json(path).get(paths.name) if path.is_file() else None
     path = paths.funnel_file(stage)
     return read_json(path) if path.is_file() else None
 

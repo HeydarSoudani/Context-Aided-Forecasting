@@ -37,8 +37,8 @@ experiments/
 └── configs/                 build_dataset.yaml: the settings of the pipeline
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
 data_raw/                    what is downloaded and fetched: the releases (<dataset>/) by stage questions, forecast-news (corpora/) by stage corpus
-data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_corpus/ (what the cases have of the
-                             shared news), 2_reference/<dataset>/, ..., 5_release/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
+data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_corpus/ (the news all
+                             cases share, its search index, and per dataset what its cases have of it), 2_reference/<dataset>/, ..., 5_release/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 

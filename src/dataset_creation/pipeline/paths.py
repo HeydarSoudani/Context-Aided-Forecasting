@@ -41,13 +41,7 @@ def case_name(case_id: str) -> str:
 
 
 POOL_ROOT = stage_root("corpus")       # what stage corpus writes for all datasets
-POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stages/corpus/build.py)
-POOL_COVERAGE = POOL_ROOT / "coverage.jsonl"  # per case, the day its outcome was known and the days it has (stages/corpus/coverage.py)
-
-
-def outside_news_file() -> Path:
-    """The cases stage corpus took out of Task 2, {case_id, reason}: it writes no row per case."""
-    return stage_root("corpus") / "excluded.jsonl"
+POOL_MANIFEST = POOL_ROOT / "manifest.json"   # the days, the options and the versions (stages/corpus/build.py)
 
 
 @dataclass(frozen=True)

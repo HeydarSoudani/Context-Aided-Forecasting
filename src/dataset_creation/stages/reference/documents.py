@@ -40,7 +40,7 @@ def missing_days(first: str, last: str, here: dict[str, bool], absent: set[str])
     out = []
     for day in forecast_news.days_between(first, last):
         if day not in here:
-            here[day] = store.index_file(day).is_file()
+            here[day] = store.lookup_file(day).is_file()
         if not here[day] and day not in absent:
             out.append(day)
     return out

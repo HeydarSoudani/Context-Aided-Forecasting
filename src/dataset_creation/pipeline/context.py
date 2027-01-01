@@ -29,7 +29,7 @@ from typing import Iterable
 from dataset_creation import registry
 from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.pipeline.paths import DatasetPaths, outside_news_file
+from dataset_creation.pipeline.paths import DatasetPaths
 from dataset_creation.schema import KEPT, PENDING, Case, Doc, saved_reason
 from utils import console
 from utils.io import iter_jsonl, write_jsonl
@@ -69,7 +69,7 @@ class StageContext:
         self.warn_outdated(later)
         cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(first))]
         if registry.STAGES.index(self.stage) > registry.STAGES.index("corpus"):
-            self._left_at_corpus(cases)
+            self._left_at_corpus(cases)   # not among ``later`` (registry.NO_CASES)
         for name in later:
             apply = registry.stage(name).apply
             rows = {row["case_id"]: row for row in self.paths.rows(name)}
@@ -98,11 +98,9 @@ class StageContext:
         """case_id -> the row this stage wrote about it before."""
         return {row["case_id"]: row for row in self.paths.rows(self.stage)}
 
-    @staticmethod
-    def _left_at_corpus(cases: list[Case]) -> None:
-        """Stage corpus writes no row per case, only the few it took out of Task 2."""
-        path = outside_news_file()
-        out = {r["case_id"]: r["reason"] for r in iter_jsonl(path)} if path.is_file() else {}
+    def _left_at_corpus(self, cases: list[Case]) -> None:
+        """Takes the cases out that stage corpus took out of Task 2. The rest of its rows no later stage reads here."""
+        out = {r["case_id"]: r["reason"] for r in self.paths.rows("corpus") if r["status"] != KEPT}
         for c in cases:
             if c.kept and c.case_id in out:
                 c.leave(*out[c.case_id].split("/", 1))

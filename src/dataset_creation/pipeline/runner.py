@@ -4,8 +4,8 @@
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
 files to read by hand (one per case, cases/; of causes, relevance and release), and its counts and config in
-funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
+funnel.json. What stage corpus stores for all datasets, the articles and their index, sits at the root of
+data_build/1_corpus/. With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
 
 What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
@@ -18,14 +18,14 @@ from pathlib import Path
 from typing import Any, Callable
 
 from dataset_creation import registry, windows
-from dataset_creation.pipeline import funnel, samples
+from dataset_creation.pipeline import funnel
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from dataset_creation.pipeline.llm_calls import LLMUnavailable
 from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases
 from dataset_creation.schema import EXCLUDED, PENDING, UNFINISHED
 from utils import console
-from utils.io import read_json, write_json, write_jsonl
+from utils.io import read_json
 from utils.yaml_config import deep_merge, load_config
 
 
@@ -76,7 +76,6 @@ class Run:
     step: str | None = None             # only this step of the stage (registry.STAGE_STEPS); None: all of them
     failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
     summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
-    samples: dict[str, list[dict]] = field(default_factory=dict)   # dataset -> its sample rows (``collect``)
 
     def active(self) -> list[StageContext]:
         return [c for d, c in self.contexts.items() if d not in self.failed]
@@ -93,20 +92,6 @@ class Run:
     def finish(self, ctx: StageContext, result: StageResult) -> dict:
         self.summaries[ctx.dataset] = finish(ctx, result)
         return self.summaries[ctx.dataset]
-
-    def collect(self, ctx: StageContext, result: StageResult, cases: list, view) -> dict:
-        """``finish`` for a stage that writes no cases (``registry.NO_CASES``): the dataset's funnel
-        entry and its sample of ``cases`` are kept, and ``write_shared`` writes them once for all
-        datasets. Returns the entry."""
-        self.summaries[ctx.dataset] = funnel.make_entry(ctx.stage, result, ctx.cfg.get(ctx.stage, {}), ctx.input_file())
-        self.samples[ctx.dataset] = [view(c) for c in samples.draw(ctx.cfg, cases)]
-        return self.summaries[ctx.dataset]
-
-    def write_shared(self, sample_file: Path) -> None:
-        """The stage's one funnel file ({dataset: entry}) and one sample file, at the stage's root. A
-        dataset that failed keeps no entry and no sample."""
-        write_json(funnel.shared_file(self.stage), {d: self.summaries[d] for d in self.contexts if d in self.summaries})
-        write_jsonl(sample_file, (r for d in self.contexts if d in self.samples for r in self.samples[d]))
 
 
 def run_steps(ctx: StageContext, steps: dict[str, Callable], printed_only: Callable[[Any, str], dict] | None = None) -> StageResult:
@@ -222,7 +207,7 @@ def show_status(stages: list[str], config: Path, overrides: dict) -> None:
         for dataset in with_cases():
             paths = DatasetPaths(dataset)
             entry = funnel.read(paths, name)
-            if entry is None or (name not in registry.NO_CASES and not paths.stage_file(name).is_file()):
+            if entry is None or not paths.stage_file(name).is_file():
                 rows.append([dataset, "not run", "", "", "", "", "", ""])
             else:
                 run, cases, task2 = entry["run"], entry["cases"], entry["task2"]

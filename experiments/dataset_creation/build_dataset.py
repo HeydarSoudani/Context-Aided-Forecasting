@@ -25,8 +25,8 @@ an LLM judges the best --top-k for a query (BM25), and the case's own documents;
 stage corpus builds no index.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
 (questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), what an LLM said (reference: judge.jsonl; causes and relevance: one file per case to read by hand,
-cases/, which release has too), and its counts and config (funnel.json); stage corpus,
-which changes no case, writes these once for all datasets at data_build/1_corpus/. With --limit N questions
+cases/, which release has too), and its counts and config (funnel.json); what stage corpus
+stores for all datasets, the articles (news/) and their search index (search_index/), is at data_build/1_corpus/. With --limit N questions
 draws N new questions from Polymarket, and a stage per dataset takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.
 """
@@ -152,8 +152,8 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 100   # then the stages corpus and reference again
 
-#   python experiments/dataset_creation/build_dataset.py --stage corpus --step collect --days-before 30 --days-after 30   # news and texts of all cases; internet
-#   python experiments/dataset_creation/build_dataset.py --stage corpus --step index                                        # their search index; Java 21
+#   python experiments/dataset_creation/build_dataset.py --stage corpus --step collect   # news and texts of all cases; internet
+#   python experiments/dataset_creation/build_dataset.py --stage corpus --step index     # their search index; Java 21
 
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket    --llm-backend none   # rules decide every case
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset forecast_dojo --llm-backend none   # rules decide every case

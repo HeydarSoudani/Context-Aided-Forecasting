@@ -8,7 +8,7 @@ or close to it, because its title is part of its indexed text. One with the same
 published several times. It first compares the number of documents in the index with what its manifest says.
 
 This says that indexing and searching work, not that a search finds what is relevant to a question.
-Articles: the files *.jsonl below the folder, one per day, named after it, with an id, a title and a date per row (*.index.jsonl are left out).
+Articles: the files *.jsonl below the folder, one per day, named after it, with an id, a title and a date per row (*.lookup.jsonl are left out).
 """
 
 import argparse
@@ -33,7 +33,7 @@ def same(title: str) -> str:
 
 
 def day_files(folder: Path) -> dict[str, Path]:
-    return {p.stem: p for p in sorted(folder.rglob("*.jsonl")) if not p.name.endswith(".index.jsonl")}
+    return {p.stem: p for p in sorted(folder.rglob("*.jsonl")) if not p.name.endswith(".lookup.jsonl")}
 
 
 def rank_of(article: dict, hits: list[tuple[str, float]], titles: dict[str, str]) -> int | None:
@@ -59,8 +59,8 @@ def check(index: Path, files: dict[str, Path], n_days: int, per_day: int, seed: 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--index", type=Path, default=BUILD_ROOT / "bm25_index", help="the folder of the index (default: %(default)s)")
-    ap.add_argument("--articles", type=Path, default=BUILD_ROOT / "forecast_news", help="the folder of the articles (default: %(default)s)")
+    ap.add_argument("--index", type=Path, default=BUILD_ROOT / "1_corpus/search_index", help="the folder of the index (default: %(default)s)")
+    ap.add_argument("--articles", type=Path, default=BUILD_ROOT / "1_corpus/news", help="the folder of the articles (default: %(default)s)")
     ap.add_argument("--days", type=int, default=40, help="so many days (default: %(default)s)")
     ap.add_argument("--per-day", type=int, default=5, help="so many articles of each (default: %(default)s)")
     ap.add_argument("--seed", type=int, default=0)

@@ -6,7 +6,7 @@ search and no LLM: it collects.
 
 Files, in data_build/5_release/<dataset>/:
   release.jsonl     one row per case. The articles are not listed or copied, a case has tens of thousands; they stay in the store
-                    (data_build/forecast_news/), and the row says which they are:
+                    (data_build/1_corpus/news/), and the row says which they are:
                       days       the first and the last day: every stored article of these days is in the corpus (null: a dataset without news) ...
                       left_out   ... but these: the copies of one that is in it, or of a document that reports the outcome
                       own        the dataset's own documents in it

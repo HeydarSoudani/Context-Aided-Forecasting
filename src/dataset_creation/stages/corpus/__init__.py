@@ -21,12 +21,12 @@ collect   brings the documents: needs internet, and can take hours. Its parts:
 
   1. days       per case ``known``, and the days it can read                         (build.py)
   2. download   the forecast-news days of the cases, once for all datasets           (external/forecast_news.py)
-  3. store      the usable articles of these days, a day at a time, in data_build/forecast_news/    (build.py)
+  3. store      the usable articles of these days, a day at a time, in data_build/1_corpus/news/    (build.py)
   4. texts      the text of the own documents a release names by URL only, of these days    (texts.py)
-  5. coverage   the manifest (build.py); per case, how many documents its days have, and the forecast-news days that are missing    (coverage.py)
+  5. coverage   per case, how many documents its days have, and the forecast-news days that are missing    (coverage.py); the manifest (build.py)
 
 index     makes the articles searchable: every stored day that is not in the BM25 index yet, whichever run stored it, is added to
-          data_build/bm25_index/, which the stages with an LLM search (shared/search_space/). It needs Java 21 and no internet, and reads
+          data_build/1_corpus/search_index/, which the stages with an LLM search (shared/search_space/). It needs Java 21 and no internet, and reads
           neither the cases nor --days-before and --days-after. Not with --search-space-reduction no. To build the index from the
           start, delete its folder and run the step again. A check of the finished index: src/retriever/indexing/index_test.py
 
@@ -34,10 +34,14 @@ Without internet, or when a service does not answer, collect goes on with what i
 again also after new questions: they add their days. Collect alone ends with how many stored days are not indexed yet; a later stage
 does not judge a case on a part of its days.
 
-What collect writes goes to data_build/1_corpus/, index writes nothing there.
-The files: manifest.json, excluded.jsonl, coverage.jsonl, sample.jsonl and funnel.json ({dataset: entry});
-the documents step texts recovered in 1_corpus/<dataset>/. It writes no cases, so the
-stages after it read the cases as stage questions left them (``registry.NO_CASES``), without those of excluded.jsonl. The stage
+The files, in data_build/1_corpus/:
+  manifest.json              the days, the options of ``news``, a version per dataset     (build.py)
+  news/<YYYY-MM>/            the usable articles, two files per day: <day>.jsonl, <day>.lookup.jsonl    (shared/pool/store.py)
+  search_index/              their search index: all that index writes
+  <dataset>/corpus.jsonl     one row per case: its status, ``known``, its coverage        (coverage.py)
+  <dataset>/documents.jsonl  the own documents whose text was fetched, if any             (texts.py)
+  <dataset>/funnel.json      the counts
+The stages after it read the cases as stage questions left them (``registry.NO_CASES``), without those its rows exclude. The stage
 always takes every case (no ``--limit``).
 
 The manifest has a ``version`` per dataset. When it changes, the stage names those that worked on the old version and have to run again
@@ -57,13 +61,11 @@ case; the days missing.
 from dataset_creation.external import forecast_news
 from dataset_creation.external.recovery import step
 from dataset_creation.pipeline import runner
-from dataset_creation.pipeline.samples import cut
 from dataset_creation.shared.pool import store
 from dataset_creation.shared.search_space import news_index
 from dataset_creation.stages.corpus import build, coverage, report, texts
 from dataset_creation.stages.corpus.report import status  # noqa: F401  (``--status``)
 from utils import console, web
-from utils.io import write_jsonl
 
 COLLECT = ("days", "download", "store", "texts", "coverage")
 
@@ -127,27 +129,26 @@ def collect(run) -> None:
     run.each("texts", texts_one)
 
     steps.start("coverage")
-    manifest: dict = {}
+    manifest, counts = {}, {}
 
-    def written() -> str:
-        manifest.update(build.write(plan))
-        return report.written(manifest)
-    if not shared("coverage", written):
+    def describe() -> str:
+        for target, found in zip((manifest, counts), build.describe(plan)):
+            target.update(found)
+        return report.described(counts)
+    if not shared("coverage", describe):
         return
+
+    def coverage_one(ctx) -> str:
+        part = manifest["datasets"][ctx.dataset]["version"], counts["datasets"][ctx.dataset]
+        result = coverage.run(ctx, plan, *part, metrics[ctx.dataset])
+        ctx.progress = None   # it takes every case, each time
+        return report.coverage(run.finish(ctx, result))
+    run.each("coverage", coverage_one)
+    # last, when the rows are written: with it a later stage may start
+    console.line("all datasets", f"version {build.save(manifest, [ctx.dataset for ctx in run.active()])['version']} -> {store.MANIFEST_FILE.parent}")
     old = build.to_run_again(manifest["datasets"])
     if old:
         console.line("all datasets", f"worked on another version of the articles, run again: {old}")
-
-    rows: dict[str, list[dict]] = {}
-
-    def coverage_one(ctx) -> str:
-        rows[ctx.dataset], result, cases = coverage.run(ctx, plan, manifest, metrics[ctx.dataset])
-        return report.coverage(run.collect(ctx, result, cases, lambda c: cut(coverage.sample_view(c))))
-    run.each("coverage", coverage_one)
-    # one file each for all datasets; a dataset that failed keeps no rows, entry or sample
-    write_jsonl(store.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
-    run.write_shared(store.SAMPLE_FILE)
-    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {store.COVERAGE_FILE.parent}")
     report.table(run)
 
     console.say("corpus collect: done" + (", with failures" if run.failed else ""))

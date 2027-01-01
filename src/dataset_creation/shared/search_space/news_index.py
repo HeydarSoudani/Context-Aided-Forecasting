@@ -1,16 +1,16 @@
-"""The BM25 index of every stored article (shared/pool/store.py), in data_build/bm25_index/: one for all stages and datasets. What an
+"""The BM25 index of every stored article (shared/pool/store.py), in data_build/1_corpus/search_index/: one for all stages and datasets. What an
 index is made of, and how days are added to it: src/retriever/indexing/bm25_index.py. Step index of stage corpus brings it up to date.
 """
 
 from collections.abc import Callable
 from pathlib import Path
 
+from dataset_creation.pipeline.paths import POOL_ROOT
 from dataset_creation.shared.pool import store
 from retriever.indexing import bm25_index
 from utils.io import iter_jsonl
-from utils.paths import BUILD_ROOT
 
-ROOT = BUILD_ROOT / "bm25_index"
+ROOT = POOL_ROOT / "search_index"
 HOW = "python experiments/dataset_creation/build_dataset.py --stage corpus --step index"
 
 
@@ -21,7 +21,7 @@ def row(article: dict) -> dict:
 
 def stored_days() -> dict[str, str]:
     """day -> the hash of its articles, of every day in the store."""
-    days = sorted(p.name.removesuffix(".index.jsonl") for p in store.NEWS_ROOT.glob("*/*.index.jsonl"))
+    days = sorted(p.name.removesuffix(".lookup.jsonl") for p in store.NEWS_ROOT.glob("*/*.lookup.jsonl"))
     return {day: store.head_of(day)["hash"] for day in days}
 
 
