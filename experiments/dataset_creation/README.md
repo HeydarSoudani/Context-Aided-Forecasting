@@ -122,8 +122,8 @@ A case has some 60,000 to 75,000 articles in the 29 days a stage searches (quest
 | Stage | Query | Searches |
 |---|---|---|
 | `reference` | the question (for the revenue of a company in ReFoRM: as the judge is asked it, which finds twice as many articles on the company); never the outcome | one per case |
-| `causes` | the question and the outcome; the question alone when the outcome is "Yes" or "No", which say nothing to BM25 | one per case |
-| `relevance` | the text of the target | one per target, so each target has its own articles (`judged` in the row) |
+| `causes` | the question and the outcome; the question alone when the outcome is "Yes" or "No", which say nothing to BM25. ReFoRM: the figure the question asks for ("What was ...?"; of revenue "<company> quarterly revenue results") | one per case |
+| `relevance` | the text of the target | one per target, so each target has its own articles (see `judge.jsonl`) |
 
 - **The case's own documents** are always judged, on top of k. Dr-CiK has no others, so nothing is searched there.
 - **The corpus keeps every article of the days.** One that was not judged counts as not relevant, as in TREC. The labels favour BM25: before another retriever is compared with it, judge those of its top results that have no label.
@@ -369,26 +369,26 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
-| 1 | prepare | how the miss is worded, and the passages to read: the case's own documents and the top k articles for the question and the outcome, from the day the outcome was known to `--days-after` later | `prepare.py` |
+| 1 | prepare | how the miss is worded, and the passages to read: the case's own documents and the top k articles for the query of the case, from the day the outcome was known to `--days-after` later | `prepare.py` |
 | 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
-| 3 | select | prompt 2, one call per case (one with more than 40 statements has them put together in batches first): puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. One the answer leaves out becomes a cause of its own, last and without a label. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
-| 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it. It sees neither ŷ nor T0 | `development_proposal.py` |
+| 3 | select | prompt 2, one call per case (one with more than 40 statements has them put together in batches first; the last call gets at most 40: the annotated ones, then those of the most documents. The others are saved as `over_limit`): puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. One the answer leaves out becomes a cause of its own, last and without a label. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
+| 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it. It sees neither ŷ nor T0, and of each cause at most 5 quotes (also in step link; all are saved) | `development_proposal.py` |
 | 5 | link | prompt 4, one call per case that has annotated events: which of the dataset's events are a development of which cause (`annotated`), or of none | `event_link.py` |
 | 6 | write | the files below | `report.py` |
 
 `--max-causes` (default 3) is the limit per passage in prompt 1 and per case in step select; another value asks every passage again. `--max-developments` (per cause, default 2) does not touch prompt 1.
 
-A case leaves Task 2 as `no_outcome_passage` or `no_stated_cause`; as `judge_failed` when calls on it failed (run again). A case with nothing to look for before T0 (every cause names a day after T0 and none has a development) stays: `info.targets` of its row is 0. The strict subset is `info.stated` of stage `relevance`: a gold document for a cause itself. The stage does not run with `--llm-backend none`.
+A case leaves Task 2 as `no_outcome_passage` or `no_stated_cause`; as `judge_failed` (run again) when it would leave for one of these and the calls on more than 5% of its passages failed, or when the call of step select failed. A case with nothing to look for before T0 (every cause names a day after T0 and none has a development) stays. The strict subset is `info.stated` of stage `relevance`: a gold document for a cause itself. The stage does not run with `--llm-backend none`.
 
-Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `status`, `reason`, `causes` with their evidence and developments, `info`), `cases/<case>.json` (everything to read about a case: the causes, every statement found and what became of it, the passages), `funnel.json` and `llm_cache.jsonl`, as in `reference`.
+Files, in `data_build/3_causes/<dataset>/`, as in `reference`: `causes.jsonl` (the kept cases: `causes` with their evidence and developments), `excluded.jsonl` and `pending.jsonl` (the others, with the reason), `judge.jsonl` (what the LLM said of a case: its passages by grade, those with a 2 or 3 with the reason, every statement found and what became of it), `funnel.json` and `llm_cache.jsonl`.
 
 ### The steps of `relevance`
 
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
-| 1 | prepare | the documents of the case (`shared/pool/documents.py`): its own and every usable article, dated from T0 - `--days-before` to T0 - `buffer_days`. Of the articles, per target the top k for its text; never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and are not in the corpus. `pool` of the row has every document judged, `judged` those of each target when they differ. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
+| 1 | prepare | the documents of the case (`shared/pool/documents.py`): its own and every usable article, dated from T0 - `--days-before` to T0 - `buffer_days`. Of the articles, per target the top k for its text; never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and are not in the corpus. `pool` of the row has every document judged; which were judged for which target is in `judge.jsonl`. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
 | 2 | judge | prompt 5, one call per target and document (a long one: per part; the best grade counts), graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees the question, the target (each cause and each development is given to it as a "statement") and the document; not y, ŷ or any date, nor whether the target is a cause or a development. It answers with the grade alone, and the quote with a 3 | `judge.py` |
-| 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
+| 3 | write | `relevance.jsonl`, `excluded.jsonl`, `pending.jsonl`, `judge.jsonl` (per target its documents by grade, those with a 2 or 3 with the quote), `funnel.json` | `report.py` |
 
 A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). A gold document of a development says that the development was true, not that it led to the cause; funnel.json counts causes and developments apart. 
 
@@ -401,7 +401,7 @@ A development without a gold document is dropped. A case without any gold docume
 | # | Step | What it does | Code |
 |---|---|---|---|
 | 1 | collect | per case, all its documents of the days `relevance` worked on, copies once; checks that those judged are among them, each judged against its targets | `stages/release/collect.py` |
-| 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article), `cases/` (the own and the gold documents), `funnel.json` | `stages/release/report.py` |
+| 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article), `excluded.jsonl`, `pending.jsonl`, `funnel.json` | `stages/release/report.py` |
 
 The articles are not copied: they stay in `data_build/1_corpus/news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
 
@@ -438,16 +438,16 @@ What is empty is not written in `cases.jsonl` and `documents.jsonl`: a missing k
 
 `data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_release`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root: in `1_corpus/` the manifest, the articles (`news/`) and their index (`search_index/`), which all later stages read. Deleting `1_corpus/` deletes these too; they are built again from `data_raw/` without a download. A row of `corpus.jsonl` has the `status` and `reason` of the case, K (`known`) and its `coverage`. The stage after it, `reference`, reads the cases as `questions` left them, without those `corpus` excluded.
 
-Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`; `reference` has its excluded and pending cases in `excluded.jsonl` and `pending.jsonl`, and only the kept ones in `reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts) and `corpus` (news, withheld text).
+Only `questions` writes the cases. A later stage writes one row per case with what it decided, and never the case again: `reference`, `causes`, `relevance` and `release` the kept ones in `<stage>.jsonl`, the others in `excluded.jsonl` and `pending.jsonl`; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts) and `corpus` (news, withheld text).
 
 | File | Content |
 |---|---|
 | `cases.jsonl` | stage `questions`: one `Case` per line (`src/dataset_creation/schema.py`) |
-| `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
-| `excluded.jsonl`, `pending.jsonl` | `reference` only: the rows of the cases that are not kept, with the reason (`<stage>.jsonl` then has the kept ones only); no file without a row |
+| `<stage>.jsonl` | a later stage: one row per case, `case_id` and what the stage decided. Of `reference`, `causes`, `relevance` and `release` the kept cases only |
+| `excluded.jsonl`, `pending.jsonl` | the same four stages: the rows of the cases that are not kept, with the reason; no file without a row |
 | `documents.jsonl` | one `Doc` per line, of `questions`, and of `corpus` those whose text was recovered; of `release`, the dataset's own documents of all corpora, in the format of an article |
-| `judge.jsonl` | `reference` only, when an LLM read cases: what it said, one row per case |
-| `cases/<case>.json` | `causes`, `relevance` and `release`: one file per case, to read by hand |
+| `judge.jsonl` | `reference`, `causes` and `relevance`: what the LLM said, one row per case it read; no file without a row. A passage is named by its `place`, its text is not repeated |
+| `search.jsonl`, `llm_cache.jsonl` | working files of these three: the articles the search found, and the answers of the LLM, so that a run again asks nothing twice |
 | `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `corpus`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
 
 `--status` compares the file a stage read with the file as it is now: when a stage before it has run again since, also an earlier one, the stage's row says `CHANGED: run again`, and a stage that reads it prints a warning. Files are recorded by their path inside the build root, so `data_build/` can be moved.
@@ -512,8 +512,8 @@ src/dataset_creation/annotations/questions/question_checks/      the questions d
 src/dataset_creation/annotations/questions/article_dates/        publication dates corrected by hand
 src/dataset_creation/annotations/reference/earnings_dates/       the day each company published its results
 src/dataset_creation/annotations/human/                          the answers of people in stage human, one file per person
-data_build/<n>_<stage>/<dataset>/           the same for every later stage (3_causes ... 6_human): <stage>.jsonl,
-                                            cases/, funnel.json; LLM stages also llm_cache.jsonl
+data_build/<n>_<stage>/<dataset>/           the same files for 3_causes, 4_relevance and 5_release (no LLM: no judge.jsonl, no cache);
+                                            6_human: see its steps
 ```
 
 ## Adding a source dataset
@@ -525,7 +525,7 @@ A dataset is one package with one part per stage, each written against that stag
 3. Add `<name>` to `existing_datasets` of `SOURCES` in `src/dataset_creation/registry.py`.
 4. Add a section `datasets.<name>` to `experiments/configs/build_dataset.yaml`.
 5. For stage `reference`, add `reference.py` with `rules`, and for the judge `stages/reference/prompts/judge/<name>.txt` and, if the default (the question) is not enough, `judge_question`, `judge_value` (`stages/reference/contract.py` lists everything it may define). Without the module every case stays open; without the prompt file the judge is not asked.
-6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded) or `passages` (`stages/causes/contract.py`). The prompts are the same for every dataset.
+6. For stage `causes`, only if the defaults do not fit: `causes.py` with `miss` (how y and ŷ are worded), `documents` (what is read) or `search_query` (what the articles are searched for) (`stages/causes/contract.py`). The prompts are the same for every dataset.
 
 ## Dataset notes
 

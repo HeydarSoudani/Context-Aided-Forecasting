@@ -20,12 +20,12 @@ from dataclasses import asdict
 from datetime import date
 
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
-from dataset_creation.pipeline.state import write_stage
+from dataset_creation.pipeline.state import row_of, write_stage
 from dataset_creation.schema import EXCLUDED, PENDING, Case, Reference, filled, saved_reason
 from dataset_creation.shared.passages import TO_READ
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, OPEN
 from dataset_creation.stages.reference.work import State, Work
-from utils.io import iter_jsonl, write_jsonl
+from utils.io import iter_jsonl
 
 
 def tally(results) -> dict:
@@ -65,8 +65,8 @@ def row(case: Case) -> dict:
     y_hat = asdict(case.reference) if case.reference else {}
     if y_hat.get("date") == case.t0:
         y_hat.pop("date", None)
-    return filled({"case_id": case.case_id, **({} if case.kept else case.decision()), "y": own.get("y") if own.get("y") != case.answer else None,
-                   "outcome_known_date": own.get("outcome_known_date"), "t0": case.t0, "y_hat": filled(y_hat), "llm": own.get("llm")})
+    return row_of(case, y=own.get("y") if own.get("y") != case.answer else None, outcome_known_date=own.get("outcome_known_date"),
+                  t0=case.t0, y_hat=filled(y_hat), llm=own.get("llm"))
 
 
 def y_of(case: Case, row: dict) -> str:
@@ -136,12 +136,4 @@ def write(state: State) -> StageResult:
     for p in state.passages:
         passages[p.case_id].append(p)
     read = [r for w in state.todo if (r := judge_row(w.case, w, passages[w.case.case_id]))]
-    file = state.ctx.paths.judge_file(state.ctx.stage)
-    if read:   # before the rows: one of a case an LLM read is there only with what it said
-        write_jsonl(file, read)
-    else:   # of an earlier run: no result of it is left
-        file.unlink(missing_ok=True)
-    result = write_stage(state, (row(c) for c in state.eligible), None, sections(state), llm=state.calls is not None)
-    if read:
-        state.steps["write"][file.name] = f"{len(read):,} rows"
-    return result
+    return write_stage(state, (row(c) for c in state.eligible), sections(state), read, llm=state.calls is not None)

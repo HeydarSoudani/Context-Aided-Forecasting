@@ -2,20 +2,36 @@
 
     StageState    the run of one dataset, as the steps of a stage hand it on (``runner.run_steps``); each
                   stage adds its own fields (stages/<stage>/work.py)
-    write_stage   the last step: the rows, one file per case to read (not of reference), and the stage's result
+    row_of        the row of a case
+    write_stage   the last step: the rows, what the LLM said, and the stage's result
     need_llm      for a stage that is made of LLM steps
     by_grade      the grades of a passage judge, counted
+    too_many_failed   did too many calls on the passages of a case fail?
+
+The files of the stages reference, causes, relevance and release are the same, in data_build/<n>_<stage>/<dataset>/:
+
+    <stage>.jsonl     one row per kept case: what the stage decided, and nothing an earlier file has
+    excluded.jsonl    one row per case that is out for good, with the reason; no file when there is none
+    pending.jsonl     one row per case that waits (for an LLM, a person, another run), with the reason; no file when there is none
+    judge.jsonl       one row per case an LLM read: what it said. A passage is named by its ``place`` (shared/passages.py), its text is
+                      not repeated. Not of release, which has no LLM
+    funnel.json       the counts, the config, the progress (pipeline/funnel.py)
+and no results but kept for the next run: search.jsonl (what the search chose) and llm_cache.jsonl.
+What is empty is not written.
 """
 
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Iterable
+from typing import Iterable
 
 import generator
-from dataset_creation.pipeline import samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.schema import Case
+from dataset_creation.schema import Case, filled
+from utils.io import write_jsonl
+
+#: The share of a case's passages whose call may fail: some fail in every run, and one of 500 must not keep a case waiting for good.
+MAX_UNREAD = 0.05
 
 
 @dataclass
@@ -44,15 +60,29 @@ def by_grade(answers: Iterable) -> dict[str, int]:
     return {str(g): n[g] for g in (3, 2, 1, 0)}
 
 
-def write_stage(state: StageState, rows: Iterable[dict], view: Callable[[Case], dict | None] | None, sections: dict,
-                llm: bool = True) -> StageResult:
-    """<stage>.jsonl (``rows``) and cases/ (``view`` of every eligible case; None: no file. Stage reference has no ``view``: no cases/); returns the stage's result with its
-    blocks of funnel.json (``sections``). ``llm``: did the stage use one (recorded in its config)?"""
-    ctx = state.ctx
-    written = ctx.write_rows(state.cases, rows)
-    files = {"cases/": f"{samples.write_case_files(ctx, state.eligible, view):,} files"} if view else {}
+def too_many_failed(failed: int, passages: int) -> bool:
+    """Did so many calls on the passages of a case fail that it cannot be said to have nothing?"""
+    return failed > MAX_UNREAD * passages
+
+
+def row_of(case: Case, always: tuple[str, ...] = (), **decided) -> dict:
+    """The row of a case: its id, the status and the reason when it is not kept, and what the stage ``decided``, without what is
+    empty (but for the keys in ``always``)."""
+    return filled({"case_id": case.case_id, **({} if case.kept else case.decision()), **decided}, always)
+
+
+def write_stage(state: StageState, rows: Iterable[dict], sections: dict, judged: Iterable[dict] = (), llm: bool = True) -> StageResult:
+    """Writes judge.jsonl (``judged``; none without a row) and the ``rows``; returns the stage's result with its blocks of funnel.json
+    (``sections``). ``llm``: did the stage use one (recorded in its config)?"""
+    ctx, rows, judged = state.ctx, list(rows), list(judged)
+    file = ctx.paths.judge_file(ctx.stage)
+    if judged:   # before the rows: a case an LLM read is never there without what it said
+        write_jsonl(file, judged)
+    else:   # of an earlier run: no result of it is left
+        file.unlink(missing_ok=True)
+    written = ctx.write_rows(state.cases, rows) | ({file.name: len(judged)} if judged else {})
     result = ctx.result(state.cases, state.cases)
     result.sections = sections
-    state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), **{name: f"{n:,} rows" for name, n in written.items()}, **files}   # for the log only
+    state.steps["write"] = {"folder": str(ctx.paths.stage_dir(ctx.stage)), **{name: f"{n:,} rows" for name, n in written.items()}}   # for the log only
     result.config = {**state.cfg, "llm": generator.describe(ctx.cfg["llm"]) if llm else None}
     return result

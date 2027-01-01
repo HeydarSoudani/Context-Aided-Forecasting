@@ -2,7 +2,7 @@
 
 Stage questions writes the cases (cases.jsonl). A later stage never writes
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
-``write_rows``; stage reference those of its excluded and pending cases in files of their own, ``paths.row_files``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
+``write_rows``; most stages those of their excluded and pending cases in files of their own, ``paths.row_files``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2, or not yet, is
 marked with ``exclude`` (``Case.status``: excluded or pending) and stays a Task-1 case; the next stage works on
 ``eligible`` cases only. When a stage that ran again takes a case out, the row a later stage wrote about it

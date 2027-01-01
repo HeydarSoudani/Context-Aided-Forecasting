@@ -8,7 +8,7 @@ names a day after T0: whether it was there by then is for the documents to show.
              (BM25, shared/search_space/select.py); every one with --search-space-reduction no       (prepare.py)
   2. judge   one call per target and document: how clearly does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
-  3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)
+  3. write   relevance.jsonl, excluded.jsonl, pending.jsonl; judge.jsonl, what the LLM said; funnel.json   (report.py)
 
 So a target has a label for the documents the search found for it, and the others count as not relevant. The corpus
 of the case keeps them all (stage release). A gold document of a development says that the

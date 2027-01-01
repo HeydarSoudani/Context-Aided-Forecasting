@@ -6,7 +6,7 @@ The judge reads whole texts. One longer than ``PART_CHARS`` is split at its para
 ``passages_of``); what came of the document is put together from its parts, by the stage. The text is read when it is asked for,
 and not kept: a case can have tens of thousands of passages.
 
-In the files to read (cases/<case>.json) a passage of a grade below ``TO_READ`` is named only: ``below`` by grade, ``place`` how.
+In judge.jsonl a passage of a grade below ``TO_READ`` has no row of its own: ``below`` names it by grade. ``place`` says which passage it is.
 """
 
 import re
@@ -18,7 +18,7 @@ from dataset_creation.shared.pool.documents import Document
 from dataset_creation.pipeline.prompts import quoted
 
 PART_CHARS = 12_000   # 98% of the articles are shorter
-TO_READ = 2           # the grades whose text is in the files to read
+TO_READ = 2           # the grades with a row of their own in judge.jsonl
 _PLACE = re.compile(r"^(.+) part (\d+)/(\d+)$")
 
 
@@ -102,7 +102,7 @@ def best_of_each(passages: Iterable, rank: Callable, key: Callable = lambda p: p
 
 
 def to_read(p: Passage) -> bool:
-    """Its text is in the files to read. An annotation's always: it is no document that could be looked up."""
+    """It has a row of its own in judge.jsonl. An annotation always, with its text: it is no document that could be looked up."""
     return p.answer is not None and (p.answer.grade >= TO_READ or p.source == "annotation")
 
 

@@ -15,8 +15,8 @@ nearly the words of a cause of the case is left out (``repeats``; a rewording ge
 signalled that it would raise rates", also has most words of its cause, and must not be lost), and one whose text
 names a day after T0 is marked (``after_t0``, dates.py): it stays, but is not looked for before T0.
 
-No case leaves here: one with nothing to look for stays, and so does one on which a call failed (``failed`` of its
-row; the next run asks again).
+No case leaves here: one with nothing to look for stays, and so does one on which a call failed (``failed`` in
+judge.jsonl; the next run asks again).
 """
 
 from dataclasses import replace
@@ -32,6 +32,7 @@ from dataset_creation.stages.causes.dates import after_t0
 from dataset_creation.stages.causes.work import State, Work, as_id
 
 PROMPT = prompts.single(Path(__file__).parent / "prompts" / "development_proposal")
+MAX_QUOTES = 5   # shown of a cause: a large news event has a hundred that say the same, and the prompt would not fit the model
 
 
 class Proposal(BaseModel):
@@ -49,9 +50,11 @@ class Answer(BaseModel):
 
 
 def shown(c: Cause) -> str:
-    """A cause with its quotes, the same sentence once."""
-    quotes = {plain(e.quote): e.quote for e in reversed(c.evidence)}
-    return c.text + "".join(f'\n    Quote: "{q}"' for q in reversed(quotes.values()))
+    """A cause with its first ``MAX_QUOTES`` quotes, the same sentence once (all are in causes.jsonl)."""
+    quotes: dict[str, str] = {}
+    for e in c.evidence:
+        quotes.setdefault(plain(e.quote), e.quote)
+    return c.text + "".join(f'\n    Quote: "{q}"' for q in list(quotes.values())[:MAX_QUOTES])
 
 
 def messages(w: Work, cfg: dict) -> list[dict]:

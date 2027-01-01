@@ -3,7 +3,7 @@ passages step extract reads.
 
 They are documents of the case from the day the outcome became known (that of stage reference) to ``days_after`` later
 (shared/pool/documents.py, the same for every stage): its own, also those the dataset marks as reporting the outcome, and of the usable
-articles the best ones for the question and what came true (``query``; shared/search_space/select.py), or all with --search-space-reduction no. Neither
+articles the best ones for the question and what came true (``Hooks.search_query``; shared/search_space/select.py), or all with --search-space-reduction no. Neither
 makes a passage one about the outcome: step extract gives a 0 to one that is not. A dataset can name other documents
 (``Hooks.documents``: Dr-CiK).
 
@@ -16,18 +16,11 @@ from dataset_creation.shared.passages import passages_of
 from dataset_creation.shared.search_space.select import Search, open_search
 from dataset_creation.pipeline.funnel import quartiles
 from dataset_creation.pipeline.llm_calls import LLMCalls
-from dataset_creation.schema import Case
-from dataset_creation.stages.causes.contract import Hooks, Miss, Passage
+from dataset_creation.stages.causes.contract import Hooks, Passage
 from dataset_creation.stages.causes.work import State, Work
 from dataset_creation.windows import before_t0
 from utils import console
 from utils.normalize import shift
-
-
-def query(case: Case, miss: Miss) -> str:
-    """What the articles are searched for: the question and what came true. Not "Yes" or "No": BM25 would look for articles with the word
-    "yes" in them (it leaves out "no")."""
-    return case.question if miss.happened.strip().lower() in ("yes", "no") else f"{case.question} {miss.happened}"
 
 
 def add_leads(w: Work, pool: Pool, search: Search, cfg: dict) -> None:
@@ -54,7 +47,7 @@ def run(ctx, hooks: Hooks) -> State:
         documents = hooks.documents(case, pool.docs)
         if documents is None:
             days = known, shift(known, int(cfg["days_after"]))
-            documents = search.select(case, pool.documents(case, *days, outcome=True), query(case, miss), *days)
+            documents = search.select(case, pool.documents(case, *days, outcome=True), hooks.search_query(case, miss), *days)
         state.works.append(Work(case, miss, known, passages_of(documents, Passage)))
         add_leads(state.works[-1], pool, search, ctx.cfg)
         bar.update(1)
@@ -69,6 +62,5 @@ def run(ctx, hooks: Hooks) -> State:
         "cases_without_passage": sum(not w.passages for w in state.works),
         **({"leads": {"cases_with_annotated_causes": sum(bool(w.annotated) for w in state.works),
                       "cases_with_events": sum(bool(w.events) for w in state.works),
-                      "events": sum(len(w.events) for w in state.works)}} if any(w.annotated or w.events for w in state.works) else {}),
-        "progress": ctx.progress}
+                      "events": sum(len(w.events) for w in state.works)}} if any(w.annotated or w.events for w in state.works) else {})}
     return state

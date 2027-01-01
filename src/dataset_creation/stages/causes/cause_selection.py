@@ -19,7 +19,8 @@ A cause one of whose quotes is of the dataset's own statement of why (``Work.ann
 
 A case with more than ``BATCH`` statements has them put together in batches first (``merge``): the same prompt, of whose answer
 only the groups count. The first statement of each group goes on, with the others (``Statement.same``), until at most ``BATCH`` are
-left or a round puts nothing together. The last call sees those and decides; the labels are its own.
+left or a round puts nothing together. The last call sees those and decides; the labels are its own. It sees at most ``BATCH``: of more
+those most documents state, after the annotated ones, since a longer call would fail every time; the others are ``over_limit``.
 
 A case leaves Task 2 here only when the call on it failed (``judge_failed``: run again).
 """
@@ -32,7 +33,7 @@ from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
 from dataset_creation.pipeline.prompts import plain
-from dataset_creation.schema import NO_LABEL, Cause
+from dataset_creation.schema import NO_LABEL, Cause, Evidence
 from dataset_creation.stages.causes.dates import after_t0
 from dataset_creation.stages.causes.work import State, Statement, Work, as_id
 
@@ -73,6 +74,10 @@ def grouped(statements: list[Statement], a: Answer) -> tuple[list[tuple[list[Sta
     return groups, list(left.values())
 
 
+def is_annotated(w: Work, statements: list[Statement]) -> bool:
+    return any(s.evidence.doc_id in w.annotated for s in statements)
+
+
 def whole(s: Statement) -> list[Statement]:
     """A statement with those found the same in the rounds before."""
     return [s, *(x for m in s.same for x in whole(m))]
@@ -96,13 +101,19 @@ def merge(state: State) -> int:
         for w in todo:
             w.shown = shown[id(w)]
         todo = again
+    for w in state.todo:
+        if len(candidates(w)) > BATCH:
+            ranked = sorted(w.shown, key=lambda s: (not is_annotated(w, whole(s)), -sources([x.evidence for x in whole(s)])))
+            w.shown = ranked[:BATCH]
+            for s in (x for s in ranked[BATCH:] for x in whole(s)):
+                s.became = "over_limit"
     return n
 
 
-def sources(statements: list[Statement]) -> int:
+def sources(evidence: list[Evidence]) -> int:
     """The documents that state a cause, those with the same sentence counted once: a wire story is one
     source in however many papers. (A copy that rewords the sentence is not recognised.)"""
-    return len(set({s.evidence.doc_id: plain(s.evidence.quote) for s in reversed(statements)}.values()))
+    return len(set({e.doc_id: plain(e.quote) for e in reversed(evidence)}.values()))
 
 
 def settle(w: Work, a: Answer, cfg: dict) -> None:
@@ -111,7 +122,7 @@ def settle(w: Work, a: Answer, cfg: dict) -> None:
     groups = [([x for s in members for x in whole(s)], g.explains_deviation, (g.reason or "").strip())
               for members, g in sorted(found, key=lambda x: x[1].explains_deviation != "yes")]
     groups += [(whole(s), "", "") for s in left]   # those the answer leaves out
-    limit, annotated = int(cfg["max_causes"]), [any(s.evidence.doc_id in w.annotated for s in members) for members, *_ in groups]
+    limit, annotated = int(cfg["max_causes"]), [is_annotated(w, members) for members, *_ in groups]
     labels = [explains for _, explains, _ in groups]   # in the order yes, no, "": an annotated cause stays with its label
     order = sorted(range(len(groups)), key=lambda i: (labels.index(labels[i]), not annotated[i]))
     w.moved_out = sum(i < limit for i in order[limit:])
@@ -122,7 +133,7 @@ def settle(w: Work, a: Answer, cfg: dict) -> None:
             s.became = became
         if became.startswith("K"):
             w.case.causes.append(Cause(
-                became, members[0].text, [s.evidence for s in members], sources(members), explains,
+                became, members[0].text, [s.evidence for s in members], explains,
                 after_t0=after_t0(members[0].text, w.case.t0), reason=reason, annotated=noted))
 
 

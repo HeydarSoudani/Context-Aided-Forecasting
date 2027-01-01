@@ -54,6 +54,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from dataset_creation.pipeline.context import WAITING
+from dataset_creation.pipeline.state import too_many_failed
 from dataset_creation.stages.reference import report, values
 from dataset_creation.stages.reference.contract import FOUND, IMPOSSIBLE, Expectation, Found
 from dataset_creation.stages.reference.work import State
@@ -63,7 +64,6 @@ from utils.normalize import shift
 CLEAR = 0.5           # a favourite with a higher share has more than all the other answers together
 MIN_FAVOURITE = 0.6   # the share of the wrong favourite on T0, whatever the source: that one at 0.53 does not come true is no surprise
 MIN_DOCUMENTS = 2     # so many different documents, at least, are what people expected; copies count as one
-MAX_UNREAD = 0.05     # the share of a case's passages whose call may fail: some fail in every run, and one of 500 must not keep a case waiting for good
 THIN = ("too_few_documents", "no_prevailing_view", "weak_favourite")   # reasons that passages not read could change
 
 
@@ -188,7 +188,7 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
 
 def unread(found: Found) -> bool:
     """Did so many calls on the passages of the case fail that it cannot be said to have no y_hat?"""
-    return found.info.get("failed", 0) > MAX_UNREAD * found.info.get("passages", 0)
+    return too_many_failed(found.info.get("failed", 0), found.info.get("passages", 0))
 
 
 def judges_day(w, cfg: dict, fixed: str) -> Day | None:

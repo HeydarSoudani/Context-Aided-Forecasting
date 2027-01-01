@@ -21,7 +21,7 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
   4. develop    prompt 3, one call per case: the developments of each cause              (development_proposal.py)
   5. link       prompt 4, one call per case that has any: which events the dataset annotated are a development
                 of which cause (``annotated``); added to those of step develop          (event_link.py)
-  6. write      causes.jsonl (one row per case), cases/<case>.json (to read), funnel.json  (report.py)
+  6. write      causes.jsonl, excluded.jsonl, pending.jsonl; judge.jsonl, what the LLM said; funnel.json  (report.py)
 
 What a dataset can set: contract.py (``datasets/<name>/causes.py``). The prompts are the same for every dataset. Between
 the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps: it does not run with
@@ -31,9 +31,10 @@ the steps a case travels as a ``Work`` (work.py). The stage is made of LLM steps
 Excludes (``reason = "causes/<reason>"``):
   no_outcome_passage   no passage is about the outcome
   no_stated_cause      some are, but none gives a cause of it with a valid quote
-  judge_failed         step select failed, or the case would leave for one of these and calls on it failed: run again
+  judge_failed         step select failed, or the case would leave for one of these and calls on more than a few of its
+                       passages failed: run again
 A cause without a target stays with its case, as an explanation, and so does a case none of whose causes has
-one (each names a day after T0, and none has a development): ``info.targets`` of its row is 0. To drop such cases
+one (each names a day after T0, and none has a development; ``Case.targets``). To drop such cases
 would leave the misses that could be seen coming. The strict subset is ``info.stated`` of stage relevance: a gold
 document for a cause itself.
 

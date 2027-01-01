@@ -4,9 +4,8 @@
                    loop of the others; ``build_dataset.py --status``
     context.py     what a stage gets: its dataset, config, paths, and the cases of the stage before it
     funnel.py      what a stage did to the cases of a dataset (funnel.json); quartiles of a metric
-    samples.py     what a stage leaves to read by hand: a file per case
     paths.py       the stage folders of data_build/
     llm_calls.py   the LLM calls of a stage, cached
-    state.py       what the stages per dataset have in common: the state their steps hand on, the last step
+    state.py       what the stages per dataset have in common: the state their steps hand on, the last step and the files it writes
     prompts.py     the prompts of those calls, kept beside the code that asks them; the check of a quote
 """

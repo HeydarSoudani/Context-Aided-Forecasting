@@ -14,7 +14,7 @@ left out by code; so is an answer with an id that does not exist.
 
 Each annotated development is one more target, for which stage relevance judges documents from before T0:
 ``relevance_calls_added`` in funnel.json says how many calls that makes, before that stage is run.
-A call that fails is counted (``failed`` of the row), and the next run asks again.
+A call that fails is counted (``failed`` in judge.jsonl), and the next run asks again.
 """
 
 from collections import Counter

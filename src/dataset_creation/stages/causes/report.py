@@ -1,12 +1,7 @@
-"""Stage causes: what it writes about a case (its row of causes.jsonl, and the case from it again; its file
-to read, cases/<case>.json), the blocks of funnel.json, and step write (``write``): the files, in
-data_build/3_causes/<dataset>/.
-
-    causes.jsonl       one row per case the stage worked on (``row``); the stages after read the cases
-                       with these rows laid over them (``apply``)
-    cases/<case>.json  one file per case, to read by hand (``case_view``)
-    funnel.json        counts by step, the result, the LLM calls, config, progress (written by the runner)
-    llm_cache.jsonl    the cache of the LLM calls, not a result
+"""Stage causes: what it writes about a case (its row of causes.jsonl, and the case from it again; what the LLM said of it,
+judge.jsonl), the blocks of funnel.json, and step write (``write``), in data_build/3_causes/<dataset>/. The files are those of
+the stages around it (pipeline/state.py); a row of causes.jsonl has the causes (``row``), one of judge.jsonl what each passage gave
+(``judge_row``). How the miss was worded for the LLM is in no file: ``Hooks.miss`` gives it again.
 A --limit run writes them whole too: the cases done before, from the cache, and the new ones.
 """
 
@@ -14,75 +9,74 @@ from collections import Counter
 from dataclasses import asdict
 
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
-from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import NO_LABEL, Case
+from dataset_creation.pipeline.state import by_grade, row_of, write_stage
+from dataset_creation.schema import NO_LABEL, Case, Cause, filled
 from dataset_creation.shared.passages import below, to_read
-from dataset_creation.stages.causes.work import State, Statement, Work
+from dataset_creation.stages.causes.cause_extraction import EXPLAINED
+from dataset_creation.stages.causes.cause_selection import sources
+from dataset_creation.stages.causes.contract import Passage, Statement
+from dataset_creation.stages.causes.work import State, Work
+
+#: Counts of the steps that are printed after them and left out of funnel.json: ``result`` has them.
+IN_RESULT = {"select": ("causes", "explains_deviation", "named_a_day_after_t0"), "develop": ("causes", "developments")}
 
 
-def info(w: Work) -> dict:
-    """What the row says beside the causes: how many targets the case has (0: nothing to look for before T0), the
-    passages by what came of them, the statements that did not become part of a cause by reason, the failed calls."""
-    return {
-        "targets": len(w.case.targets()),
-        "passages": len(w.passages),
-        "used": dict(Counter(p.used or "not_about_outcome" for p in w.passages).most_common()),
-        "dropped": dict(Counter(s.became for s in w.found if s.became and not s.became.startswith("K"))),
-        **({"failed": w.failed} if w.failed else {}),
-    }
+def _cause(c: Cause) -> dict:
+    """A cause as it is saved: ``schema.Cause`` without the gold documents, which stage relevance adds, and without what is empty."""
+    return filled({**asdict(c), "gold_doc_ids": None, "evidence": [filled(asdict(e)) for e in c.evidence],
+                   "developments": [filled({**asdict(d), "gold_doc_ids": None}) for d in c.developments]})
 
 
 def row(w: Work) -> dict:
-    """causes.jsonl: {"case_id", "status", "reason", "causes" (``schema.Cause``, without the gold documents, which
-    stage relevance adds), "info"}."""
-    causes = [asdict(c) for c in w.case.causes]
-    for c in causes:
-        for x in (c, *c["developments"]):
-            del x["gold_doc_ids"]
-    return {"case_id": w.case.case_id, **w.case.decision(), "causes": causes, "info": info(w)}
+    """causes.jsonl: {"case_id", "causes"}; of a case that is not kept the status and the reason (``row_of``). A cause without
+    ``explains_deviation`` has no label."""
+    return row_of(w.case, causes=[_cause(c) for c in w.case.causes])
 
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row (the stages after read it so)."""
     case.outcome_of(row)
-    case.causes = Case.causes_from(row["causes"])
-    case.meta["causes"] = row["info"]
+    case.causes = Case.causes_from(row.get("causes", []))
 
 
-def _shown(s: Statement) -> dict:
-    return {"became": s.became or None, "text": s.text, "evidence": asdict(s.evidence)}
+def _statement(s: Statement) -> dict:
+    """A cause a passage gave and what became of it: the cause it is part of (K1), which has its quote, or why none, with the quote."""
+    return filled({"cause": s.text, "became": s.became, "quote": None if s.became.startswith("K") else s.evidence.quote})
 
 
-def case_view(w: Work) -> dict:
-    """cases/<case>.json: everything to read about one case, in the order it is read.
+def _passage(p: Passage) -> dict:
+    """``used`` is of a 3. An annotation has its text here: it is no document that could be looked up."""
+    own = {"title": p.title, "text": p.text} if p.source == "annotation" else {}
+    return filled({"place": p.place, "grade": p.answer.grade, "reason": p.answer.reason, "used": p.used if p.answer.grade == EXPLAINED else None,
+                   "causes": [_statement(s) for s in p.given], **own})
 
-        case        the question, y and y_hat as the LLM saw them, T0, the day the outcome was known
-        decision    the status, the reason and ``info``
-        causes      the causes of the case, with their developments
-        events      the events of the dataset in the window, and the development each became, or why none
-        statements  every cause step extract found, with its quote, and what became of it: the cause it is
-                    part of (K1), or over_limit
-        passages    what step extract read and graded 2 or 3, those with a cause first: the answer, the text
-        others      the other passages, by grade: their document only (shared/passages.py ``below``)
+
+def judge_row(w: Work) -> dict | None:
+    """judge.jsonl: what the LLM said of a case; None when it had no passage. What is empty is not written.
+
+        grades     the passages by grade
+        failed     how many calls on the case failed, of every step
+        passages   those with a grade of 2 or 3, by date: ``place`` (shared/passages.py ``at_place`` gives the text), grade, reason, and of a 3
+                   what came of it (``used``: cause | cause_missing | cause_quote_missing) and the causes it gave
+        others     grade (or "failed") -> the places of the others
+        events     an event of the dataset -> the development it became, or why none (event_link.py)
     """
-    order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
-    return {
-        "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "outcome_known_date": w.known},
-        "decision": {**w.case.decision(), **info(w)},
-        "causes": row(w)["causes"],
-        **({"events": [{**asdict(x), "became": w.linked.get(x.lead_id)} for x in w.events]} if w.events else {}),
-        "statements": [_shown(s) for s in w.found],
-        "passages": [p.shown() for p in sorted(filter(to_read, w.passages), key=lambda p: (order.index(p.used), p.date or ""))],
-        "others": below(w.passages),
-    }
+    if not w.passages:
+        return None
+    return filled({"case_id": w.case.case_id, "grades": by_grade(p.answer for p in w.passages), "failed": w.failed or None,
+                   "passages": [_passage(p) for p in sorted(filter(to_read, w.passages), key=lambda p: p.date or "")],
+                   "others": below(w.passages), "events": w.linked})
 
 
 def sections(state: State) -> dict:
+    """The stage's blocks of funnel.json: ``steps`` (the counts of the steps that had cases), ``result`` and ``llm`` (of the steps that asked)."""
     kept = [w.case for w in state.todo]
     causes = [c for case in kept for c in case.causes]
     targets = [t for case in kept for t in case.targets()]
+    idle = [name for name, of in (("develop", "cases"), ("link", "cases_with_events")) if not state.steps[name][of]]
+    calls = {"extract": state.extract_calls, "select": state.select_calls, "develop": state.develop_calls, "link": state.link_calls}
     return prune({
-        "steps": state.steps,
+        "steps": {name: {k: v for k, v in counts.items() if k not in IN_RESULT.get(name, ())} for name, counts in state.steps.items() if name not in idle},
         "result": {
             "with_causes": len(kept),
             "with_target": sum(bool(case.targets()) for case in kept),
@@ -94,13 +88,11 @@ def sections(state: State) -> dict:
             "targets": dict(Counter(t.origin for t in targets).most_common()),
             "causes_per_case": quartiles([len(case.causes) for case in kept]),
             "targets_per_case": quartiles([len(case.targets()) for case in kept]),
-            "sources_per_cause": quartiles([c.sources for c in causes]),
+            "sources_per_cause": quartiles([sources(c.evidence) for c in causes]),
         },
-        "llm": {"extract": state.extract_calls.report(), "select": state.select_calls.report(),
-                "develop": state.develop_calls.report(), "link": state.link_calls.report()},
+        "llm": {name: c.report() for name, c in calls.items() if any(c.counts.values())},
     })
 
 
 def write(state: State) -> StageResult:
-    works = {w.case.case_id: w for w in state.works}
-    return write_stage(state, (row(w) for w in state.works), lambda case: case_view(works[case.case_id]), sections(state))
+    return write_stage(state, map(row, state.works), sections(state), filter(None, map(judge_row, state.works)))

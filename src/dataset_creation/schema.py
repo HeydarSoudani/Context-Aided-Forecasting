@@ -44,7 +44,7 @@ KEPT, PENDING, EXCLUDED = "kept", "pending", "excluded"   # ``Case.status``
 UNFINISHED = ("waiting_for_llm", "judge_failed", "y_hat_not_confirmed", "not_checked_yet")
 
 #: The reason that is saved -> the exact ones it stands for; one that is not here is saved as it is. The exact one is in the
-#: counts of the steps (funnel.json), in judge.jsonl of stage reference for a case an LLM read, and in the case's file of the stages after it.
+#: counts of the steps (funnel.json), and in judge.jsonl of stage reference for a case an LLM read.
 MERGED = {
     "bad_question": ("no_question", "binary_answer_not_yes_no", "answer_not_in_options", "multi_answer_unparseable", "numeric_answer_unparseable",
                      "time_series_answer_unparseable", "no_resolution_date", "question_start_after_t1"),
@@ -162,7 +162,6 @@ class Cause:
     cause_id: str                  # "K1", the most important first
     text: str                      # one sentence, not a restatement of the outcome
     evidence: list[Evidence] = field(default_factory=list)
-    sources: int = 0               # documents that state it, the same sentence in several counted once
     explains_deviation: str = ""   # yes | no (it does not speak against y_hat; kept, to be told apart) | "" (the model left it out)
     after_t0: str = ""             # a day after T0 its text names: then it is no target
     reason: str = ""               # of that label (the LLM's; only to read)

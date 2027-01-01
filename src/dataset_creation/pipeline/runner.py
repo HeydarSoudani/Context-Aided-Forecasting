@@ -3,7 +3,7 @@
 ``questions`` and ``corpus`` run once over several datasets (``run_all(run)``); the others run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
-files to read by hand (one per case, cases/; of causes, relevance and release), and its counts and config in
+what an LLM said (judge.jsonl; of reference, causes and relevance), and its counts and config in
 funnel.json. What stage corpus stores for all datasets, the articles and their index, sits at the root of
 data_build/1_corpus/. With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).

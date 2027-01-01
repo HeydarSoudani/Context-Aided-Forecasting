@@ -25,7 +25,7 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 # The stages in run order, each with what it does: the one list of them (the command line's help and
 # ``--status`` print it). The order also numbers the stage folders of data_build/ (pipeline/paths.py).
 # Stage questions writes the cases (cases.jsonl); a later stage writes one row per case with what it decided
-# (<stage>.jsonl) and never the case again. A stage reads the cases of questions with the rows of the stages
+# (<stage>.jsonl, and files for those not kept) and never the case again. A stage reads the cases of questions with the rows of the stages
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved with the prices and forecasts that say what was expected, labelled, in our format",

@@ -24,10 +24,10 @@ def corpus(row: dict, own: dict[str, dict]) -> Iterator[dict]:
     the store has another number of articles for its days than when the stage ran."""
     if "info" not in row:
         return
-    left_out, counts = set(row["left_out"]), {day: store.n_articles(day) for day in (days_between(*row["days"]) if row["days"] else ())}
+    left_out, counts = set(row.get("left_out", ())), {day: store.n_articles(day) for day in (days_between(*row["days"]) if "days" in row else ())}
     n = sum(counts.values()) - len(left_out)
     if n != row["info"]["articles"]:
         raise RuntimeError(f"{row['case_id']}: {n:,} articles in the store, {row['info']['articles']:,} when stage release ran: run it again")
-    yield from (own[i] for i in row["own"])
+    yield from (own[i] for i in row.get("own", ()))
     for day in (d for d, k in counts.items() if k):
         yield from (article for article in iter_jsonl(store.text_file(day)) if article["id"] not in left_out)

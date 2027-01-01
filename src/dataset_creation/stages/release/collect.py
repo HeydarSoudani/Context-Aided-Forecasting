@@ -13,11 +13,11 @@ from utils.io import iter_jsonl
 
 
 def labelled(row: dict, corpus: set[str]) -> None:
-    """Raises when a document of a row of relevance.jsonl was not judged against each of its targets, or is not in the corpus of the case."""
+    """Raises when a document of a row of relevance.jsonl is not in the corpus of the case, or when the pairs are not as many as the documents,
+    each judged against one target or more, can make."""
     ids, targets, pairs = row["pool"], len(row["gold"]), row["info"]["pairs"]
-    expected = sum(map(len, row["judged"].values())) if "judged" in row else len(ids) * targets
-    if len(set(ids)) != len(ids) or pairs != expected:
-        raise RuntimeError(f"{row['case_id']}: {pairs} judged pairs, but {len(ids)} documents and {targets} targets make {expected}")
+    if len(set(ids)) != len(ids) or not len(ids) <= pairs <= len(ids) * targets:
+        raise RuntimeError(f"{row['case_id']}: {pairs} judged pairs, but {len(ids)} documents and {targets} targets make {len(ids)} to {len(ids) * targets}")
     missing = sorted(set(ids) - corpus)
     if missing:
         raise RuntimeError(f"{row['case_id']}: {len(missing)} judged documents are not in its corpus ({missing[:3]}): were the articles read again? "
@@ -50,9 +50,6 @@ def run(ctx) -> State:
             ids = {d.doc_id for d in documents}
             labelled(judged[case.case_id], ids)
             state.corpora[case.case_id] = corpus_of(case, documents, pool, days)
-            gold = set(case.gold_doc_ids)
-            state.shown.update((d.doc_id, ((pool.docs[d.doc_id].available if d.source == "own" else d.date) or "undated", d.title))
-                               for d in documents if d.source == "own" or d.doc_id in gold)
             several |= once & ids
             once |= ids
             kept.append(case)
@@ -65,5 +62,5 @@ def run(ctx) -> State:
         "without_target": sum(c.meta["relevance"]["pre_t0"] == "no_target" for c in kept),
         "documents": state.documents, "case_document_pairs": sum(len(c.own) + c.articles for c in corpora),
         "judged_case_document_pairs": sum(len(judged[c.case_id]["pool"]) for c in kept),
-        "days_before": ran_with["days_before"], "buffer_days": ran_with["buffer_days"], "progress": ctx.progress}
+        "days_before": ran_with["days_before"], "buffer_days": ran_with["buffer_days"]}
     return state

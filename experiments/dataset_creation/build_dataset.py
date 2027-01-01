@@ -24,8 +24,8 @@ after corpus can read fewer days than that stage ran with, never more. Of the us
 an LLM judges the best --top-k for a query (BM25), and the case's own documents; --search-space-reduction no: every article, and
 stage corpus builds no index.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
-(questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), what an LLM said (reference: judge.jsonl; causes and relevance: one file per case to read by hand,
-cases/, which release has too), and its counts and config (funnel.json); what stage corpus
+(questions: the cases, cases.jsonl; a later stage: one row per case, never the case again: the kept ones in <stage>.jsonl, from reference on
+the others in excluded.jsonl and pending.jsonl), what an LLM said (reference, causes, relevance: judge.jsonl), and its counts and config (funnel.json); what stage corpus
 stores for all datasets, the articles (news/) and their search index (search_index/), is at data_build/1_corpus/. With --limit N questions
 draws N new questions from Polymarket, and a stage per dataset takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.

@@ -1,34 +1,32 @@
-"""Stage relevance: what it writes about a case (its row of relevance.jsonl, and the case from it again; its
-file to read, cases/<case>.json), the blocks of funnel.json, and step write, in data_build/4_relevance/<dataset>/.
-The files are those of stage causes (stages/causes/report.py).
+"""Stage relevance: what it writes about a case (its row of relevance.jsonl, and the case from it again; what the LLM said of it,
+judge.jsonl), the blocks of funnel.json, and step write, in data_build/4_relevance/<dataset>/. The files are those of the stages
+around it (pipeline/state.py).
 """
 
 from collections import Counter
 
 from dataset_creation.shared.leads import EVENT, leads_of
 from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
-from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import NO_LABEL, ORIGINS, Case
+from dataset_creation.pipeline.state import by_grade, row_of, write_stage
+from dataset_creation.schema import NO_LABEL, ORIGINS, Case, Target, filled
 from dataset_creation.shared.passages import below, to_read
+from dataset_creation.stages.relevance.judge import REPORTED
 from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
 def row(w: Work) -> dict:
-    """relevance.jsonl: {"case_id", "status", "reason", "pool" (the documents judged), "judged" (target id -> those of
-    them judged against it; only when each target had its own, from a search), "gold" (target id -> its
-    gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}."""
-    pool = list(dict.fromkeys(p.doc_id for p in w.pairs))
-    judged = {t.target_id: list(dict.fromkeys(p.doc_id for p in w.pairs if p.target.target_id == t.target_id)) for t in w.case.targets()}
-    return {
-        "case_id": w.case.case_id, **w.case.decision(),
-        "pool": pool,
-        **({"judged": judged} if any(len(ids) < len(pool) for ids in judged.values()) else {}),
-        "gold": {t.target_id: w.gold(t.target_id) for t in w.case.targets()},
-        "copies": w.gold_copies,
-        "info": {"pre_t0": w.pre_t0, "coverage": w.coverage,
-                 "causes": {c.cause_id: w.evidence(c) for c in w.case.causes},
-                 "stated": any(t.origin == "stated" and w.gold(t.target_id) for t in w.case.targets()),
-                 "pairs": len(w.pairs), **({"failed": w.failed} if w.failed else {})}}
+    """relevance.jsonl: {"case_id", "pool" (the documents judged, against one target or more: which, is in judge.jsonl), "gold" (target id ->
+    its gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}; of a case that
+    is not kept the status and the reason too (``row_of``)."""
+    return row_of(
+        w.case, always=("pool", "gold"),
+        pool=list(dict.fromkeys(p.doc_id for p in w.pairs)),
+        gold={t.target_id: w.gold(t.target_id) for t in w.case.targets()},
+        copies=w.gold_copies,
+        info={"pre_t0": w.pre_t0, "coverage": w.coverage,
+              "causes": {c.cause_id: w.evidence(c) for c in w.case.causes},
+              "stated": any(t.origin == "stated" and w.gold(t.target_id) for t in w.case.targets()),
+              "pairs": len(w.pairs), **({"failed": w.failed} if w.failed else {})})
 
 
 def apply(case: Case, row: dict) -> None:
@@ -43,28 +41,33 @@ def apply(case: Case, row: dict) -> None:
     case.outcome_of(row)
     case.pre_t0_doc_ids = row["pool"]
     case.gold_doc_ids = list(dict.fromkeys(i for ids in gold.values() for i in ids))
-    case.gold_copies = row["copies"]
+    case.gold_copies = row.get("copies", {})
     case.meta["relevance"] = row["info"]
 
 
-def _shown(p: Pair) -> dict:
-    """A document as it was judged; of a long one the part its grade is of."""
-    return {"place": p.place, "doc_id": p.doc_id, "date": p.date, "source": p.source, "title": p.title, "copies": p.copies, "used": p.used or None,
-            "answer": p.answer.model_dump(), "text": p.text}
+def _passage(p: Pair) -> dict:
+    """A document as it was judged; of a long one the part its grade is of. ``used`` is of a 3: gold | quote_missing."""
+    return filled({"place": p.place, "grade": p.answer.grade, "quote": p.answer.quote, "used": p.used if p.answer.grade == REPORTED else None})
 
 
-def case_view(w: Work) -> dict:
-    """cases/<case>.json: the question and T0, the status and the reason, and per target its documents with a grade of 2 or 3, best first; the ``others``
-    are named by grade (shared/passages.py ``below``)."""
-    of_target = {t.target_id: [p for p in w.pairs if p.target.target_id == t.target_id] for t in w.case.targets()}
-    r = row(w)
-    return {
-        "case": {"case_id": w.case.case_id, "question": w.case.question, "t0": w.case.t0},
-        "decision": {**w.case.decision(), **r["info"]},
-        "targets": [{"target_id": t.target_id, "origin": t.origin, "text": t.text, "gold": r["gold"][t.target_id],
-                     "documents": [_shown(p) for p in sorted(filter(to_read, of_target[t.target_id]), key=lambda p: -p.answer.grade)],
-                     "others": below(of_target[t.target_id])}
-                    for t in w.case.targets()]}
+def _target(w: Work, t: Target) -> dict:
+    pairs = [p for p in w.pairs if p.target.target_id == t.target_id]
+    return filled({"target_id": t.target_id, "text": t.text,
+                   "passages": [_passage(p) for p in sorted(filter(to_read, pairs), key=lambda p: p.date or "")], "others": below(pairs)})
+
+
+def judge_row(w: Work) -> dict | None:
+    """judge.jsonl: what the LLM said of a case; None when nothing of it was judged. What is empty is not written.
+
+        grades    the pairs of a target and a document by grade
+        failed    how many of them were not judged: their calls failed
+        targets   per target its id and text, its documents with a grade of 2 or 3 (``passages``, by date: place, grade, quote, and of a 3 what
+                  came of it, ``used``) and the places of the ``others`` by grade
+    """
+    if not w.pairs:
+        return None
+    return filled({"case_id": w.case.case_id, "grades": by_grade(p.answer for p in w.pairs), "failed": w.failed or None,
+                   "targets": [_target(w, t) for t in w.case.targets()]})
 
 
 def cause_counts(kept: list[Work]) -> dict:
@@ -139,5 +142,4 @@ def sections(state: State) -> dict:
 
 
 def write(state: State) -> StageResult:
-    works = {w.case.case_id: w for w in state.works}
-    return write_stage(state, (row(w) for w in state.works), lambda case: case_view(works[case.case_id]), sections(state))
+    return write_stage(state, map(row, state.works), sections(state), filter(None, map(judge_row, state.works)))

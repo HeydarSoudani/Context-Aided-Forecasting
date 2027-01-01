@@ -22,6 +22,5 @@ class Corpus:
 class State(StageState):
     docs: dict[str, Doc]                                         # the dataset's documents
     corpora: dict[str, Corpus] = field(default_factory=dict)     # case_id -> its corpus; none of a case that waits
-    shown: dict[str, tuple[str, str]] = field(default_factory=dict)   # doc_id -> (date, title), of the own and the gold documents
     documents: int = 0                                           # of all corpora, each once
     of_several: int = 0                                          # ... those in the corpus of several cases

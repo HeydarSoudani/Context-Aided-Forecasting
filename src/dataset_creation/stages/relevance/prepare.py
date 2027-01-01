@@ -64,6 +64,5 @@ def run(ctx) -> State:
         "documents": {"own": judged["own"], "articles": judged["corpus"]}, "documents_per_case": quartiles(per_case), "copies_left_out": n_copies,
         "cases_without_document": per_case.count(0),
         "targets": sum(len(w.case.targets()) for w in state.works),
-        "passages": sum(len(w.pairs) for w in state.works),   # each with a target: the calls at most
-        "progress": ctx.progress}
+        "passages": sum(len(w.pairs) for w in state.works)}   # each with a target: the calls at most
     return state

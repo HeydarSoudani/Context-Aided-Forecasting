@@ -6,18 +6,8 @@ from dataclasses import dataclass, field
 from dataset_creation.shared.leads import Lead
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.pipeline.state import StageState
-from dataset_creation.schema import Case, Evidence
-from dataset_creation.stages.causes.contract import Miss, Passage
-
-
-@dataclass
-class Statement:
-    """What one passage gives as a cause (step extract), with its quote."""
-
-    text: str
-    evidence: Evidence
-    same: list["Statement"] = field(default_factory=list)   # step select, of a case with many: those found the same before the last call
-    became: str = ""                     # the id of its cause (K1; step select), else over_limit
+from dataset_creation.schema import Case
+from dataset_creation.stages.causes.contract import Miss, Passage, Statement
 
 
 def as_id(name: str | None) -> str:
@@ -56,6 +46,6 @@ class State(StageState):
         return [w for w in self.works if not w.done]
 
     def leave(self, w: Work, reason: str) -> None:
-        """The case leaves Task 2; for ``judge_failed`` when calls on it failed, as they may be why."""
-        self.exclude(w.case, "judge_failed" if w.failed else reason)
+        """The case leaves Task 2."""
+        self.exclude(w.case, reason)
         w.done = True

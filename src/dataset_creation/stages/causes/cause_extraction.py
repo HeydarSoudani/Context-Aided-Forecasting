@@ -16,12 +16,13 @@ ahead to it, and those of the other datasets are from the day it was known on (p
 
 The grade is there to find the causes: without it the same model found 44 statements in place of 63 on the
 dev sample. The answer of a 3 has up to ``max_causes`` causes: the sentence that gives it as a reason (``quote``) and what
-happened (``cause``). Then, without an LLM (``settle``): a cause whose quote is not in the passage is dropped and
-counted (``bad_quotes``; the passage is ``cause_quote_missing`` when none is left), of the others the first
-``max_causes`` are kept (``over_limit``: how many were not), and a 3 that names no cause is ``cause_missing``.
+happened (``cause``). Then, without an LLM (``settle``): a cause whose quote is not in the passage is dropped
+(``quote_missing``; the passage is ``cause_quote_missing`` when none is left), of the others the first
+``max_causes`` are kept (the rest: ``over_limit``), and a 3 that names no cause is ``cause_missing``.
 
 A case with no passage about the outcome leaves Task 2 as ``no_outcome_passage``, one without a cause
-as ``no_stated_cause``.
+as ``no_stated_cause``; either as ``judge_failed`` when the calls on more than a few of its passages failed
+(pipeline/state.py ``too_many_failed``), as they may be why.
 """
 
 from collections import Counter
@@ -32,7 +33,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from dataset_creation.pipeline import prompts
-from dataset_creation.pipeline.state import by_grade
+from dataset_creation.pipeline.state import by_grade, too_many_failed
 from dataset_creation.schema import Evidence
 from dataset_creation.stages.causes.work import State, Statement, Work
 
@@ -62,12 +63,13 @@ def settle(w: Work, limit: int) -> None:
         elif a.grade < EXPLAINED:
             p.used = "hint" if a.grade == HINT else "outcome"
         else:
-            given = [r for r in a.causes if r.cause.strip()]
-            valid = [r for r in given if p.has(r.quote)]
-            kept = valid[:limit]
-            p.bad_quotes, p.over_limit = len(given) - len(valid), len(valid) - len(kept)
-            p.used = "cause" if kept else "cause_quote_missing" if given else "cause_missing"
-            w.found += [Statement(r.cause.strip(), Evidence(p.doc_id, r.quote.strip(), p.date)) for r in kept]
+            p.given = [Statement(r.cause.strip(), Evidence(p.doc_id, (r.quote or "").strip(), p.date), became="" if p.has(r.quote) else "quote_missing")
+                       for r in a.causes if r.cause.strip()]
+            valid = [s for s in p.given if not s.became]
+            for s in valid[limit:]:
+                s.became = "over_limit"
+            p.used = "cause" if valid else "cause_quote_missing" if p.given else "cause_missing"
+            w.found += valid[:limit]
 
 
 def run(state: State) -> None:
@@ -83,12 +85,12 @@ def run(state: State) -> None:
         settle(w, limit)
         if not w.found:
             reported = any(p.used in ("outcome", "hint", "cause_missing", "cause_quote_missing") for p in w.passages)
-            state.leave(w, "no_stated_cause" if reported else "no_outcome_passage")
+            state.leave(w, "judge_failed" if too_many_failed(w.failed, len(w.passages)) else "no_stated_cause" if reported else "no_outcome_passage")
     state.steps["extract"] = {
         "passages": len(todo),
         "grades": by_grade(p.answer for _, p in todo),
         "used": dict(Counter(p.used or "not_about_outcome" for _, p in todo).most_common()),
         "causes": sum(len(w.found) for w in state.works),
-        "left_out_quote_missing": sum(p.bad_quotes for _, p in todo),
-        "left_out_over_limit": sum(p.over_limit for _, p in todo),
+        "left_out_quote_missing": sum(p.dropped("quote_missing") for _, p in todo),
+        "left_out_over_limit": sum(p.dropped("over_limit") for _, p in todo),
         "cases_with_cause": len(state.todo)}
