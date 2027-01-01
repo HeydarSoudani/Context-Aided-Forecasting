@@ -1,4 +1,4 @@
-"""What a stage leaves to read by hand: one file per case (cases/), or a sample (stage articles).
+"""What a stage leaves to read by hand: one file per case (cases/; causes, relevance, corpus), or a sample (stage articles).
 
 ``write_case_files``: cases/<case>.json, one per case the stage has something to say about beside its row. Which to read first:
 the kept ones are those with ``status: kept`` in its rows.

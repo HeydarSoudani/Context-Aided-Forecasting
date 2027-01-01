@@ -28,7 +28,6 @@ from statistics import quantiles
 
 from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.registry import NO_CASES, writers_before
-from dataset_creation.schema import KEPT
 from utils.paths import BUILD_ROOT
 from utils.io import file_signature, iter_jsonl, read_json, write_readable
 
@@ -98,10 +97,9 @@ def cases_signature(paths: DatasetPaths) -> str:
     for path in (paths.stage_file("questions"), paths.docs_file("questions")):
         h.update(path.read_bytes() if path.is_file() else b"-")
         h.update(b"\x1e")
-    rows = paths.stage_file("reference")
+    rows = paths.stage_file("reference")   # the kept cases only
     for row in iter_jsonl(rows) if rows.is_file() else ():
-        if row["status"] == KEPT:
-            h.update(f"{row['case_id']}\t{row['t0']}\t{row['known']}\n".encode())
+        h.update(f"{row['case_id']}\t{row['t0']}\t{row['outcome_known_date']}\n".encode())
     return h.hexdigest()[:12]
 
 

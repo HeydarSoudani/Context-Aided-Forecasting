@@ -1,6 +1,6 @@
 """Stage human, step sample: which items people check, and what they see of each.
 
-The files to read of the earlier stages (cases/<case>.json) hold what the LLM saw and answered. An item is made of
+The files of the earlier stages (cases/<case>.json of causes and relevance, judge.jsonl of reference) hold what the LLM saw and answered. An item is made of
 them once, whole, and kept in human.jsonl: it does not change when an earlier stage runs again.
 """
 
@@ -76,7 +76,9 @@ class Sources:
 
     def __init__(self, ctx):
         self.ctx, self._lookup = ctx, None
-        self.y_hats = {r["case_id"]: r["y_hat"] for r in rows(ctx.paths.stage_file("reference")) if r.get("y_hat")}
+        # what its row leaves out (stages/reference/report.py ``row``): a date that is T0, and an empty quote
+        self.y_hats = {r["case_id"]: {"date": r.get("t0"), "quote": "", **r["y_hat"]} for r in ctx.paths.rows("reference") if r.get("y_hat")}
+        self.judged = {r["case_id"]: r.get("passages", []) for r in rows(ctx.paths.judge_file("reference"))}
 
     def folder(self, stage: str) -> list[Path]:
         return sorted(self.ctx.paths.cases_dir(stage).glob("*.json"))
@@ -180,16 +182,20 @@ def case_item(src: Sources, path: Path, _stratum: str) -> tuple[dict, dict]:
         texts[p["doc_id"]] = (p["title"], "\n".join(filter(None, (texts.get(p["doc_id"], ("", ""))[1], p["text"]))))
 
     def expectation(e: dict) -> dict:
-        """The quote of y_hat, or, when the judge of stage reference read it (no quote), the passage it read."""
-        read = [] if e["quote"] else src.of("reference", case["case_id"]).get("passages", [])
-        p = next((p for p in read if at_place(p["place"], lambda _: "")[0] == e["doc_id"] and p["answer"]["used"] == "statement"), None)
-        return quote(e) if p is None else {"date": e["date"], "title": p["title"], "before": "", "quote": "", "after": p["text"]}
+        """The quote of y_hat; of a market without one, its price; when the judge of stage reference read it, the passage it read."""
+        if e["quote"]:
+            return quote(e)
+        if e["kind"] == "market":
+            return {"date": e["date"], "title": "", "before": "", "quote": f"{e['doc_id']}, {e['date']}: {e['value']} {e['support']:.3f}", "after": ""}
+        place = next((p["place"] for p in src.judged.get(case["case_id"], []) if p.get("used") == "statement" and at_place(p["place"], lambda _: "")[0] == e["doc_id"]), e["doc_id"])
+        p = src.passage(place, "reference")
+        return {"date": e["date"], "title": p["title"], "before": "", "quote": "", "after": p["text"]}
 
     def quote(e: dict) -> dict:
         return {"date": e["date"], **around(e["quote"], *(texts.get(e["doc_id"]) or src.document(e["doc_id"])))}
     causes = sorted(view["causes"], key=lambda c: digest(case["case_id"], c["text"]))
     shown = {"case_id": case["case_id"], "question": case["question"], "outcome": case["happened"], "expected": case["expected"],
-             "expected_from": case["expected_from"], "t0": case["t0"], "known": case["known"], "evidence": expectation(src.y_hats[case["case_id"]]),
+             "expected_from": case["expected_from"], "t0": case["t0"], "outcome_known_date": case["outcome_known_date"], "evidence": expectation(src.y_hats[case["case_id"]]),
              "causes": [{"id": c["cause_id"], "text": c["text"], "evidence": [quote(e) for e in c["evidence"]],
                          "developments": [{"id": d["development_id"], "text": d["text"]} for d in c["developments"]]} for c in causes]}
     return shown, {"explains_deviation": {c["cause_id"]: c["explains_deviation"] for c in causes}}

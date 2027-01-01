@@ -56,7 +56,7 @@ class Expectation:
     #                                (step select puts it in the form and unit of y)
     doc_id: str
     kind: str                      # market (its price) | forecast (a published or stated one) | statement (of the judge)
-    quote: str = ""                # of a record; empty for a statement of the judge, which gives none
+    quote: str = ""                # of a record whose numbers are not in the case; empty for a market that is the question itself, and for a statement of the judge
     probability: float | None = None     # the probability the source gives the value
     y_probability: float | None = None   # and the one it gives y, when it prices every answer
     wrong: bool | None = None      # set by the rules when comparing the value with y is not enough (a
@@ -71,7 +71,7 @@ class Found:
     records: bool = False          # True: each is what was expected from its day until the next one (a market's favourite, a published
     #                                forecast); False: statements of single documents, which count together (the judge's)
     reason: str | None = None      # why it is impossible
-    info: dict = field(default_factory=dict)   # what the rules looked at, for the reader of the case's file (``rules``); of the judge: ``judge``
+    info: dict = field(default_factory=dict)   # of the judge: its documents, passages and grades (report.py ``judge_row``); of the rules: what they looked at, in no file
     known: str | None = None       # the day the outcome became known, when the rules saw that it was before ``Hooks.known``
 
     def __post_init__(self):

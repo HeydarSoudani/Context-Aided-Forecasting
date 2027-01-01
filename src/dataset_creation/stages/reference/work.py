@@ -16,7 +16,6 @@ class Work:
     framing: tuple[str, list[str]]   # the (answer_type, options) y and y_hat are compared in
     y: str                           # y in that form
     known: str                       # the day the outcome became known
-    rules: Found | None = None       # step rules: what the dataset's rules said (kept when the judge takes the case over)
     found: Found | None = None       # step rules, then the LLM steps: found, impossible or open
     part: str = "rules"              # which of them said so: rules or judge
     asked: tuple[str, str] | None = None   # step rules, of a case that needs an LLM: (the question, the answer form)
@@ -24,12 +23,12 @@ class Work:
     earlier: dict | None = None      # ... that row, whether or not it is kept: ``saved`` when its news is not here now
     held: bool = False               # ... it is over --limit: no LLM is asked about it in this run
     llm: str | None = None           # the model that worked on it in this run
-    documents: dict | None = None    # step passages: the days and the number of the documents the judge reads
-    file: dict | None = None         # step select: the case's file of that run (``saved``): its timeline, passages and the judge's findings
+    documents: dict | None = None    # step passages: the number of the documents the judge reads
+    judged: dict | None = None       # step select: what the judge said in that run (``saved``): the case's row of judge.jsonl
     judge: Found | None = None       # step judge: what it found for the case, also when the rules found it
     day: object = None               # step select: the ``select.Day`` of T0
     days: list = field(default_factory=list)   # and the timeline of the prevailing expectation
-    measure: dict = field(default_factory=dict)   # ... Dr-CiK, when the judge ran: its ``votes`` and ``vs_rules`` (select.py)
+    vs_rules: str | None = None      # ... Dr-CiK, when the judge ran: do its statements give the expectation of the rules (select.py)?
     unit: float = 1.0                # the unit a numeric y is in (1,000: "142" stands for 142,000)
 
     @property

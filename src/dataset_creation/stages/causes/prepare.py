@@ -39,7 +39,7 @@ def run(ctx, hooks: Hooks) -> State:
                   *(LLMCalls(ctx, llm | (cfg.get(f"{step}_llm") or {}), cache_of=extract) for step in ("select", "develop", "link")))
     bar, pool = console.step_bar(len(state.eligible), "the documents after the outcome", unit="case"), open_pool(ctx)
     for case in state.eligible:
-        known = case.meta["reference"]["known"]
+        known = case.meta["reference"]["outcome_known_date"]
         documents = hooks.documents(case, pool.docs)
         if documents is None:
             documents = pool.documents(case, known, shift(known, int(cfg["days_after"])), outcome=True)

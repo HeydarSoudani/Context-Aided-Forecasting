@@ -3,7 +3,7 @@
 ``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the others run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
-files to read by hand (one per case, cases/; not of questions), and its counts and config in
+files to read by hand (one per case, cases/; of causes, relevance and corpus), and its counts and config in
 funnel.json. Stage articles writes nothing per case: its coverage, funnel and sample sit at the root of
 data_build/2_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).

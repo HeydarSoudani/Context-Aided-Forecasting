@@ -48,8 +48,8 @@ def run(ctx, hooks: Hooks) -> State:
 
 def rules(state: State) -> None:
     for w in state.todo:
-        w.rules = w.found = state.hooks.rules(w.case, state.cfg, state.docs)
-        w.known = min(w.known, w.rules.known or w.known)
+        w.found = state.hooks.rules(w.case, state.cfg, state.docs)
+        w.known = min(w.known, w.found.known or w.known)
     need_llm(state)
     state.steps["rules"] = {**report.tally(w.found for w in state.todo), "need_an_llm": sum(w.asked is not None for w in state.todo),
                             "of_them_kept_from_before": sum(w.saved is not None for w in state.todo)}
@@ -67,7 +67,7 @@ def need_llm(state: State) -> None:
             continue
         w.held = w.case.case_id in ctx.on_hold
         row = rows.get(w.case.case_id)
-        if row and row.get("llm") and (row["y"], row["known"]) == (w.y, w.known):
+        if row and row.get("llm") and (report.y_of(w.case, row), row.get("outcome_known_date")) == (w.y, w.known):
             w.earlier = row
             if model is None or w.held or (row["llm"] != model and not unfinished(row)):
                 w.saved = row

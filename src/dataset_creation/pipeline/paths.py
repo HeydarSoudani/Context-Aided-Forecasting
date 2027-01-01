@@ -9,8 +9,11 @@ to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 from dataset_creation.registry import DATASETS, SOURCES, STAGES
+from dataset_creation.schema import EXCLUDED, KEPT, PENDING
+from utils.io import iter_jsonl
 from utils.paths import BUILD_ROOT
 
 
@@ -57,8 +60,21 @@ class DatasetPaths:
 
     def stage_file(self, stage: str) -> Path:
         """What a stage wrote per case: the cases themselves for questions (cases.jsonl), for a later stage
-        one row per case with what it decided (<stage>.jsonl: 1_reference/<dataset>/reference.jsonl)."""
+        one row per case with what it decided (<stage>.jsonl: 1_reference/<dataset>/reference.jsonl; ``row_files``)."""
         return self.stage_dir(stage) / ("cases.jsonl" if stage == "questions" else f"{stage}.jsonl")
+
+    def row_files(self, stage: str) -> dict[str, Path]:
+        """Of a stage that writes rows: status -> the file of the rows with it. Stage reference has one per status: reference.jsonl
+        holds the kept cases only. The other stages have all rows in their one file (KEPT), with the status in the row."""
+        own = self.stage_file(stage)
+        return {EXCLUDED: own.with_name("excluded.jsonl"), PENDING: own.with_name("pending.jsonl"), KEPT: own} if stage == "reference" else {KEPT: own}
+
+    def rows(self, stage: str) -> Iterator[dict]:
+        """The rows a stage wrote, of all its files, each with its ``status`` when it is not kept. None when it has not run."""
+        for status, file in self.row_files(stage).items():
+            if file.is_file():
+                for row in iter_jsonl(file):
+                    yield row if status == KEPT else {"status": status, **row}
 
     def funnel_file(self, stage: str) -> Path:
         """The stage's counts, metrics and config for this dataset."""
@@ -72,6 +88,10 @@ class DatasetPaths:
     def cases_dir(self, stage: str) -> Path:
         """One file per case, to read by hand (``<case_name>.json``), of a stage that writes them."""
         return self.stage_dir(stage) / "cases"
+
+    def judge_file(self, stage: str) -> Path:
+        """What the LLM of stage reference said, one row per case it read."""
+        return self.stage_dir(stage) / "judge.jsonl"
 
     def llm_cache(self, stage: str) -> Path:
         """The cache of the stage's LLM calls (pipeline/llm_calls.py): not a result."""

@@ -47,7 +47,7 @@ class Plan:
 
     def spans(self, case: Case) -> tuple[tuple[str, str], tuple[str, str]]:
         """The first and the last day of its corpus (stage relevance), and of what stage causes reads."""
-        return before_t0(case.t0, self.days.before, self.buffer), self.days.after_outcome(case.meta["reference"]["known"])
+        return before_t0(case.t0, self.days.before, self.buffer), self.days.after_outcome(case.meta["reference"]["outcome_known_date"])
 
     def news_days(self, dataset: str) -> set[str]:
         """The forecast-news days of its cases. None for a dataset without news."""

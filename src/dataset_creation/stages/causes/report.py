@@ -67,7 +67,7 @@ def case_view(w: Work) -> dict:
     """
     order = ("cause", "hint", "cause_missing", "cause_quote_missing", "outcome", "failed", "")
     return {
-        "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "known": w.known},
+        "case": {"case_id": w.case.case_id, **asdict(w.miss), "t0": w.case.t0, "outcome_known_date": w.known},
         "decision": {**w.case.decision(), **info(w)},
         "causes": row(w)["causes"],
         **({"events": [{**asdict(x), "became": w.linked.get(x.lead_id)} for x in w.events]} if w.events else {}),

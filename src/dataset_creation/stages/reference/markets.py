@@ -63,16 +63,17 @@ def quote(source: str, day: str, prices: dict[str, float], most: int | None = 4)
     return f"{source}, {day}: " + ", ".join(f"{o} {p:.3f}" for o, p in top[:most])
 
 
-def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, doc_id: str, source: str, **info) -> Found:
+def from_prices(prices: dict[str, list], y: str, last: str, *, strict: bool = False, doc_id: str, source: str | None = None, **info) -> Found:
     """The favourite of each day up to ``last``; it is wrong when it is not ``y``. A day whose favourite is not
-    ``CLEAR`` has none; ``strict``: nor has one whose favourite is not ``certain`` (events with many outcomes)."""
+    ``CLEAR`` has none; ``strict``: nor has one whose favourite is not ``certain`` (events with many outcomes). ``source``: how
+    the quote names the market; without it there is none."""
     view = [(d, f if p > CLEAR else None, p, listed) for d, f, p, listed in timeline(prices, last)]
     if strict:
         view = [(d, f if certain(listed, p) else None, p, listed) for d, f, p, listed in view]
     if not view:
         return impossible("market_opened_too_late", **info)
     return found([Expectation(date=d, value=favourite, doc_id=doc_id, kind="market",
-                              quote=quote(source, d, listed), probability=round(price, 4), y_probability=listed.get(y, 0.0),
+                              quote=quote(source, d, listed) if source else "", probability=round(price, 4), y_probability=listed.get(y, 0.0),
                               wrong=favourite is not None and favourite != y)
                   for d, favourite, price, listed in view], records=True, **info)
 
@@ -83,20 +84,21 @@ def known_of(prices: dict[str, list], y: str, closed: str) -> str:
 
 
 def rules_of(case: Case, cfg: dict, known: str, strict: bool) -> Found:
-    """The rules of a case that is a market itself: its clear favourite of each day, up to ``min_gap_days`` before ``known``."""
+    """The rules of a case that is a market itself: its clear favourite of each day, up to ``min_gap_days`` before ``known``.
+    Without a quote: the prices are in the case."""
     market = case.meta["market"]
     info = {"market": market["slug"]}
     if not market["prices"]:
         return impossible("no_market_prices", **info)
     return from_prices(market["prices"], case.answer, shift(known, -int(cfg["min_gap_days"])), strict=strict,
-                       doc_id=f"polymarket/{market['slug']}", source=f"Polymarket ({market['slug']})", **info)
+                       doc_id=f"polymarket/{market['slug']}", **info)
 
 
 def missed(prices: dict[str, list], y: str, closed: str, cfg: dict, strict: bool) -> tuple["select.Day | None", list, str | None]:
     """(the day step select will take as T0 of a market, its days, or why there is none: ``select.pick``). ``cfg``: the
     options of stage reference."""
     known = known_of(prices, y, closed)
-    seen = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), strict=strict, doc_id="", source="")
+    seen = from_prices(prices, y, shift(known, -int(cfg["min_gap_days"])), strict=strict, doc_id="")
     if seen.status != FOUND:
         return None, [], seen.reason
     return select.pick(seen, y, y, "mcq", list(prices), known, cfg, earliest=shift(known, -int(cfg["days_before"])))

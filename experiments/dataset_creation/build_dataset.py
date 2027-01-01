@@ -18,8 +18,8 @@ data_build/ has one folder per stage, numbered in run order (0_questions, 1_refe
 after articles can read fewer days than that stage ran with, never more. A stage reads every
 usable article of its days (by date only, no topic and no maximum): fewer days, fewer documents and LLM calls.
 Every stage writes there, per dataset, in data_build/<n>_<stage>/<dataset>/: what it decided per case
-(questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), from
-reference on one file per case to read by hand (cases/), and its counts and config (funnel.json); stage articles,
+(questions: the cases, cases.jsonl; a later stage: one row per case, <stage>.jsonl, never the case again), what an LLM said (reference: judge.jsonl; causes and relevance: one file per case to read by hand,
+cases/, which corpus has too), and its counts and config (funnel.json); stage articles,
 which changes no case, writes these once for all datasets at data_build/2_articles/. With --limit N questions
 draws N new questions from Polymarket, and a stage per dataset takes the next N cases it has not done yet and adds them to its files.
 See experiments/dataset_creation/README.md.
@@ -134,13 +134,15 @@ if __name__ == "__main__":
 # ============================================================================
 
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
-#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 10   # then the stages reference and articles again
+#   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 100   # then the stages reference and articles again
 
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket    --llm-backend none   # rules decide every case
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset forecast_dojo --llm-backend none   # rules decide every case
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik         --llm-backend none   # every case waits for the LLM; no news download
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform        --llm-backend none   # rules, the others wait for the LLM; downloads news
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --llm-backend none   # rules, the others wait for the LLM; downloads news
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --llm-backend none   # every case waits for the LLM; downloads news
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10 --llm-backend api   # the rules, then the LLM for the cases they leave open (paid)
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10 --llm-backend none   # rules only; the others wait for the LLM
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --limit 1
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform --limit 1
-#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik --limit 1
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all --limit 0 --quiet --llm-backend none
 
 #   python experiments/dataset_creation/build_dataset.py --stage articles --days-before 30 --days-after 30

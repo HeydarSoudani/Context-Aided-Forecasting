@@ -193,7 +193,7 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 | 6 | select | T0 and ŷ, the same way for every source (see below) | `stages/reference/select.py` |
 | 7 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
 | 8 | confirm | a ŷ the judge found counts once a person has confirmed it (see below; not for Dr-CiK) | `stages/reference/confirm.py` |
-| 9 | write | `reference.jsonl` (one row per case: what the stage decided), `cases/<case>.json` (one file per case, to read: the decision, the timeline, the passages the judge reads and its answers), the funnel (counts by step); see the files below | `stages/reference/report.py` |
+| 9 | write | `reference.jsonl` (the kept cases), `excluded.jsonl` and `pending.jsonl` (the others, with the reason), `judge.jsonl` when an LLM read cases (one row per case it read: what it said), the funnel (counts); see the files below | `stages/reference/report.py` |
 
 #### One chain, one decision
 
@@ -234,7 +234,7 @@ The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 
 - **A passage** is a document of the case, its own or an article, dated in the days the judge reads: all of them. The whole text is read; one of more than 12,000 characters in parts, split between paragraphs (`shared/passages.py`). Of the copies of one article the earliest is read.
 - **After the answer**, without an LLM: only a grade 3 is used. `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); one that is missing or cannot be put in it ("spring 2025" for a day) is dropped (`value_not_usable`). A document has one say, whatever its parts say (`same_document`). The statements then go to step select like any other expectation. The judge does not move the day the outcome was known: when that day is too late, the person who confirms ŷ has to see it.
 
-- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge` of the case's file). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
+- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
 
 Files, in `data_build/1_reference/<dataset>/`:
 
@@ -242,16 +242,18 @@ Each thing is written once.
 
 | File | One per | Content |
 |---|---|---|
-| `reference.jsonl` | case the stage worked on (a row) | what the stage decided, and nothing the case already holds (`0_questions/<dataset>/cases.jsonl`) or only a reader needs: `status` and `reason`, `y` (in the form ŷ is compared in), `known` (the day the outcome was known), `t0`, `y_hat` and `llm` (the model that worked on the case, or null). `y_hat` has `value`, `kind` (`market`, `forecast` or `statement`), `support` (the price, or the share of the documents; null for a forecast without a probability), `statements` (how many documents say it; only of statements), `date`, `doc_id` and `quote` (empty when the judge found it) |
-| `cases/<case>.json` | case of `reference.jsonl` that is decided (a file); none while it waits for an LLM | everything to read about the case, in the order of the steps: `case` (question, options, T1, y, the day the outcome was known), `decision` (as its row, and `exact_reason` when the saved reason stands for several), `rules` (found, impossible or open, the reason, how many expectations of which kinds, what they looked at), `judge` (the question and the answer form, written once, its grades and statements, and for a case of the rules `vs_rules`), `timeline` (the prevailing expectation day by day: date, value, support, wrong), `documents` (the days and the number of the documents the judge reads) and, once the judge ran, `passages`, those with a grade of 2 or 3, by date: the document, the judge's `answer` (`reason`, `grade`, `value`, the value in the question's form `value_used`, and what came of it, `used`: `statement`, `hint`, `value_not_usable`, `same_document`) and the text; the `others` are named by grade, without their text. The file's name is the case id without the dataset, a long hex run cut to 12 (`paths.case_name`) |
-| `funnel.json` | | `run` (when, the input, the version of the articles, the progress), `cases` and `task2` (in, out, pending and excluded by reason), `steps` (the counts of each step, as the run prints them, each with the cases it took out by the exact reason), `result` (the cases with a ŷ: by kind, days from T0 to T1, support), `llm` (calls and tokens), `config` |
+| `reference.jsonl` | kept case (a row) | what the stage decided: `outcome_known_date` (the day the outcome became known: T1, or before it), `t0`, `y_hat` and `llm` (the model that worked on the case). `y_hat` has `value`, `kind` (`market`, `forecast` or `statement`), `doc_id`, `support` (the price, or the share of the documents; none for a forecast without a probability) and `statements` (how many documents say it; only of statements). What is empty is not written, nor what the case already holds (`0_questions/<dataset>/cases.jsonl`): `y` is there only when the form ŷ is compared in is not the case's `answer` (Dr-CiK: a direction), `date` of `y_hat` only when it is not T0, and `quote` only for a record whose numbers are not in the case (not for Polymarket and Forecast-Dojo, whose prices are there, nor when the judge found ŷ) |
+| `excluded.jsonl` | case that is out for good (a row); no file when there is none | `reason` (see below), `outcome_known_date` and, when there are any, the other fields of `reference.jsonl` |
+| `pending.jsonl` | case that waits for an LLM or a person (a row); no file when there is none | the same |
+| `judge.jsonl` | case an LLM read (a row); no file when it read none | what the LLM said: `grades` (the case's documents by their best grade), `failed` (passages not read), `passages`, those with a grade of 2 or 3, by date: `place` (the document, and which part of a long one), `grade`, the judge's `reason` and, of a 3, `value`, `value_used` (its form in the question, when that is another one) and `used` (what came of it: `statement`, `value_not_usable`, `same_document`); for a case of the rules `vs_rules`; `exact_reason` when the saved reason stands for several. The texts are not repeated: they are in the documents and the articles, and for a ŷ a person confirms in `y_hat_checks` |
+| `funnel.json` | | `run` (when, the input, the progress), `cases` and `task2` (in, out, pending and excluded by reason), `steps` (the counts of the steps that took cases out, by the exact reason, or read them with an LLM), `result` (the cases with a ŷ: by kind, days from T0 to T1, support), `llm` (calls and tokens), `config` |
 | `llm_cache.jsonl` | LLM call (a row) | the cache of the calls, so that a rerun pays for nothing twice; not a result |
 
-The log says the same as `steps` of the funnel: after each step, its counts, one per line. What happened to one case is not printed; it is in the case's file.
+The log has the counts of every step, one per line. What happened to one case is not printed; it is in its rows.
 
 The stages after `reference` read the cases of `questions` with these rows laid over them (`apply` of `stages/reference/report.py`).
 
-A case that is not kept has one of these reasons. The exact reason is in the case's file and in the counts of the steps.
+A case that is not kept has one of these reasons. The exact reason is in the counts of the steps and, for a case an LLM read, in `judge.jsonl`.
 
 | Status | Reason (`reference/...`) | Exact reasons it stands for |
 |---|---|---|
@@ -388,14 +390,16 @@ What is empty is not written in `cases.jsonl` and `documents.jsonl`: a missing k
 
 `data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_reference`, `2_articles`, `3_causes`, `4_relevance`, `5_corpus`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the manifest and the coverage in `2_articles/`). The articles themselves are in `data_build/forecast_news/`, for all stages. Stage `articles` writes no cases: its dataset folders hold only the documents whose text it recovered, the few cases it takes out of Task 2 are in `excluded.jsonl`, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `causes`, reads the cases as `reference` left them.
 
-Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`: `1_reference/<dataset>/reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts), `articles` (news, withheld text) and the judge of `reference` (news).
+Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`; `reference` has its excluded and pending cases in `excluded.jsonl` and `pending.jsonl`, and only the kept ones in `reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts), `articles` (news, withheld text) and the judge of `reference` (news).
 
 | File | Content |
 |---|---|
 | `cases.jsonl` | stage `questions`: one `Case` per line (`src/dataset_creation/schema.py`) |
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
+| `excluded.jsonl`, `pending.jsonl` | `reference` only: the rows of the cases that are not kept, with the reason (`<stage>.jsonl` then has the kept ones only); no file without a row |
 | `documents.jsonl` | one `Doc` per line, of `questions`; of `corpus`, one row per document in the format of an article |
-| `cases/<case>.json` | `reference`, `causes`, `relevance` and `corpus`: one file per case, to read by hand |
+| `judge.jsonl` | `reference` only, when an LLM read cases: what it said, one row per case |
+| `cases/<case>.json` | `causes`, `relevance` and `corpus`: one file per case, to read by hand |
 | `sample.jsonl` | `articles` only: 50 cases with their articles, drawn with a fixed seed (`report.sample_size`, `report.seed`) |
 | `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `articles`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
 
@@ -449,8 +453,8 @@ data_raw/forecast_dojo/daily_prices.jsonl    the daily prices of its events
 data_raw/polymarket/                        the events per day, the prices looked at, and drawn.jsonl: the questions drawn so far
 data_raw/corpora/forecast-news/             the downloaded days of the external corpus
 data_build/0_questions/<dataset>/           cases.jsonl, documents.jsonl, funnel.json
-data_build/1_reference/<dataset>/           reference.jsonl (one row per case), cases/<case>.json (one file per case,
-                                            to read), funnel.json, llm_cache.jsonl
+data_build/1_reference/<dataset>/           reference.jsonl (the kept cases), excluded.jsonl, pending.jsonl, funnel.json; when an LLM read cases
+                                            also judge.jsonl (what it said) and llm_cache.jsonl
 data_build/forecast_news/<YYYY-MM>/         the usable articles, two files per day (<day>.jsonl, <day>.index.jsonl)
 data_build/2_articles/manifest.json         the days, the versions, the counts (+ excluded.jsonl)
 data_build/2_articles/<dataset>/            documents.jsonl: the own documents whose text was recovered

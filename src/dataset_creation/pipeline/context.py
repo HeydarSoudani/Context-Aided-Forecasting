@@ -2,7 +2,7 @@
 
 Stage questions writes the cases (cases.jsonl). A later stage never writes
 a case again: it writes one row per case it worked on, with what it decided (<stage>.jsonl,
-``write_rows``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
+``write_rows``; stage reference those of its excluded and pending cases in files of their own, ``paths.row_files``), and ``read_input`` gives the next stage the cases of questions with those rows laid over
 them (``apply(case, row)`` of the stage that wrote them). A case that cannot continue to Task 2, or not yet, is
 marked with ``exclude`` (``Case.status``: excluded or pending) and stays a Task-1 case; the next stage works on
 ``eligible`` cases only. When a stage that ran again takes a case out, the row a later stage wrote about it
@@ -70,7 +70,7 @@ class StageContext:
         cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(first))]
         for name in later:
             apply = registry.stage(name).apply
-            rows = {row["case_id"]: row for row in iter_jsonl(self.paths.stage_file(name))}
+            rows = {row["case_id"]: row for row in self.paths.rows(name)}
             # a case on the way to Task 2 without a row: that stage has not done it yet
             cases = [c for c in cases if not c.kept or c.case_id in rows]
             for c in cases:
@@ -96,8 +96,7 @@ class StageContext:
 
     def own_rows(self) -> dict[str, dict]:
         """case_id -> the row this stage wrote about it before."""
-        own = self.paths.stage_file(self.stage)
-        return {row["case_id"]: row for row in iter_jsonl(own)} if own.is_file() else {}
+        return {row["case_id"]: row for row in self.paths.rows(self.stage)}
 
     @staticmethod
     def _left_at_articles(cases: list[Case]) -> None:
@@ -128,11 +127,23 @@ class StageContext:
         self.written = cases
         return write_jsonl(self.paths.stage_file(self.stage), (c.to_dict() for c in cases))
 
-    def write_rows(self, cases: list[Case], rows: Iterable[dict]) -> int:
+    def write_rows(self, cases: list[Case], rows: Iterable[dict]) -> dict[str, int]:
         """A later stage: one row per case it worked on ({"case_id", ...}: what it decided, nothing the
-        case already holds). ``cases``: every case it read, for the counts and the sample."""
+        case already holds). ``cases``: every case it read, for the counts and the sample. Returns file name -> rows.
+        With a file per status (``paths.row_files``) the file says the status, not the row; excluded.jsonl and pending.jsonl are
+        there only when they have a row."""
         self.written = cases
-        return write_jsonl(self.paths.stage_file(self.stage), rows)
+        own, *others = reversed(self.paths.row_files(self.stage).items())
+        if not others:
+            return {own[1].name: write_jsonl(own[1], rows)}
+        rows, written = list(rows), {}
+        for status, file in (*others, own):   # the stage's own file last: it says that the stage has run
+            found = [{k: v for k, v in row.items() if k != "status"} for row in rows if row.get("status", KEPT) == status]
+            if found or status == KEPT:
+                written[file.name] = write_jsonl(file, found)
+            else:   # of an earlier run
+                file.unlink(missing_ok=True)
+        return written
 
     def write_documents(self, docs: Iterable[Doc]) -> int:
         return write_jsonl(self.paths.docs_file(self.stage), (d.to_dict() for d in docs))
@@ -160,7 +171,7 @@ class StageContext:
 
 def reason_of(row: dict) -> str:
     """Why the stage took the case of this row out of Task 2; "" when it did not."""
-    return "" if row["status"] == KEPT else row["reason"].split("/", 1)[-1]
+    return "" if row.get("status", KEPT) == KEPT else row["reason"].split("/", 1)[-1]
 
 
 def unfinished(row: dict) -> bool:

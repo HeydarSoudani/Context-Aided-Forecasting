@@ -193,13 +193,14 @@ def judges_day(w, cfg: dict, fixed: str) -> Day | None:
 
 def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
+    before = report.judged_before(state) if any(w.saved is not None for w in state.todo) else {}
     for w in state.todo:
         case, r = w.case, w.found
         if w.saved is not None:
             report.apply(case, w.saved)
-            w.part, w.file = "judge" if case.reference and case.reference.kind == "statement" else "rules", report.earlier_file(state, case)
+            w.part, w.judged = "judge" if case.reference and case.reference.kind == "statement" else "rules", before.get(case.case_id)
             continue
-        case.meta["reference"] = {"y": w.y, "known": w.known, "llm": w.llm}
+        case.meta["reference"] = {"y": w.y, "outcome_known_date": w.known, "llm": w.llm}
         if w.waiting:
             state.exclude(case, WAITING)
             continue
@@ -209,15 +210,13 @@ def run(state: State) -> None:
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
                                       earliest=shift(w.known, -int(cfg["days_before"])))
-        if hooks.JUDGE_MAJORITY and w.judge is not None:
-            w.measure["votes"] = dict(Counter(e.value for e in w.judge.expectations).most_common())
-            if w.part == "rules":   # also when the rules give no T0: the judge is measured on all
-                theirs = judges_day(w, cfg, fixed)
-                agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
-                w.measure["vs_rules"] = {True: "agree", False: "disagree", None: "no_view"}[agrees]
-                if not agrees or theirs.support < MIN_FAVOURITE:   # some passages not read: they may have
-                    state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
-                    continue
+        if hooks.JUDGE_MAJORITY and w.judge is not None and w.part == "rules":   # also when the rules give no T0: the judge is measured on all
+            theirs = judges_day(w, cfg, fixed)
+            agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
+            w.vs_rules = {True: "agree", False: "disagree", None: "no_view"}[agrees]
+            if not agrees or theirs.support < MIN_FAVOURITE:   # some passages not read: they may have
+                state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
+                continue
         if w.day is None:
             state.exclude(case, "judge_failed" if reason in THIN and r.info.get("failed") else reason)
             continue

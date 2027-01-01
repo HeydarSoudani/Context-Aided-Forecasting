@@ -5,7 +5,7 @@
 #   options  the answers: value (stored), label (the button), hint (beside it); every question also has "can't tell"
 #   final    true: the answer cannot be changed, because a later part shows something that would influence it (the outcome)
 #
-# {expected}, {t0}, {known}: filled in from the case. The values are used by report.py: change the words, not the values.
+# {expected}, {t0}, {outcome_known_date}: filled in from the case. The values are used by report.py: change the words, not the values.
 # The grades of pair.grade and article.grade are those of the two LLM judges (prompts/judge of stage relevance,
 # prompts/cause_extraction of stage causes): keep them the same.
 
@@ -45,7 +45,7 @@ case.expected:
 
 case.open:
   ask: "Was the outcome still open on {t0}?"
-  help: "Open: it had not happened yet, and was not yet decided or announced. We have {known} as the day it became known."
+  help: "Open: it had not happened yet, and was not yet decided or announced. We have {outcome_known_date} as the day it became known."
   options:
     - {value: "yes", label: "Yes, still open"}
     - {value: "no", label: "No, it was already known"}

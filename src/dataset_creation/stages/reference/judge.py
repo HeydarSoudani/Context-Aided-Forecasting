@@ -46,9 +46,8 @@ select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``).
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
 
-With --llm-backend none the passages are counted, per case too. Once the judge ran, the file of a case (cases/<case>.json) has
-those with a grade of 2 or 3 whole, with the answer and what came of it, and names the others by grade. The question and
-the answer form are the case's (``Work.asked``), written once at the top of that file.
+With --llm-backend none the passages are only counted. Once the judge ran, judge.jsonl has a row per case it read: its documents by
+grade, and the passages with a grade of 2 or 3, with the answer and what came of it (report.py ``judge_row``).
 """
 
 from collections import Counter
@@ -67,7 +66,7 @@ from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.shared.passages import Passage as BasePassage
 from dataset_creation.shared.passages import best_of_each, passages_of
 from dataset_creation.pipeline.state import by_grade as count_grades
-from dataset_creation.schema import Case
+from dataset_creation.schema import Case, filled
 from dataset_creation.stages.reference import documents, report, values
 from dataset_creation.stages.reference.contract import FOUND, OPEN, Expectation, found, still_open
 from dataset_creation.stages.reference.work import State, Work
@@ -107,11 +106,11 @@ class Passage(BasePassage):
     value: str | None = None       # the answer's value in the question's form
 
     def shown(self) -> dict:
-        """The passage in the file of its case, as it was read: the judge's answer, the value in the question's form
-        (``value_used``) and what came of it (``used``; None: nothing). The text comes last: the answer is read first."""
-        answer = {**(self.answer.model_dump() if self.answer else {"grade": None}), "value_used": self.value, "used": self.used or None}
-        return {"place": self.place, "date": self.date, "source": self.source, "role": self.role,
-                "title": self.title, "answer": answer, "text": self.text}
+        """The passage in the row of its case (report.py ``judge_row``): where it is, and what the judge said. Its text, title and date are
+        the document's. A 2 is always a hint: ``used`` is of a 3."""
+        a = self.answer
+        return filled({"place": self.place, "grade": a.grade, "reason": a.reason, "value": a.value,
+                       "value_used": self.value if self.value != a.value else None, "used": self.used if a.grade == STATED else None})
 
 
 def blind(case: Case) -> Case:
@@ -164,12 +163,12 @@ def passages(state: State) -> None:
         first, last = documents.days_of(state, w)
         read = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
         found = passages_of(read, Passage, case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
-        w.documents = {"first_day": first, "last_day": last, "own": sum(d.source == "own" for d in read),
+        w.documents = {"own": sum(d.source == "own" for d in read),
                        "articles": sum(d.source == "corpus" for d in read), "copies_left_out": sum(len(d.copies) for d in read), "passages": len(found)}
         n.update({k: w.documents[k] for k in ("own", "articles", "copies_left_out", "passages")})
         missing = documents.missing_days(first, last, here, absent) if pool.news else []
         if missing:
-            w.documents["news_days_missing"], no_news = len(missing), no_news + 1
+            no_news += 1
             if llm.get("backend"):
                 w.saved = w.earlier
         elif llm.get("backend"):   # else they are only counted: a case can have tens of thousands

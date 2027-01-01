@@ -19,9 +19,8 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
                all of them: T0 and y_hat (select.py)
   7. check     y_hat != y, y_hat prevailed at T0, T0 before the outcome was known   (check.py)
   8. confirm   a y_hat the judge found counts once a person has confirmed it        (confirm.py)
-  9. write    reference.jsonl (one row per case: what the stage decided), cases/<case>.json (one
-               file per case, to read: the decision, the timeline, the passages the judge reads and
-               its answers), funnel.json                                            (report.py)
+  9. write     reference.jsonl (the kept cases: T0 and y_hat), excluded.jsonl and pending.jsonl (the others, with the
+               reason), funnel.json and, when an LLM read cases, judge.jsonl (what it said)   (report.py)
 
 A case goes through this from the top and stops where it is decided. The steps run on all cases of the run, one step after the other, so the model
 is opened once, and only when a case needs it. The core are the questions that are markets themselves (Polymarket, Forecast-Dojo):
@@ -38,12 +37,12 @@ contract.py. Between the steps a case travels as a ``Work`` (work.py). Shared by
 steps and the datasets: values.py (the forms of y and y_hat), markets.py (expectations from prices),
 the documents of a case: shared/pool/documents.py; what is written about a case, and the funnel: report.py.
 
-A case that is not kept has a ``status`` and a ``reason`` ("reference/<reason>"). Not finished (``pending``):
+A case that is not kept has a ``reason`` ("reference/<reason>"). Not finished (pending.jsonl):
   waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored)
   judge_failed            nothing found, but calls on some of its passages failed: run again
   y_hat_not_confirmed     a person has not looked at it yet (confirm.py)
-For good (``excluded``), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the case's file and in the
-counts of the steps:
+For good (excluded.jsonl), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the
+counts of the steps and, of a case an LLM read, in judge.jsonl:
   expectation_right       expectation_right_throughout
   no_expectation          open (no rule covers the case, and the judge found nothing or is not asked), no_market_prices, no_daily_prices,
                           market_opened_too_late, no_valid_t0, too_few_documents, no_prevailing_view, weak_favourite, no_majority_view
@@ -51,10 +50,9 @@ counts of the steps:
                           answer_disagrees_with_market, conversion_does_not_give_y
   wrong_too_briefly, t0_too_early, y_hat_rejected       saved as they are
 A case that breaks a rule of step check stops the run: it is an error in the code (check.py).
-The log and the funnel say the same: after each step the run prints its counts, and ``steps`` of
-funnel.json holds them, each with the cases the step excluded by reason. What happened to one case is not
-printed: it is in the case's file. In funnel.json (``report.sections``):
-  steps    prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
+After each step the run prints its counts, with the cases it excluded by reason. What happened to one case is not
+printed: it is in its row, and in that of judge.jsonl. In funnel.json (``report.sections``):
+  steps    the same counts, only of the steps that took cases out or read them with an LLM. prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
            impossible (by reason), open, and how many need an LLM; documents: the days and texts fetched; passages: the
            documents the judge reads, all of the cases' days, also per case, and the LLM calls; judge: the grades, what came of the passages, the
            open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: in how many

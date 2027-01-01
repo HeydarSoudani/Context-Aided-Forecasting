@@ -6,7 +6,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 (pipeline/context.py).
 
     questions  case_id .. intermediate, meta; the documents
-    reference  reference, t0, meta["reference"] (y, known)
+    reference  reference, t0, meta["reference"] (y, outcome_known_date)
     articles   status and reason of a case the news cannot serve (excluded.jsonl); the text of documents named by URL only
                (2_articles/<dataset>/documents.jsonl); a case's coverage is in 2_articles/coverage.jsonl, and later stages do not get it
     causes     causes, with their developments
@@ -44,7 +44,7 @@ KEPT, PENDING, EXCLUDED = "kept", "pending", "excluded"   # ``Case.status``
 UNFINISHED = ("waiting_for_llm", "judge_failed", "y_hat_not_confirmed", "not_checked_yet")
 
 #: The reason that is saved -> the exact ones it stands for; one that is not here is saved as it is. The exact one is in the
-#: counts of the steps (funnel.json) and, from stage reference on, in the case's file.
+#: counts of the steps (funnel.json), in judge.jsonl of stage reference for a case an LLM read, and in the case's file of the stages after it.
 MERGED = {
     "bad_question": ("no_question", "binary_answer_not_yes_no", "answer_not_in_options", "multi_answer_unparseable", "numeric_answer_unparseable",
                      "time_series_answer_unparseable", "no_resolution_date", "question_start_after_t1"),
@@ -119,7 +119,7 @@ class Reference:
     value: str
     kind: str                      # market (its price) | forecast (a published or stated one) | statement (documents, as the judge read them)
     doc_id: str                    # the pre-T0 document that states it ("polymarket/<slug>" for a market price)
-    quote: str                     # the sentence that states it (for a market: the price that day); empty when the judge read it: its passage is in the case's file
+    quote: str                     # the sentence that states it (a market: the prices that day); empty when the question is the market itself (its prices are in the case), and when the judge read it (judge.jsonl names its passage)
     date: str                      # that document's availability date (a market: the day of the price); fixes T0
     support: float | None = None   # how strong it was: a market's price, of statements the share of the documents that say it; a forecast has none, unless it gives a probability
     statements: int | None = None  # of statements: how many documents say it
@@ -237,8 +237,8 @@ class Case:
         self.status, self.reason = PENDING if reason in UNFINISHED else EXCLUDED, f"{stage}/{reason}"
 
     def outcome_of(self, row: dict) -> None:
-        """Takes over the status and the reason of a row a stage wrote."""
-        self.status, self.reason = row["status"], row["reason"]
+        """Takes over the status and the reason of a row a stage wrote; one without a status is kept."""
+        self.status, self.reason = row.get("status", KEPT), row.get("reason")
 
     def decision(self) -> dict:
         """The status and the reason, as they are saved."""

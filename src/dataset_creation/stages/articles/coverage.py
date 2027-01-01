@@ -37,7 +37,7 @@ def run(ctx: StageContext, cases: list[Case], manifest: dict, before: dict | Non
     for case in eligible:
         case.meta["coverage"] = {
             "before_t0": of_days(case, pool, *before_t0(case.t0, days.before, buffer), False, local),
-            "after_outcome": of_days(case, pool, *days.after_outcome(case.meta["reference"]["known"]), True, local)}
+            "after_outcome": of_days(case, pool, *days.after_outcome(case.meta["reference"]["outcome_known_date"]), True, local)}
     rows = [{"case_id": c.case_id, "dataset": ctx.dataset, "coverage": c.meta.get("coverage")} for c in cases]
     cov = [c.meta["coverage"] for c in eligible]
     missing = [sum(c[x]["missing_days"] for x in PARTS) for c in cov if c["before_t0"]["missing_days"] is not None]
@@ -58,4 +58,4 @@ def run(ctx: StageContext, cases: list[Case], manifest: dict, before: dict | Non
 def sample_view(case: Case) -> dict:
     """What a reader checks: the days and the counts."""
     return {"case_id": case.case_id, "dataset": case.dataset, "question": case.question, "t0": case.t0, "t1": case.t1,
-            "known": case.meta["reference"]["known"], "coverage": case.meta["coverage"]}
+            "outcome_known_date": case.meta["reference"]["outcome_known_date"], "coverage": case.meta["coverage"]}
