@@ -6,12 +6,12 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
 (pipeline/context.py).
 
     questions  case_id .. intermediate, meta; the documents
+    corpus     status and reason of a case the news cannot serve (excluded.jsonl); the text of documents named by URL only
+               (1_corpus/<dataset>/documents.jsonl); a case's coverage is in 1_corpus/coverage.jsonl, and later stages do not get it
     reference  reference, t0, meta["reference"] (y, outcome_known_date)
-    articles   status and reason of a case the news cannot serve (excluded.jsonl); the text of documents named by URL only
-               (2_articles/<dataset>/documents.jsonl); a case's coverage is in 2_articles/coverage.jsonl, and later stages do not get it
     causes     causes, with their developments
-    relevance  pre_t0_doc_ids, gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
-    corpus     meta["corpus"]: the counts of its corpus, which is pre_t0_doc_ids
+    relevance  pre_t0_doc_ids (those it judged), gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
+    release    meta["release"]: the counts of its corpus, which is pre_t0_doc_ids from then on
     human      nothing: it only measures
 
 Every case is a Task-1 case. ``status`` says where it is on the way to Task 2: ``kept`` (still on it), ``pending``
@@ -206,10 +206,10 @@ class Case:
     derived: list[str] = field(default_factory=list)   # fields of this case that are not the release's
     t0: str | None = None          # set by the reference stage
     reference: Reference | None = None
-    pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the pre-T0 documents judged for the case
+    pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the case's documents from before T0 (after stage relevance: those it judged; after stage release: all)
     causes: list[Cause] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # G_c (Task 2)
-    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies among the case's documents (not judged, and not in the corpus)
+    gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies among the case's documents (not in the corpus)
     status: str = KEPT             # KEPT | PENDING | EXCLUDED: on the way to Task 2?
     reason: str | None = None      # "<stage>/<reason>" when it is not kept
     meta: dict[str, Any] = field(default_factory=dict)       # other dataset fields

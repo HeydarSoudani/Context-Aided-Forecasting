@@ -8,7 +8,7 @@ Step 2, load (``run``): into the records of ``schema.py``.
 The dataset's loader (``datasets/<name>/questions.py``) maps the release's own keys to ours. It records
 and does not interpret: no T0, no pre- or post-T0 label. A field the dataset lacks stays empty;
 the only field built here is the question of Dr-CiK, from a template. What a release
-withholds is still missing after this step: step complete adds the wording and the prices, stage articles the text of documents.
+withholds is still missing after this step: step complete adds the wording and the prices, stage corpus the text of documents.
 """
 
 from collections import Counter

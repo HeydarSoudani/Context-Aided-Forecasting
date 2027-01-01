@@ -38,7 +38,7 @@ class Work:
     annotated: set[str] = field(default_factory=set)        # the passages that are the dataset's own statement of why
     moved_out: int = 0                 # causes over ``max_causes`` only because annotated ones come first
     events: list[Lead] = field(default_factory=list)        # its events before T0, by date
-    documents_before: int = 0          # of a case with events: the documents stage relevance will judge per target
+    documents_before: int = 0          # of a case with events: the documents stage relevance will judge per target, at most
     linked: dict[str, str] = field(default_factory=dict)    # step link: event -> its development, or why it is none
     done: bool = False                 # it left Task 2: the next steps leave it alone
 

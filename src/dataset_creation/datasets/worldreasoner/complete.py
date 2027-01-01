@@ -1,6 +1,6 @@
 """Stage questions, step complete, for WorldReasoner: the wording of its 88 Polymarket questions and the daily prices of their
 outcomes (``polymarket.py``), into data_raw/worldreasoner/recovered/. Resumable: what is there is not asked again. The text of its
-articles is fetched by stage articles (``texts.py``).
+articles is fetched by stage corpus (``texts.py``).
 """
 
 from collections import Counter

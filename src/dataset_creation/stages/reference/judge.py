@@ -19,11 +19,12 @@ the outcome documents.
   the cases     those that need an LLM (prepare.need_llm): open after the rules, and of a dataset that asks for a majority
                 (Dr-CiK) also those the rules found. The dataset words the question
                 (``judge_question``, contract.py; default: the case's own)
-  the passages  (step passages: ``passages``) all documents of the case from ``days_before`` to ``buffer_days`` before the outcome
-                was known: its own (of the roles ``own_roles``, never the outcome role) and every usable article of these days
-                (shared/pool/documents.py, the same for every stage). Whole texts, a long one in parts (shared/passages.py).
-                A case with a day of news that is not stored is not read (``news_missing``): it goes on waiting, or keeps
-                what an earlier run found
+  the passages  (step passages: ``passages``) documents of the case from ``days_before`` to ``buffer_days`` before the outcome
+                was known (shared/pool/documents.py, the same for every stage): its own (of the roles ``own_roles``, never the
+                outcome role) and the best --top-k of the usable articles of these days for the question, without its outcome
+                (shared/search_space/select.py); every one with --search-space-reduction no. Whole texts, a long one in parts
+                (shared/passages.py). A case with a day of news that is not stored, or not in the search index, is not read
+                (``news_missing``, ``not_indexed``): it goes on waiting, or keeps what an earlier run found
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
                 (``---question---`` or ``---question_<kind>---``), the answer form (``---answer...---``,
                 else answer_forms.txt by answer type), its rules, if any, and its examples
@@ -65,6 +66,8 @@ from dataset_creation.pipeline.funnel import quartiles
 from dataset_creation.pipeline.llm_calls import LLMCalls
 from dataset_creation.shared.passages import Passage as BasePassage
 from dataset_creation.shared.passages import best_of_each, passages_of
+from dataset_creation.shared.search_space import news_index
+from dataset_creation.shared.search_space.select import open_search
 from dataset_creation.pipeline.state import by_grade as count_grades
 from dataset_creation.schema import Case, filled
 from dataset_creation.stages.reference import documents, report, values
@@ -156,31 +159,41 @@ def passages(state: State) -> None:
         return
     pool = Pool(state.docs, bool(state.ctx.cfg["news"].get("use", True)))
     now, llm = [w for w in waiting if not w.held], state.ctx.cfg["llm"]
-    here, absent, no_news = {}, forecast_news.absent_days(), 0
+    search, asks = open_search(state.ctx), bool(llm.get("backend"))
+    here, absent, no_news, no_index = {}, forecast_news.absent_days(), 0, 0
     n: Counter = Counter()
     bar = console.step_bar(len(now), "the documents the judge reads", unit="case")
     for w in now:
         first, last = documents.days_of(state, w)
-        read = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
-        found = passages_of(read, Passage, case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
-        w.documents = {"own": sum(d.source == "own" for d in read),
-                       "articles": sum(d.source == "corpus" for d in read), "copies_left_out": sum(len(d.copies) for d in read), "passages": len(found)}
-        n.update({k: w.documents[k] for k in ("own", "articles", "copies_left_out", "passages")})
-        missing = documents.missing_days(first, last, here, absent) if pool.news else []
-        if missing:
-            no_news += 1
-            if llm.get("backend"):
-                w.saved = w.earlier
-        elif llm.get("backend"):   # else they are only counted: a case can have tens of thousands
+        of_days = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
+        no_day = bool(pool.news and documents.missing_days(first, last, here, absent))
+        unindexed = asks and not no_day and bool(search.not_indexed(first, last))
+        ready = asks and not no_day and not unindexed   # else its documents are only counted: nothing is searched
+        read = search.select(w.case, of_days, w.case.question, first, last) if ready else of_days
+        found = passages_of((d for d in read if ready or not search.on or d.source == "own"), Passage,
+                            case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
+        own, articles = (sum(d.source == s for d in of_days) for s in ("own", "corpus"))
+        chosen = (len(read) if ready else search.at_most(of_days)) - own
+        w.documents = {"own": own, "articles": chosen, "articles_of_the_days": articles, "copies_left_out": sum(len(d.copies) for d in of_days),
+                       "passages": len(found) + (chosen if search.on and not ready else 0)}   # not searched: at least, a long article has several
+        n.update(w.documents)
+        no_news += no_day
+        no_index += unindexed
+        if ready:
             state.asked.append((w, found))
+        elif asks:
+            w.saved = w.earlier
         bar.update()
     bar.close()
+    search.save()
     state.passages = [p for _, ps in state.asked for p in ps]
-    counts.update(without_passage=sum(not w.documents["passages"] for w in now), passages=n.pop("passages", 0), documents=dict(n),
+    counts.update(search=search.report(), without_passage=sum(not w.documents["passages"] for w in now), passages=n.pop("passages", 0), documents=dict(n),
                   documents_per_case=quartiles([w.documents["own"] + w.documents["articles"] for w in now]))
     if no_news:
         counts["news_missing"] = f"{no_news} cases: not every day of their news is stored, so no LLM reads them. Run this stage with internet first"
-    if not llm.get("backend"):
+    if no_index:
+        counts["not_indexed"] = f"{no_index} cases: not every day of their news is in the search index, so no LLM reads them. Run {news_index.HOW} first"
+    if not asks:
         counts["llm"] = "none (--llm-backend none): these cases wait for one"
         return
     if not state.asked:

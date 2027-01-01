@@ -13,7 +13,7 @@
                   draw(events, limit, taken, cfg) -> dict        adds ``limit`` of them to those drawn; the counts.
                                                      ``load`` gives the cases of all drawn so far
     complete.py   optional, step 3: what the release withholds of its questions (wording, prices), fetched again. Its parts:
-                  external/recovery/step.py. The text of documents: texts.py, for stage articles (stages/articles/contract.py)
+                  external/recovery/step.py. The text of documents: texts.py, for stage corpus (stages/corpus/contract.py)
 
 Helpers of these steps sit beside them (worldreasoner: polymarket.py).
 ``cfg`` is the dataset's resolved config. Step expectations asks the dataset's reference module what

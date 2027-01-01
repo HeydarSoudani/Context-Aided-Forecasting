@@ -24,26 +24,27 @@ src/
 │   │                        complete.py and its helpers, texts.py (withheld text), reference.py (its rules and judge), causes.py
 │   ├── shared/              what several stages use: pool/ (the articles: store.py their files, a day at a time, documents.py
 │   │                        the documents of a case between two days), text.py (words, copies), passages.py (texts in parts),
-│   │                        leads.py (the datasets' own annotations)
+│   │                        leads.py (the datasets' own annotations), search_space/ (which articles an LLM judges)
 │   ├── annotations/         no code: what is decided or checked by hand, per stage that uses it (tracked by git). questions/: question_checks/,
 │   │                        article_dates/; reference/: market_matches/, y_hat_checks/, earnings_dates/; human/: <name>.jsonl, people's answers
 │   └── external/            what is fetched from outside the releases: forecast_news.py, news.py (which articles are usable), lookup.py (by URL), language.py,
 │                            expectations/ (Polymarket, Kalshi, EIA, Cleveland Fed), recovery/ (web pages named by URL only)
 ├── generator/               the LLM backends (api through litellm, vllm) and the vLLM servers
+├── retriever/               indexing and searching (BM25); knows nothing of the pipeline, for the agents later too
 └── utils/                   the data roots, JSON(L) I/O, YAML configs, console and progress bars, web requests
 experiments/
-├── dataset_creation/        build_dataset.py, the one command, and its README
+├── dataset_creation/        build_dataset.py, the one command, and the README
 └── configs/                 build_dataset.yaml: the settings of the pipeline
 scripts/                     _activate.sh, build_venv.sh, the Slurm launcher (scripts/experiments/run_build_dataset.sh)
-data_raw/                    what is downloaded and fetched: the releases (<dataset>/) by stage questions, forecast-news (corpora/) by stage articles
-data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_reference/<dataset>/, 2_articles/ (the
-                             articles of all cases), ..., 5_corpus/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
+data_raw/                    what is downloaded and fetched: the releases (<dataset>/) by stage questions, forecast-news (corpora/) by stage corpus
+data_build/                  the output of every stage, one folder per stage: 0_questions/<dataset>/, 1_corpus/ (what the cases have of the
+                             shared news), 2_reference/<dataset>/, ..., 5_release/<dataset>/ (per case its corpus), 6_human/ (what people check); a --limit run adds its cases there
 research/                    reports/, research_notes/, papers/, thesis/: not code
 ```
 
 `data_raw/`, `data_build/` and `research/` are not tracked by git.
 
-Each part of `src/dataset_creation` imports only the parts before it: `registry`, `schema`, `windows` → `pipeline`, `external` → `shared` → `stages`. `pipeline` and `external` do not know each other, and the runner reaches stages and datasets by name only. A dataset package implements the contracts of the stages (`stages/<stage>/contract.py`). The pool is built by `stages/articles/`; everything after it reads it through `shared/pool/`. `tests/test_layers.py` checks these rules.
+Each part of `src/dataset_creation` imports only the parts before it: `registry`, `schema`, `windows` → `pipeline`, `external` → `shared` → `stages`. `pipeline` and `external` do not know each other, and the runner reaches stages and datasets by name only. A dataset package implements the contracts of the stages (`stages/<stage>/contract.py`). The pool is built by `stages/corpus/`; everything after it reads it through `shared/pool/`. `generator`, `retriever` and `utils` import nothing of `dataset_creation`. `tests/test_layers.py` checks these rules.
 
 ## Installation
 
@@ -65,8 +66,8 @@ A value in the environment wins over `.env`, and `.env` wins over the default.
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage questions                      # the existing datasets; needs internet
 python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
+python experiments/dataset_creation/build_dataset.py --stage corpus                         # the news, texts and search index of all cases; needs internet and Java 21
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket      # rules; an LLM only for the cases no rule covers (none here)
-python experiments/dataset_creation/build_dataset.py --stage articles                        # all cases with a T0; again after reference; needs internet
 python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
 STAGE=questions bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job
 ```
@@ -81,8 +82,8 @@ Stage `questions` brings all of them into one format: the five existing datasets
 | Dataset | Source | Cases | Documents | What it lacks |
 |---|---|---|---|---|
 | `openforesight` | HF `nikhilchandak/OpenForesight` (MIT), the FutureSim question set | 960 | 945 outcome articles | pre-outcome documents, ŷ |
-| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `articles`, for the cases with a T0, where the page can still be found) |
-| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (fetched by stage `articles`, for the cases with a T0, and by stage `questions`) |
+| `reform` | ReFoRM release, `data_raw/reform/` | 300 | 4,062, of which 3,784 with text | ŷ; article text for the hindsight evidence (recovered by stage `corpus`, where the page can still be found) |
+| `worldreasoner` | gated HF `cyzus/worldreasoner-v2.1` (CC BY-NC) | 274 | 10,977, of which 10,024 with text | article text and the question text of 88 Polymarket questions (fetched by stage `corpus` and by stage `questions`) |
 | `drcik` | `github.com/ServiceNow/Dr-CiK`, `data_raw/drcik/` | 279 | 10,342, synthetic and undated | a question in words (built from a template); answers for 80 tasks |
 | `forecast_dojo` | HF `liqinye/Forecast-Dojo` (CC BY 4.0), resolved Polymarket events | 1,568 | none | documents, also the one that reports the outcome (all from forecast-news); daily prices (fetched by stage `questions`) |
 | `polymarket` | Polymarket's public API, events whose outcome was known from June 2025 to September 2026 | as many as drawn | none | documents (all from forecast-news) |

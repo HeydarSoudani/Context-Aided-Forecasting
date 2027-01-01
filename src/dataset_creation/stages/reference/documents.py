@@ -1,18 +1,19 @@
 """Stage reference, step documents: what the judge will read is brought here, for the cases that need an LLM. No LLM is called.
+Stage corpus ran before and brought all of it, so there is normally nothing left to download or store: the step adds what is still
+missing, when a download failed then.
 
   news      the days of forecast-news it reads are downloaded (``days_of``: from ``days_before`` before the outcome was known to
             the last day the judge may read, ``latest_date`` of contract.py)
   texts     the text of the case's own documents of these days that a release names by URL only (datasets/<name>/texts.py;
-            WorldReasoner, ReFoRM), looked up in the news and fetched from the web. Saved in data_raw/<name>/recovered/, where stage
-            articles finds it too. Its time: ``reference.texts`` of the config; what does not fit is left for the next run
+            WorldReasoner, ReFoRM), looked up in the news and fetched from the web. Saved in data_raw/<name>/recovered/, as stage
+            corpus does. Its time: ``reference.texts`` of the config; what does not fit is left for the next run
   store     the usable articles of these days are stored (external/news.py, shared/pool/store.py), for every stage and dataset
 
-Which of them the judge reads is not chosen: all of these days (step passages, judge.py). When every case is decided by the rules
+Which of them the judge reads is chosen later (step passages, judge.py). When every case is decided by the rules
 (the markets), or kept from an earlier run, nothing is downloaded. News only for a dataset that has some (``news.use``): not for
 Dr-CiK, whose documents are its own.
 
-GPU nodes have no internet: run the stage first with --llm-backend none on a node that has it. That run leaves everything
-ready, and the cases wait for the LLM; the next one, with the LLM, uses what is there. A case with a day that is still not here
+GPU nodes have no internet, and need none: stage corpus has left everything ready, also the search index. A case with a day that is still not here
 (``missing_days``) is not read: it would be judged on a part of its documents, and that result kept. It goes on waiting.
 """
 
@@ -22,7 +23,7 @@ from dataset_creation.external import forecast_news, news
 from dataset_creation.external.recovery import step
 from dataset_creation.schema import Case
 from dataset_creation.shared.pool import store
-from dataset_creation.stages.articles import contract as articles
+from dataset_creation.stages.corpus import contract as corpus
 from dataset_creation.stages.reference.work import State, Work
 from utils import console, web
 from utils.normalize import shift
@@ -57,14 +58,14 @@ def to_recover(state: State, w: Work) -> Case:
 
 def recover(state: State, now: list[Work]) -> str | None:
     """The texts, into the loaded documents; the line to print."""
-    dataset, module = state.ctx.dataset, articles.texts(state.ctx.dataset)
+    dataset, module = state.ctx.dataset, corpus.texts(state.ctx.dataset)
     if module is None:
         return None
     cases, docs, online = [to_recover(state, w) for w in now], list(state.docs.values()), web.online() if now else None
     if online is None or not online.any:
         module.apply(cases, docs)
         return None if online is None else "not fetched, no internet here: those of an earlier run are used"
-    options = step.options(module, state.ctx.cfg["articles"].get("texts"))
+    options = step.options(module, state.ctx.cfg["corpus"].get("texts"))
     return step.run(dataset, "reference", module, options, cases, docs, online, step.budget(state.cfg.get("texts") or {}))[1]
 
 

@@ -1,4 +1,4 @@
-"""Stage articles, step texts, for WorldReasoner: the text of its articles.
+"""Stage corpus, step texts, for WorldReasoner: the text of its articles.
 
 The release gives, per article, the URL, the publication date and hashes of the text spans its
 authors kept. ``fetch`` gets the pages again and keeps a span only when its hash matches
@@ -22,7 +22,7 @@ verified spans by index; the last entry of an article holds all it has) and ``lo
 line per attempt: verdict, coverage so far, spans gained, sources tried). Both are appended, so
 a run can be stopped and resumed, and a run after a complete one takes seconds.
 
-Only the articles of the cases it is given: those with a T0.
+Only the articles of the cases it is given: those on the way to Task 2.
 
 ``apply`` puts what was recovered so far into the loaded documents
 (``meta.recovery``: verdict and coverage), whether or not ``fetch`` ran.
@@ -43,7 +43,7 @@ from utils import web
 from utils.io import iter_jsonl
 from utils.web import BROWSER_AGENT, Throttle, original_url
 
-# Overridden by the config's datasets.worldreasoner.articles.texts.
+# Overridden by the config's datasets.worldreasoner.corpus.texts.
 DEFAULTS = {
     "enabled": True,           # false: fetch nothing; what was recovered before is still applied
     "articles": "all",         # none | supporting | all (supporting + the pools)
@@ -253,9 +253,9 @@ def _by_role(cases: list[Case]) -> dict[str, list[str]]:
 def fetch(cases: list[Case], docs: list[Doc], opts: dict, budget: Budget, online: web.Online) -> dict:
     """Everything that fetches; returns its metrics (for the funnel). ``finished`` false means
     the time budget ran out or the Wayback Machine does not answer: run
-    stage articles again to continue."""
+    stage corpus again to continue."""
     if opts["articles"] not in ("none", "supporting", "all"):
-        raise ValueError(f"articles.texts.articles: {opts['articles']!r} (none | supporting | all)")
+        raise ValueError(f"corpus.texts.articles: {opts['articles']!r} (none | supporting | all)")
     out: dict = {}
     finished = True
     by_role = _by_role(cases)

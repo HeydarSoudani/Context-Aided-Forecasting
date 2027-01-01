@@ -11,7 +11,7 @@ A long document is judged in parts, and has the best of their answers (``of_docu
 Only a 3 whose quote is in the text makes a gold document. The calls are many, so the answer is short: the grade, and
 the quote only with a 3; no reason. The judge sees the question (what the target refers
 to), the target and the document. It does not see y, y_hat, whether the target is a cause or a development, or, of
-a development, its cause; nor any date: code chose the documents by theirs (prepare.py). Two causes can have a
+a development, its cause; nor any date: code chose the documents (prepare.py). Two causes can have a
 development in the same words: it is judged once. A case without a gold document stays, with a label
 (``Work.pre_t0``), unless calls on it failed: then it leaves Task 2 as ``judge_failed``, until it is run again.
 """

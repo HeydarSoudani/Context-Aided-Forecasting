@@ -1,7 +1,7 @@
 # ============================================================================
 # Default config of experiments/dataset_creation/build_dataset.py
 # ============================================================================
-# --stage and --dataset are CLI flags and are not listed here. Stage questions runs on the datasets of --source, stage articles on all that stage reference has worked on.
+# --stage and --dataset are CLI flags and are not listed here. Stage questions runs on the datasets of --source, stage corpus on all that have cases.
 # Precedence (lowest -> highest): defaults  <  datasets.<name>
 # Use another file with --config path/to/other.yaml
 # A section named like a stage is recorded with that stage in data_build/<n>_<stage>/<dataset>/funnel.json
@@ -33,7 +33,7 @@ defaults:
       extra_args: []               # more vLLM flags, after the spec's
       health_timeout: 1200
 
-  # ── stage articles: the sample to read by hand (2_articles/sample.jsonl)
+  # ── stage corpus: the sample to read by hand (1_corpus/sample.jsonl)
   report:
     sample_size: 50
     seed: 0
@@ -46,7 +46,7 @@ defaults:
                            #   (src/dataset_creation/annotations/questions/question_checks/polymarket.yaml), for a trial only
 
   # ── news: which articles of forecast-news are usable (src/dataset_creation/external/news.py) ──
-  # The documents of a case are its own and every usable article of its days, in every stage: no search, no maximum
+  # The documents of a case are its own and every usable article of its days, in every stage
   # (src/dataset_creation/shared/pool/documents.py). The same for all datasets; a dataset only sets `use`
   news:
     use: true                   # false: the dataset has its own documents only
@@ -54,14 +54,27 @@ defaults:
     min_words: 50               # ... and at least so many words
     workers: 4                  # days read at once
 
-  # ── reference (stage 1): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
+  # ── search: which of these articles an LLM judges (src/dataset_creation/shared/search_space/): the best for the question
+  # (reference), the question with its outcome (causes), each target (relevance). Whether at all, and how many:
+  # --search-space-reduction and --top-k of build_dataset.py. The index: stage corpus
+  search:
+    k1: 0.9                     # BM25: Pyserini's defaults
+    b: 0.4
+
+  # ── corpus (stage 1). What is usable: `news`; the days: the two flags and relevance.buffer_days ─────────────
+  # Step texts (the text of documents a release names by URL only) has one time budget for all datasets
+  corpus:
+    max_hours: 20          # at most; null = no limit. Inside a Slurm job never more than the job's
+    reserve_minutes: 360   #   time left minus this reserve: the last step still runs after it (the articles are stored and indexed before)
+
+  # ── reference (stage 2): y_hat, T0, y != y_hat (src/dataset_creation/stages/reference/) ─────
   # Which days of a case every stage reads: --days-before and --days-after of build_dataset.py (src/dataset_creation/windows.py)
   reference:
-    # the documents the judge reads (the LLM, of the cases the rules leave open): all of the case from days_before before the
+    # the documents the judge reads (the LLM, of the cases the rules leave open) are from days_before before the
     # outcome was known ...
     buffer_days: 2         # ... to buffer_days before it
     own_roles: [supporting, unlabelled, distractor]   # of its own documents these; never outcome
-    # step documents: the time to fetch the text of the own documents a release names by URL only (the options: articles.texts)
+    # step documents: the time to fetch the text of the own documents a release names by URL only (the options: corpus.texts)
     texts:
       max_hours: 8           # at most; null = no limit. Inside a Slurm job never more than the job's
       reserve_minutes: 180   #   time left minus this reserve: the steps after it still run
@@ -80,16 +93,10 @@ defaults:
     unconfirmed_y_hat: false     # true: also use what the judge found and nobody has confirmed yet
     #                              (src/dataset_creation/annotations/reference/y_hat_checks/<dataset>.yaml), for a trial only
 
-  # ── articles (stage 2). What is usable: `news`; the days: the two flags and relevance.buffer_days ───────────
-  # Step texts (the text of documents a release names by URL only) has one time budget for all datasets
-  articles:
-    max_hours: 20          # at most; null = no limit. Inside a Slurm job never more than the job's
-    reserve_minutes: 360   #   time left minus this reserve: the articles are still stored after it
-
   # ── causes (stage 3) ────────────────────────────────────────────────────────
   # The causes of y, labelled by whether they explain the miss, and their developments (src/dataset_creation/stages/causes/)
   causes:
-    # step extract reads all documents of the case from the day the outcome was known to days_after later (--days-after)
+    # step extract reads documents from the day the outcome was known to days_after later (--days-after)
     select_llm:            # over `llm`, for step select (one call per case, more when it has many causes):
       max_tokens: 6000     #   every group of statements with its verdict
     develop_llm: {}        # over `llm`, for step develop (one short call per case)
@@ -100,12 +107,12 @@ defaults:
   # ── relevance (stage 4) ─────────────────────────────────────────────────────
   # The documents from before T0 that report a target of a case (src/dataset_creation/stages/relevance/)
   relevance:
-    # the documents judged: the case's own and every usable article available
+    # the documents of the case: its own and every usable article available
     # from T0 - days_before (--days-before of build_dataset.py) ...
     buffer_days: 2         # ... to T0 - buffer_days, the end of the corpus (availability = max(published, crawled); schema.Doc.available)
 
-  # ── corpus (stage 5): the documents stage relevance judged, per case (src/dataset_creation/stages/corpus/); no options
-  corpus: {}
+  # ── release (stage 5): all documents of a case from before T0, also those nobody judged (src/dataset_creation/stages/release/); no options
+  release: {}
 
   # ── human (stage 6): the sample people check (src/dataset_creation/stages/human/) ──────────
   human:
@@ -121,10 +128,10 @@ datasets:
 
   reform:
     splits: [test, memory]   # test: 100 questions with search snippets; memory: 200 with hindsight graphs
-    # stage articles, step texts: the text of the documents the release names by URL only, of the cases with a T0
+    # stage corpus, step texts: the text of the documents the release names by URL only
     # (datasets/reform/texts.py; every option and its default: DEFAULTS there). FRED series
     # pages stay without text; the test split's snippets stay as they are. Resumable; needs internet.
-    articles:
+    corpus:
       texts:
         enabled: true          # false: fetch nothing; what was recovered before is still used
         skip_hosts: [fred.stlouisfed.org]
@@ -138,10 +145,10 @@ datasets:
 
   worldreasoner:
     # stage questions, step complete: the wording and the prices of its 88 Polymarket questions (datasets/worldreasoner/complete.py).
-    # stage articles, step texts: the text of its articles, of the cases with a T0 (datasets/worldreasoner/texts.py;
+    # stage corpus, step texts: the text of its articles (datasets/worldreasoner/texts.py;
     # every option and its default: DEFAULTS there). Resumable: a run continues where the last one
     # stopped (funnel: texts.finished = false when the time budget ended it). Needs internet.
-    articles:
+    corpus:
       texts:
         enabled: true          # false: fetch nothing; what was recovered before is still used
         articles: all          # article text: none | supporting | all

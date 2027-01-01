@@ -7,7 +7,7 @@ In stage questions:
   load       the questions, their events and causal links, and every article of their pools
              (URL, date; no text);
   complete   the wording and the daily prices of the 88 Polymarket questions (``complete.py``, ``polymarket.py``).
-In stage articles, for the cases with a T0:
+In stage corpus:
   texts      the article text, fetched again and verified against the release's hashes (``texts.py``, ``spans.py``).
 
 What the release gives us (checked 2026-12-17):

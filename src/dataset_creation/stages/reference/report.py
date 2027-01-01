@@ -1,6 +1,6 @@
 """Stage reference: what it writes about a case (its row, and the case from it
 again; what the LLM said of it, judge.jsonl), the blocks of funnel.json, and step write (``write``): the files, in
-data_build/1_reference/<dataset>/. Each thing is written once, and nothing that an earlier file has.
+data_build/2_reference/<dataset>/. Each thing is written once, and nothing that an earlier file has.
 
     reference.jsonl    one row per kept case: T0 and y_hat, and nothing the case already holds
                        (0_questions/<dataset>/cases.jsonl; ``row``)

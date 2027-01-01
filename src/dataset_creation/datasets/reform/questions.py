@@ -2,7 +2,7 @@
 release as it is, in our format (``load``).
 
 The documents named by URL only (the resolution documents and the memory split's evidence) have
-no text here: stage articles adds it, for the cases with a T0 (texts.py).
+no text here: stage corpus adds it (texts.py).
 """
 
 import sqlite3

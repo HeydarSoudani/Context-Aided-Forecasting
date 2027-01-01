@@ -4,6 +4,6 @@ A stage is a package: its ``__init__`` is its spec (its steps, its exclusion rea
 its sample shows) and runs the steps in order; a step is a module of the same name, or, when it is a few
 lines, a function beside a neighbour (the spec says where); ``contract.py`` says what a dataset provides for
 the stage; ``report.py`` holds what it prints and writes, and its part of ``--status``.
-``questions`` and ``articles`` run on all datasets at once (``run_all(run)``), the others per dataset
+``questions`` and ``corpus`` run on all datasets at once (``run_all(run)``), the others per dataset
 (``run(ctx)``).
 """

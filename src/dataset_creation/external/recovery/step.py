@@ -1,5 +1,5 @@
 """One step that fetches what a release withholds, for a dataset that has a module for it: step complete of stage questions
-(datasets/<name>/complete.py: wording, prices, dates) and step texts of stage articles (texts.py: the text of documents named by
+(datasets/<name>/complete.py: wording, prices, dates) and step texts of stage corpus (texts.py: the text of documents named by
 URL only). Such a module has the parts ``PARTS``:
 
     DEFAULTS                                     its options (the config goes over them); ``enabled`` is one

@@ -14,11 +14,15 @@ from dataset_creation.stages.relevance.work import Pair, State, Work
 
 
 def row(w: Work) -> dict:
-    """relevance.jsonl: {"case_id", "status", "reason", "pool" (the documents judged), "gold" (target id -> its
+    """relevance.jsonl: {"case_id", "status", "reason", "pool" (the documents judged), "judged" (target id -> those of
+    them judged against it; only when each target had its own, from a search), "gold" (target id -> its
     gold documents, also the empty ones), "copies" (gold document -> its copies among the documents of the case), "info"}."""
+    pool = list(dict.fromkeys(p.doc_id for p in w.pairs))
+    judged = {t.target_id: list(dict.fromkeys(p.doc_id for p in w.pairs if p.target.target_id == t.target_id)) for t in w.case.targets()}
     return {
         "case_id": w.case.case_id, **w.case.decision(),
-        "pool": list(dict.fromkeys(p.doc_id for p in w.pairs)),
+        "pool": pool,
+        **({"judged": judged} if any(len(ids) < len(pool) for ids in judged.values()) else {}),
         "gold": {t.target_id: w.gold(t.target_id) for t in w.case.targets()},
         "copies": w.gold_copies,
         "info": {"pre_t0": w.pre_t0, "coverage": w.coverage,

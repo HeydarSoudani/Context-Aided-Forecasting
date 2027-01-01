@@ -5,8 +5,8 @@
 which hold the same articles and are not downloaded). Parquet columns:
 id, title, source, date (crawl date), date_publish, date_modify, url, content, authors, description.
 
-We do not copy the whole corpus: ``fetch`` downloads the parquet files of the days the cases need (windows.py): stage articles
-those of the cases with a T0, stage reference those its judge reads. They go into ``data_raw/corpora/forecast-news/YYYY/MM/DD/``. The datasets'
+We do not copy the whole corpus: ``fetch`` downloads the parquet files of the days the cases need (windows.py): stage corpus
+those of every case (stage reference, those of its judge that are still missing). They go into ``data_raw/corpora/forecast-news/YYYY/MM/DD/``. The datasets'
 own documents are looked up in them (``external/lookup.py``). What of them is usable: ``news.py``.
 """
 

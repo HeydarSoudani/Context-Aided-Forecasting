@@ -6,8 +6,8 @@
                                                            ``hash`` of its articles; then per article its place, length, title and
                                                            keys (utils/copies.py). It is written last: with it the day is stored
 
-external/news.py says which articles are usable and fills the days; stages reference and articles ask for the days their cases need.
-Which of them a case reads is decided by its days only (shared/pool/documents.py). A day never changes with the cases.
+external/news.py says which articles are usable and fills the days; stage corpus asks for the days of all cases (stage reference too, and finds them here).
+Which of them are a case's is decided by its days only (shared/pool/documents.py). A day never changes with the cases.
 
 A text is read from its place when it is asked for (``read_row``), so a run holds the articles of a case without their texts.
 """
@@ -18,21 +18,21 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from dataset_creation.pipeline.paths import POOL_MANIFEST, POOL_ROOT
+from dataset_creation.pipeline.paths import POOL_COVERAGE, POOL_MANIFEST, POOL_ROOT
 from dataset_creation.shared.text import title_key
 from utils.copies import text_key, url_key
 from utils.io import read_json, replacing
 from utils.paths import BUILD_ROOT
 
 NEWS_ROOT = BUILD_ROOT / "forecast_news"
-MANIFEST_FILE = POOL_MANIFEST              # what stage articles built (stages/articles/build.py)
-COVERAGE_FILE = POOL_ROOT / "coverage.jsonl"
+MANIFEST_FILE = POOL_MANIFEST              # what stage corpus built (stages/corpus/build.py)
+COVERAGE_FILE = POOL_COVERAGE
 SAMPLE_FILE = POOL_ROOT / "sample.jsonl"
 FORMAT = 1   # of the files of a day; another one: read again
 
 
 def manifest() -> dict | None:
-    """What stage articles built; None when it has not run."""
+    """What stage corpus built; None when it has not run."""
     return read_json(MANIFEST_FILE) if MANIFEST_FILE.is_file() else None
 
 

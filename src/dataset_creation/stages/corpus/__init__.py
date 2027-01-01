@@ -1,32 +1,152 @@
-"""Stage corpus (stage 5): the corpus D_c of each case, exactly the documents stage relevance judged for it. No
-search and no LLM: it collects.
+"""Stage corpus (stage 1): the news every later stage reads, stored and indexed once for all datasets and stages, and the text of the cases'
+own documents. Runs on all datasets that have cases, at once. It is the last stage that needs internet (but for a hosted LLM).
 
-  1. collect   per case, the documents stage relevance judged against every target, checked   (collect.py)
-  2. write     the files below, and cases/<case>.json (to read)                             (report.py)
+It comes before there is a T0. That is enough, because the documents of a case are chosen by date only, in the same way in every stage
+(windows.py, shared/pool/documents.py), and T0 is at most ``days_before`` days before ``known``, the day the outcome became
+known. So whatever T0 stage reference finds, a case reads nothing outside
+  known - 2 x days_before .. known + days_after
+``known`` comes from the rules of stage reference (``known`` and ``rules`` of its contract: a market whose price settled before it
+closed), so the two stages have the same day; the pipeline checks it (pipeline/funnel.py ``check_known``).
+A topic filter would leave out what is not worded like the question, and the causes nobody thought of are of that kind.
 
-Files, in data_build/5_corpus/<dataset>/:
-  documents.jsonl   every document of a case's corpus, once, as an article is stored (shared/pool/store.py)
-  corpus.jsonl      one row per case: {"case_id", "status", "reason", "docs" (its document ids, by date), "info"}
+Two things are called a corpus: this one, of all articles, and the corpus of a case, which is its part of T0 - days_before ..
+T0 - buffer_days. Nothing is stored or indexed per case: a search is limited to the days of the case. Stage release lists them.
 
-A case is searched in its own ``docs`` only. Another case's document has no label for it, and may be from after its T0.
-Never in ``docs``:
-  - a document from outside T0 - days_before .. T0 - buffer_days, so nothing from after T0 (what stage causes read)
-  - the copies of a judged document: they have its text but no label of their own (``copies`` of relevance.jsonl)
-Both are checked, and an error: they would be a fault of stage relevance, not of the case. A document available by
-design (Dr-CiK) has no such days.
+Usable: English, and at least ``news.min_words`` words (external/news.py). A dataset without news (``news.use: false``:
+Dr-CiK, whose world is synthetic) has its own documents only, so its corpora are much smaller: read results per dataset.
 
-A case stage causes found nothing to look for in (``info.pre_t0`` of relevance is "no_target") had no document
-judged: its corpus is empty, and it is counted.
+Six steps:
 
-Excludes (``reason = "corpus/<reason>"``):
-  judge_failed   calls of stage relevance on the case failed: some documents have no label. Run relevance again, then this
+  1. days       per case ``known``, and the days it can read                         (build.py)
+  2. download   the forecast-news days of the cases, once for all datasets           (external/forecast_news.py)
+  3. store      the usable articles of these days, a day at a time, in data_build/forecast_news/    (build.py)
+  4. index      the days that are not in the BM25 index yet are added to it: data_build/bm25_index/, which the stages with an LLM search
+                (shared/search_space/). Not with --search-space-reduction no. It needs Java 21: without it the other steps still run,
+                and the stage ends as failed. To build the index from the start, delete its folder and run the stage again. A check
+                of the finished index: src/retriever/indexing/index_test.py
+  5. texts      the text of the own documents a release names by URL only, of these days    (texts.py). After the index, which does
+                not need them: fetching them can take hours
+  6. coverage   the manifest (build.py); per case, how many documents its days have, and the forecast-news days that are missing    (coverage.py)
+
+Without internet, or when a service does not answer, the stage goes on with what is here and says what is missing: run it again. Run it
+again also after new questions: it adds their days.
+
+It writes to data_build/1_corpus/: manifest.json, excluded.jsonl, coverage.jsonl, sample.jsonl and funnel.json ({dataset: entry});
+the documents step texts recovered in 1_corpus/<dataset>/. It writes no cases, so the
+stages after it read the cases as stage questions left them (``registry.NO_CASES``), without those of excluded.jsonl. The stage
+always takes every case (no ``--limit``).
+
+The manifest has a ``version`` per dataset. When it changes, the stage names those that worked on the old version and have to run again
+(their LLM calls on unchanged documents come from the cache).
+
+Options: ``news`` of the config (what is usable, ``workers``; the same for all datasets, but for ``use``),
+``relevance.buffer_days``, ``corpus`` (step texts). The days: --days-before and --days-after; the manifest records them, and a
+later stage that wants more days stops. The lines and the table the stage prints, and its part of ``--status``: report.py.
+
+Excludes: ``outside_news``, when the forecast-news repository has no day at all of those before the outcome of a case, or none after it
+(a case without documents is counted, not excluded).
+Metrics: ``forecast_news`` (days needed, present, missing), ``texts``; ``pool`` (the version, the articles, the dataset's own documents);
+``known_before_t1``; cases with documents; ``before_outcome`` and ``after_outcome``: quartiles of the own documents and the articles per
+case; the days missing.
 """
 
-from dataset_creation.pipeline.funnel import StageResult
-from dataset_creation.pipeline.runner import run_steps
-from dataset_creation.stages.corpus import collect, report
-from dataset_creation.stages.corpus.report import apply  # noqa: F401  (the pipeline's: the case from its row)
+from dataset_creation.external import forecast_news
+from dataset_creation.external.recovery import step
+from dataset_creation.pipeline.samples import cut
+from dataset_creation.shared.pool import store
+from dataset_creation.shared.search_space import news_index
+from dataset_creation.stages.corpus import build, coverage, report, texts
+from dataset_creation.stages.corpus.report import status  # noqa: F401  (``--status``)
+from utils import console, web
+from utils.io import write_jsonl
+
+STEPS = ("days", "download", "store", "index", "texts", "coverage")
 
 
-def run(ctx) -> StageResult:
-    return run_steps(ctx, {"collect": collect.run, "write": report.write})
+def run_all(run) -> None:
+    steps = console.Steps("corpus", STEPS)
+    steps.start("days")
+    plan = build.plan(run.contexts)
+    for d in run.contexts:
+        console.line(d, report.days(plan, d))
+
+    def shared(step: str, work) -> bool:
+        """A step for all datasets at once: if it fails, no dataset can go on."""
+        try:
+            console.line("all datasets", work())
+            return True
+        except Exception as e:
+            for ctx in run.active():
+                run.failed[ctx.dataset] = f"{step}: {type(e).__name__}: {e}"
+            console.line("all datasets", f"FAILED: {type(e).__name__}: {e}")
+            return False
+
+    online = web.online()
+    metrics: dict[str, dict] = {d: {} for d in run.contexts}   # of the steps, for the funnel
+
+    def download() -> str:
+        found, text = forecast_news.fetch({d: plan.news_days(d) for d in run.contexts}, online.hub)
+        for d in run.contexts:
+            metrics[d]["forecast_news"] = found.get(d)
+        outside = {d: n for d, n in plan.mark_outside().items() if n}
+        return text + (f"; outside the news: {', '.join(f'{n:,} cases of {d}' for d, n in outside.items())}" if outside else "")
+    steps.start("download", str(online))
+    if not shared("download", download):
+        return
+
+    steps.start("store")
+    if not shared("store", lambda: report.stored(build.fill(plan))):
+        return
+
+    steps.start("index")
+    no_index = ""
+    try:
+        console.line("all datasets", index(next(iter(run.contexts.values())).cfg))
+    except Exception as e:   # the other steps do not need it: said again at the end
+        no_index = f"index: {type(e).__name__}: {e}"
+        console.line("all datasets", f"FAILED: {type(e).__name__}: {e}")
+        console.line("all datasets", "going on with the other steps; run the stage again for the index")
+
+    budget = step.budget(next(iter(run.contexts.values())).cfg["corpus"])
+    steps.start("texts", step.note(online, budget))
+
+    def texts_one(ctx) -> str:
+        metrics[ctx.dataset]["texts"], text = texts.run(ctx, plan, online, budget)
+        return text
+    run.each("texts", texts_one)
+
+    steps.start("coverage")
+    manifest: dict = {}
+
+    def written() -> str:
+        manifest.update(build.write(plan))
+        return report.written(manifest)
+    if not shared("coverage", written):
+        return
+    old = build.to_run_again(manifest["datasets"])
+    if old:
+        console.line("all datasets", f"worked on another version of the articles, run again: {old}")
+
+    rows: dict[str, list[dict]] = {}
+
+    def coverage_one(ctx) -> str:
+        rows[ctx.dataset], result, cases = coverage.run(ctx, plan, manifest, metrics[ctx.dataset])
+        return report.coverage(run.collect(ctx, result, cases, lambda c: cut(coverage.sample_view(c))))
+    run.each("coverage", coverage_one)
+    # one file each for all datasets; a dataset that failed keeps no rows, entry or sample
+    write_jsonl(store.COVERAGE_FILE, (r for d in run.contexts if d in rows for r in rows[d]))
+    run.write_shared(store.SAMPLE_FILE)
+    console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {store.COVERAGE_FILE.parent}")
+    report.table(run)
+
+    if no_index:
+        run.failed |= {ctx.dataset: no_index for ctx in run.active()}
+    console.say("corpus: done" if not run.failed else "corpus: done, with failures")
+
+
+def index(cfg: dict) -> str:
+    """Every stored day, whichever run stored it."""
+    if not (cfg.get("search") or {}).get("use"):
+        return "not needed with --search-space-reduction no"
+    m = news_index.update(say=console.detail)
+    return f"{m['documents']:,} articles of {len(m['days']):,} days in {news_index.ROOT}"

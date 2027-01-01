@@ -16,7 +16,7 @@ A good question that cannot be a Task-2 case; it stays available for Task 1 (``u
   - a question drawn from Polymarket that a person left out (``not_explainable``, ``same_event_as_another``) or has not looked at
     yet (``not_checked_yet``: pending): shared/question_checks.py.
 
-Whether forecast-news has the days of a case: stage articles, which knows its T0.
+Whether forecast-news has the days of a case: stage corpus.
 
 Not required: a question date (stage reference sets T0) or documents.
 """

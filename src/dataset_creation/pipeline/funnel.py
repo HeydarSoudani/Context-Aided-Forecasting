@@ -1,12 +1,12 @@
 """The funnel: what a stage did to the cases of one dataset, in
-data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage articles, which
-writes nothing per case, keeps one file for all datasets, data_build/2_articles/funnel.json: {dataset: entry}.
+data_build/<n>_<stage>/<dataset>/funnel.json (one file per stage and dataset). Stage corpus, which
+writes nothing per case, keeps one file for all datasets, data_build/1_corpus/funnel.json: {dataset: entry}.
 
 An entry, in this order:
   run      when it finished; ``input``, the file it read (its path in data_build/) with its date and size (when that file has
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
-           ``progress``, how far a stage after articles is (cases on the way to Task 2: done before the
-           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after articles (not human),
+           ``progress``, how far a stage after corpus is (cases on the way to Task 2: done before the
+           run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after corpus (not human),
            the version of the pool it worked on, for this dataset: a stage whose version is
            no longer the pool's is stale too
   cases    read (``in``) and written (``out``): no stage removes a case, it only leaves Task 2
@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import quantiles
 
-from dataset_creation.pipeline.paths import POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
+from dataset_creation.pipeline.paths import POOL_COVERAGE, POOL_MANIFEST, STAGES, DatasetPaths, in_build, stage_root
 from dataset_creation.registry import NO_CASES, writers_before
 from utils.paths import BUILD_ROOT
 from utils.io import file_signature, iter_jsonl, read_json, write_readable
@@ -91,15 +91,12 @@ def pool_version(dataset: str) -> str | None:
 
 
 def cases_signature(paths: DatasetPaths) -> str:
-    """A hash of what the pool is built for: a dataset's cases and documents (stage questions), and which cases have
-    a T0, which one, and the day their outcome was known (stage reference)."""
+    """A hash of what the pool is built for: a dataset's cases and documents, as stage questions left them. Nothing of a later stage
+    is in it: what stage reference decides does not make the pool old."""
     h = hashlib.sha1()
     for path in (paths.stage_file("questions"), paths.docs_file("questions")):
         h.update(path.read_bytes() if path.is_file() else b"-")
         h.update(b"\x1e")
-    rows = paths.stage_file("reference")   # the kept cases only
-    for row in iter_jsonl(rows) if rows.is_file() else ():
-        h.update(f"{row['case_id']}\t{row['t0']}\t{row['outcome_known_date']}\n".encode())
     return h.hexdigest()[:12]
 
 
@@ -110,12 +107,23 @@ def check_pool(paths: DatasetPaths) -> None:
     if built != cases_signature(paths):
         what = "is not built" if not POOL_MANIFEST.is_file() else f"has no part of {paths.name}" if built is None else \
             f"was built for other cases of {paths.name}"
-        raise RuntimeError(f"the pool {what}: run stage articles first")
+        raise RuntimeError(f"the pool {what}: run stage corpus first")
+
+
+def check_known(paths: DatasetPaths) -> None:
+    """Raises when stage reference has another day for the outcome of a case than stage corpus had, which decides the days of its
+    articles. Both take it from the same rules, so then something they read has changed since: a market match that was confirmed, say."""
+    had = {r["case_id"]: r["known"] for r in iter_jsonl(POOL_COVERAGE) if r["dataset"] == paths.name} if POOL_COVERAGE.is_file() else {}
+    rows = paths.stage_file("reference")   # the kept cases only
+    other = [r["case_id"] for r in iter_jsonl(rows) if had.get(r["case_id"]) != r["outcome_known_date"]] if rows.is_file() else []
+    if other:
+        raise RuntimeError(f"stage corpus had another day for the outcome of {len(other)} cases of {paths.name} ({', '.join(other[:3])}): "
+                           "run stage corpus again")
 
 
 def uses_pool(stage: str) -> bool:
-    """The stages after articles work on the pool; human does not: it keeps a copy of every text it shows."""
-    return STAGES.index(stage) > STAGES.index("articles") and stage != "human"
+    """The stages after corpus work on the pool; human does not: it keeps a copy of every text it shows."""
+    return STAGES.index(stage) > STAGES.index("corpus") and stage != "human"
 
 
 def shared_file(stage: str) -> Path:

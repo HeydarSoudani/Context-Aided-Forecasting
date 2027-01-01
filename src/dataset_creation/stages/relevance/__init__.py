@@ -3,26 +3,27 @@
 A target (``Case.targets``) is a cause, or a development of a cause. Every cause is looked for, unless its text
 names a day after T0: whether it was there by then is for the documents to show.
 
-  1. prepare the documents of the case (shared/pool/documents.py): its own and every usable article,
-             from T0 - days_before (--days-before) to T0 - buffer_days. All of them, no search    (prepare.py)
+  1. prepare the documents of the case (shared/pool/documents.py) from T0 - days_before (--days-before) to
+             T0 - buffer_days: its own, and per target the best --top-k of the usable articles for its text
+             (BM25, shared/search_space/select.py); every one with --search-space-reduction no       (prepare.py)
   2. judge   one call per target and document: how clearly does the document report it, 0 to 3? Only a
              3 whose quote is in the text makes a gold document                                    (judge.py)
   3. write   relevance.jsonl (one row per case), cases/<case>.json (to read), funnel.json         (report.py)
 
-So every document of the case in the window has a label for every target, and no retriever chose what was judged;
-what the case has is chosen by date only, as in every stage. A gold document of a development says that the
+So a target has a label for the documents the search found for it, and the others count as not relevant. The corpus
+of the case keeps them all (stage release). A gold document of a development says that the
 development was true, not that it led to the cause: that is the word of stage causes. A development without a gold
 document is dropped: nothing says that it is true. A cause stays: a document from after the outcome states it.
 G_c is the union of the gold documents of the case's targets; their copies are recorded with them (``copies``), and
-stage corpus leaves them out of the corpus of the case, which is exactly the documents judged here. The dataset's own labels of its documents are not used:
+stage release leaves them out of the corpus of the case. The dataset's own labels of its documents are not used:
 they are compared with ours afterwards (``against_annotations`` of funnel.json).
 
 A case without a gold document stays on the way to Task 2, with a label: ``info.pre_t0`` of its row is "gold",
 "no_gold_passage" (none of its targets has one) or "no_target" (stage causes found nothing to look for). Whether
 the last two belong in Task 2 is decided at the end, from their numbers; to drop them would leave the misses
 that could be seen coming. Each cause has its own label too (``info.causes``, ``Work.evidence``), and the case
-says whether all, some or none of its causes have evidence (``info.coverage``). "None" means none among these
-documents, not that nothing could be seen.
+says whether all, some or none of its causes have evidence (``info.coverage``). "None" means none among the
+documents judged, not that nothing could be seen.
 
 Of a dataset whose documents are available by design (Dr-CiK) only the documents of the case are judged, whatever
 their dates. Its causes come from the same documents: report it apart.

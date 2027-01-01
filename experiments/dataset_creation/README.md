@@ -7,37 +7,39 @@
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage questions                                          # the existing datasets
 python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
+python experiments/dataset_creation/build_dataset.py --stage corpus                                             # the news, texts and search index of all cases; again after new questions
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket                                         # rules only
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm   # the rules, then the LLM for the open cases
-python experiments/dataset_creation/build_dataset.py --stage articles                                           # after reference, all datasets
 python experiments/dataset_creation/build_dataset.py --status
 
 STAGE=questions bash scripts/experiments/run_build_dataset.sh                    # on Slurm
 STAGE=questions SOURCE=polymarket LIMIT=50 bash scripts/experiments/run_build_dataset.sh
-STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh               # rules only; downloads and stores the news of the other cases, which wait for the LLM
+STAGE=corpus bash scripts/experiments/run_build_dataset.sh
+STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh               # rules only; the other cases wait for the LLM
 STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh
 STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
-STAGE=articles bash scripts/experiments/run_build_dataset.sh                                      # after reference
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
-| `--source` | stage `questions`: `existing_datasets` (default), taken whole, or `polymarket`, where `--limit N` draws N new questions beside those of the runs before. Run `reference` and `articles` after it |
-| `--dataset` | for the stages per dataset: a dataset of `registry.DATASETS`, or `all` (those with cases). `questions` and `articles` run on several datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
+| `--source` | stage `questions`: `existing_datasets` (default), taken whole, or `polymarket`, where `--limit N` draws N new questions beside those of the runs before. Run `corpus` and `reference` after it |
+| `--dataset` | for the stages per dataset: a dataset of `registry.DATASETS`, or `all` (those with cases). `questions` and `corpus` run on several datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
-| `--days-before` | how long before (30 days): T0 is at most so long before the outcome was known, and the corpus of a case is every usable article of so many days before T0 (about 2,500 a day). See [Which days a stage reads](#which-days-a-stage-reads) |
+| `--days-before` | how long before (30 days): T0 is at most so long before the outcome was known, and the corpus of a case is every usable article of so many days before T0 (about 2,500 a day). See [Which documents a stage reads](#which-documents-a-stage-reads) |
 | `--days-after` | what stage `causes` reads: all documents up to so many days (30) after the outcome was known |
+| `--search-space-reduction` | `yes` (default): BM25 ranks the articles of the case's days and the LLM judges the best `--top-k`; `no`: the LLM judges every article of these days, and `corpus` builds no index. See [Which articles the LLM judges](#which-articles-the-llm-judges) |
+| `--top-k` | how many articles per search (500): one search per case in `reference` and `causes`, one per target in `relevance` |
 | `--human-cases`, `--human-pairs`, `--human-articles` | stage `human`: how many cases, target-document pairs and post-outcome documents people check, per dataset (first run: all, 40, 10). A larger number later adds to the sample; without a number the sample stays as it is |
 | `--llm-backend` | `none` (default): no LLM is called; `api`: a hosted model through litellm; `vllm`: the model served on this node's GPUs. With `none`, stage `reference` decides by rule only, prepares what the LLM will read, and leaves those cases as `waiting_for_llm`. A run with an LLM takes these first, then new cases, then those with failed calls (`--limit` counts them all). A case with a day of news that is not stored is not read and goes on waiting. What an LLM found is kept by a later run without one or with another model |
 | `--llm-model` | the LLM of the LLM stages, named as its backend names it. Default: `openrouter/qwen/qwen3.8-27b` with `api`, `Qwen/Qwen3.8-27B-FP8` with `vllm` (the same model) |
 | `--llm-workers` | LLM calls at once. `0`, the default, sizes them from the vLLM server the run starts: its `max_num_seqs` per copy, times the copies; 16 for an API |
 | `--status` | print how far every stage and step is, and run nothing |
 | `--config` | another config file (default `experiments/configs/build_dataset.yaml`) |
-| `--limit N` | for `questions` from Polymarket: N new questions. For the stages per dataset: the next N cases of the dataset the stage has not done yet, in the order of `questions` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `questions` and `articles` always take every case and refuse `--limit`; so does `human`, also in a range: its first sample would be drawn from those few cases |
+| `--limit N` | for `questions` from Polymarket: N new questions. For the stages per dataset: the next N cases of the dataset the stage has not done yet, in the order of `questions` (WorldReasoner's first 88 are the Polymarket questions), added to the stage's files in `data_build/<n>_<stage>/<dataset>/`. Without it: all the cases left; `--limit 0`: no new case, the files are written again. The run works on the done cases again with the new ones (their LLM answers come from the cache) and writes the files whole, so they always describe every case done so far. A stage reads only the cases the stage before has finished. To start a stage over, delete its folder of the dataset. `questions` and `corpus` always take every case and refuse `--limit`; so does `human`, also in a range: its first sample would be drawn from those few cases |
 | `--quiet` | only the step lines, the result lines, the progress bars (in a Slurm log: one line every 10%, with the counts so far) and the closing table. Without it some steps also print details, such as the months selected or the documents looked up |
 
-The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE`, `DAYS_AFTER`, `HUMAN_CASES`, `HUMAN_PAIRS` and `HUMAN_ARTICLES` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
+The launcher submits itself as a Slurm job. It takes `STAGE`, `DATASET`, `LIMIT`, `QUIET`, `CONFIG`, `MODEL`, `BACKEND`, `WORKERS`, `MAX_CAUSES`, `MAX_DEVELOPMENTS`, `DAYS_BEFORE`, `DAYS_AFTER`, `SEARCH_SPACE_REDUCTION`, `TOP_K`, `HUMAN_CASES`, `HUMAN_PAIRS` and `HUMAN_ARTICLES` from the environment and chooses the partition, time, CPUs, memory and GPUs from the stage. What calls no LLM runs on `staging`, which has internet. With `BACKEND=vllm` the LLM stages run on `gpu_h100` with one GPU and serve the model there; with `BACKEND=api` they run on `staging`. The log is `script_logging/build_<stage>_<jobid>.out`, the vLLM server's `script_logging/vllm_<jobid>.log`.
 
 ### The LLMs (`src/generator/`)
 
@@ -65,25 +67,38 @@ A run uses a server already running with `llm.api_base` in the config, or with `
 
 Every answer is cached in `data_build/<n>_<stage>/<dataset>/llm_cache.jsonl`, keyed by model, settings (temperature, max_tokens, thinking), step, prompt and schema, so a rerun pays only for what changed, and a `--limit` run pays only for its new cases. A prompt is a folder with `system.txt` and `user.txt` beside the code that asks it: `stages/<stage>/prompts/<step>/`. It can have one file per dataset beside them, with `---section---` blocks that fill `{placeholders}` of `system.txt` or word parts of the user prompt (`pipeline/prompts.py`, `variants`): the judge of stage `reference`.
 
+### The retriever (`src/retriever/`)
+
+The same idea for searching, with the setup of DRA_Uncertainty's `searcher_component` and `data_component/indexing`:
+
+| Part | What it is |
+|---|---|
+| `base.py` | `BaseRetriever`: `search(query, days, k)` gives (id, score), best first. The days have no default: a search that forgets them fails, instead of returning what was published later |
+| `factory.py` | `create_retriever(name, folder)`; the names are in `RETRIEVERS`, so far `bm25` |
+| `bm25.py`, `java.py` | BM25 through Anserini, the Java library of Pyserini; neither PyTorch nor FAISS |
+| `indexing/bm25_index.py` | builds an index from rows (`id`, `text`, `day`) and adds days to it |
+
+Another retriever is one file here, one in `indexing/` and its name in `factory.py`.
+
 ## Stages
 
 | Stage | Runs on | What it does | LLM | Status |
 |---|---|---|---|---|
 | `questions` | the datasets of one source (`--source`) | retrieves the questions (the releases, or Polymarket's events) and the dated records of what was expected (prices, forecasts), brings everything into one format (`cases.jsonl`, `documents.jsonl`) and labels the cases that clearly cannot be used for Task 2 | no | done |
-| `reference` (1) | one dataset | finds ŷ, what people expected before the outcome, by rule from dated records (prices, published forecasts, annotations) and for the cases no rule covers by an LLM judge; sets T0; checks y ≠ ŷ. Only a case whose ŷ and T0 are certain goes on | only for the cases no rule covers | steps done; rules and judges dataset by dataset |
-| `articles` (2) | all datasets `reference` has worked on | for the cases with a T0: downloads their news and the text a release withholds; stores every usable forecast-news article of the days before it and after the outcome, by date only; each case's coverage | no | done |
+| `corpus` (1) | all datasets | the news every later stage reads: downloads and stores every usable forecast-news article of the days around the outcome of each question, by date only, and adds them to the one search index; fetches the text a release withholds; each case's coverage | no | done |
+| `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rule from dated records (prices, published forecasts, annotations) and for the cases no rule covers by an LLM judge; sets T0; checks y ≠ ŷ. Only a case whose ŷ and T0 are certain goes on | only for the cases no rule covers | steps done; rules and judges dataset by dataset |
 | `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
-| `relevance` (4) | one dataset | judges every document of the case from before T0 against each target (a cause or a development), blind and without a search; sets G_c | yes, required | done |
-| `corpus` (5) | one dataset | the corpus D_c of each case: exactly the documents `relevance` judged for it | no | done |
+| `relevance` (4) | one dataset | judges, for each target (a cause or a development), the case's own documents and the articles from before T0 that BM25 ranks best for it, blind; sets G_c | yes, required | done |
+| `release` (5) | one dataset | the corpus D_c of each case: all its documents from before T0, those `relevance` judged among them | no | done |
 | `human` (6) | one dataset | people check a sample of what the LLM steps decided, on a local page (`python -m dataset_creation.stages.human`); reports how far they agree with the LLM and with each other. Changes no label | no | done |
 
 The core of Task 2 are the questions that are markets themselves (`polymarket`, `forecast_dojo`): a market says every day what was expected. The other datasets add other kinds of questions; most of their cases leave Task 2 in `reference`, because only a certain ŷ and T0 count.
 
-`questions` and `articles` run on several datasets at once because the outside records and the articles are shared. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
+`questions` and `corpus` run on several datasets at once because the outside records, the articles and their index are shared. "Corpus" has two meanings: stage `corpus` holds all articles, for every case; the corpus D_c of a case is its part of them, the days before its T0, and stage `release` lists it. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
 
 ### Which documents a stage reads
 
-The documents of a case are **one group, chosen by date only**: its own and every usable forecast-news article from K - 2B to K + A (K: the day the outcome was known). `reference`, `causes` and `relevance` choose from it in the same way (`shared/pool/documents.py`): each reads **all** documents of its days. There is no search, no ranking, no word or topic a document must have, and no maximum. Of the copies of an article one is read. Only `causes` may read what the dataset marks as reporting the outcome. Dr-CiK has its own documents only, each stage by their role.
+The documents of a case are **one group, chosen by date only**: its own and every usable forecast-news article from K - 2B to K + A (K: the day the outcome was known). `reference`, `causes` and `relevance` take the documents of their days from it in the same way (`shared/pool/documents.py`). No word or topic is asked of a document. Of these the LLM judges the case's own and the best articles of a search ([below](#which-articles-the-llm-judges)). Of the copies of an article one is read. Only `causes` may read what the dataset marks as reporting the outcome. Dr-CiK has its own documents only, each stage by their role.
 
 Two numbers, `--days-before` (B, 30) and `--days-after` (A, 30), hold for every stage. Each is counted from a day of the case (`src/dataset_creation/windows.py`); K is the day the outcome was known:
 
@@ -91,11 +106,28 @@ Two numbers, `--days-before` (B, 30) and `--days-after` (A, 30), hold for every 
 |---|---|---|
 | `reference`: what the judge reads | K - B | K - `reference.buffer_days` |
 | `causes` | K | K + A |
-| `relevance`, and so `corpus` | T0 - B | T0 - `relevance.buffer_days` |
+| `relevance`, and so `release` | T0 - B | T0 - `relevance.buffer_days` |
 
-T0 is at most B days before K (else the case leaves Task 2 as `t0_too_early`; Dr-CiK, whose T0 is fixed, is exempt). `reference` downloads the days its judge reads, `articles` those `causes` and `relevance` read of the cases with a T0; a day is stored once, for all. The corpus is counted back from T0: a long time between T0 and the outcome does not make it larger. The `manifest.json` of stage `articles` records both numbers: a later stage that is given a larger one stops, and one that is given a smaller one (a cheap test) says so and goes on.
+T0 is at most B days before K (else the case leaves Task 2 as `t0_too_early`; Dr-CiK, whose T0 is fixed, is exempt). So whatever T0 turns out to be, nothing outside K - 2B .. K + A is read, and stage `corpus` brings these days before `reference` has run; a day is stored once, for all. K comes from the same rules in both stages (T1, or an earlier day on which a market price settled or a figure was published), and a later stage stops when they differ. The corpus of a case is counted back from T0: a long time between T0 and the outcome does not make it larger. The `manifest.json` of stage `corpus` records both numbers: a later stage that is given a larger one stops, and one that is given a smaller one (a cheap test) says so and goes on.
 
 With 30 days, what was said earlier than that cannot be a ŷ.
+
+### Which articles the LLM judges
+
+A case has 60,000 to 75,000 articles in its days, too many for one LLM call each. So **for each query, BM25 ranks the articles of the case's days, and the LLM judges the top k** (`--top-k`, 500). The method is the same in the three stages; only the query, the days and the prompt differ:
+
+| Stage | Query | Searches |
+|---|---|---|
+| `reference` | the question; never the outcome | one per case |
+| `causes` | the question and the outcome | one per case |
+| `relevance` | the text of the target | one per target, so each target has its own articles (`judged` in the row) |
+
+- **The case's own documents** are always judged, on top of k. Dr-CiK has no others, so nothing is searched there.
+- **The corpus keeps every article of the days.** One that was not judged counts as not relevant, as in TREC. The labels favour BM25: before another retriever is compared with it, judge those of its top results that have no label.
+- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run the stage again. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
+- **The rankings** are kept in `search.jsonl` of the stage and used again, because the scores of BM25 change a little when days are added. A larger `--top-k` searches again.
+- **Setup** (once): Java 21 (`brew install openjdk@21`; on Snellius the launcher loads the module), `pip install "pyjnius>=1.7.0"` and `pip install --no-deps pyserini==2.5.0`. Of Pyserini only its Lucene library is used, so PyTorch is not needed. Is the setup right? `python -m unittest tests.test_retriever` must skip nothing. Does the finished index work? `python src/retriever/indexing/index_test.py` searches for random articles by their own title. Neither calls an LLM.
+- **Code:** indexing and searching are a component of their own, `src/retriever/`, which knows nothing of the pipeline, so that agents can use it too. What belongs to the pipeline is in `shared/search_space/`: `select.py`, which the stages call, and `news_index.py` (the index of the stored articles). BM25's k1 and b are in the config (`search`).
 
 ### The datasets' own annotations (leads)
 
@@ -107,8 +139,8 @@ What a dataset annotated is used as **leads** (`src/dataset_creation/shared/lead
 | `event` | WorldReasoner: the events, key or not. ReFoRM, memory questions: the nodes of the graph | `causes`, step link: the events from T0 - `--days-before` to T0 that led to a cause or were an early sign of it become its developments |
 
 - **Developments** then have an origin: `hypothesised` (at most `--max-developments` per cause), `annotated` (no limit) or `both` (the same statement from the two; it is judged once). Report them apart, and average per case first: cases differ much in how many events they have.
-- **Cost**: step link is one call per case with events. Each annotated development is then judged against every document before T0; `steps.link.relevance_calls_added` in the funnel of `causes` says how many calls that makes, before `relevance` is run.
-- **Relevance** judges the same documents in the same way: leads neither choose documents nor reach the judge. Afterwards its funnel compares the labels with the annotations (`against_annotations`): gold documents by the role the dataset gives them, gold distractors, and the grade of an event's own articles. An annotation used as input is no independent check; stage `human` is.
+- **Cost**: step link is one call per case with events. Each annotated development is then searched for and judged like any other target; `steps.link.relevance_calls_added` in the funnel of `causes` says how many calls that makes, before `relevance` is run.
+- **Relevance** judges the same documents in the same way: leads neither choose documents (an annotated development is a target, and so a query) nor reach the judge. Afterwards its funnel compares the labels with the annotations (`against_annotations`): gold documents by the role the dataset gives them, gold distractors, and the grade of an event's own articles. An annotation used as input is no independent check; stage `human` is.
 - **Results without the annotations**: leave out the developments with origin `annotated`. Only one thing cannot be undone that way, and the funnel of `causes` counts it: the causes put over the limit (`moved_out`).
 
 Every stage package is built the same way:
@@ -120,7 +152,7 @@ Every stage package is built the same way:
 | `contract.py` | what a dataset provides for the stage, with the defaults (`questions`, `reference`, `causes`) |
 | `report.py` | what the stage prints and writes (step write), its metrics and sample view, and its part of `--status` |
 
-The later stages read the articles through `shared/pool/store.py`. The documents of a case between two days come from `shared/pool/documents.py`, copies once: its own and every article of these days, for `reference`, `causes` and `relevance` alike; a stage only names the days. What they have in common is in `pipeline/state.py` (the state the steps hand on, the last step) and `shared/passages.py` (a document, or a part of a long one, as a judge reads it, and what came of it).
+The later stages read the articles through `shared/pool/store.py`. The documents of a case between two days come from `shared/pool/documents.py`, copies once: its own and every article of these days, for `reference`, `causes` and `relevance` alike; `shared/search_space/select.py` chooses those the LLM judges. A stage only names the days and the query. What they have in common is in `pipeline/state.py` (the state the steps hand on, the last step) and `shared/passages.py` (a document, or a part of a long one, as a judge reads it, and what came of it).
 
 ### The steps of `questions`
 
@@ -160,7 +192,7 @@ The existing datasets: each step runs over every dataset before the next begins,
 |---|---|---|---|
 | 1 | download | each release into `data_raw/<dataset>/` (ReFoRM is placed by hand) | `download` of `stages/questions/load.py` and of `datasets/<name>/questions.py` |
 | 2 | load | each release as it is, in our format | `stages/questions/load.py`; `load` of `datasets/<name>/questions.py` |
-| 3 | complete | what a release withholds of its questions, then put into the loaded cases: WorldReasoner, the wording and the daily prices of its Polymarket questions; Forecast-Dojo, the daily prices of its events; Dr-CiK, a date for every document, nothing fetched. The text of documents: step texts of `articles` | `stages/questions/complete.py`, `datasets/<name>/complete.py`, `external/recovery/step.py` |
+| 3 | complete | what a release withholds of its questions, then put into the loaded cases: WorldReasoner, the wording and the daily prices of its Polymarket questions; Forecast-Dojo, the daily prices of its events; Dr-CiK, a date for every document, nothing fetched. The text of documents: step texts of `corpus` | `stages/questions/complete.py`, `datasets/<name>/complete.py`, `external/recovery/step.py` |
 | 4 | expectations | what people expected, from public records, once: the prices of the matched Polymarket events, Kalshi's monthly markets, the EIA's Short-Term Energy Outlook, the Cleveland Fed's nowcast; for the rules of stage `reference` | `stages/questions/external.py`, `external/expectations/` |
 | 5 | check | marks what clearly cannot be used for Task 2 (`status` and `reason`, see [below](#a-case-never-leaves-task-1)). No use for Task 1 either: no question or one whose answer does not fit its type, no resolution date, a question date after T1 (all `bad_question`), no answer (`no_answer`), a duplicate (`duplicate`: same question, answer and T1). Still a Task-1 case: a market whose crowd was never clearly wrong (`expectation_right`, `no_expectation`). No case is deleted | `stages/questions/check.py` |
 | 6 | write | cases, documents, sample, funnel | `stages/questions/report.py` |
@@ -179,6 +211,27 @@ A run prints one block per step, one line per dataset, and a closing table:
 - **Failures.** A dataset that fails a step is reported and left out of the following steps. The others go on, and the run ends with an error. The stages per dataset do the same per stage; only a model that does not open or no longer answers ends the run at once.
 - **While it runs.** `build_dataset.py --status` reads the files on disk and shows how far step 3 is.
 
+### The steps of `corpus`
+
+| # | Step | What it does | Code |
+|---|---|---|---|
+| 1 | days | per case, the day K its outcome became known, by the rules of `reference` (no LLM), and the days it can read: K - 2B .. K + A | `stages/corpus/build.py` |
+| 2 | download | the forecast-news days of the cases, once for all datasets. A case leaves Task 2 when the repository has no day at all before its outcome, or none after it (`outside_news`, in `1_corpus/excluded.jsonl`) | `external/forecast_news.py`; `mark_outside` of `stages/corpus/build.py` |
+| 3 | store | stores the usable articles of these days, `news.workers` days at once, in `data_build/forecast_news/`; a day stored before is not read again | `external/news.py`, `stages/corpus/build.py` |
+| 4 | index | adds the stored days that are not in it yet to the BM25 index, `data_build/bm25_index/` ([which articles the LLM judges](#which-articles-the-llm-judges)). Not with `--search-space-reduction no`. Needs Java 21; without it the other steps still run and the stage ends as failed: run it again | `shared/search_space/news_index.py`, `src/retriever/` |
+| 5 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of those a stage can read: looked up in the news days that are here, then fetched from the web and verified. A document that is undated or from outside the days of its cases is never read, so it is not fetched, unless it reports the outcome. What was recovered is in `data_raw/<dataset>/recovered/`; the documents, with their text, in `1_corpus/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/corpus/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
+| 6 | coverage | writes the manifest; per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
+
+**There is no topic filter here.** Stage `corpus` stores by date only, and the search comes later, in the stages with an LLM. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
+
+It takes every case on the way to Task 2, before there is a T0: that costs some news days of cases `reference` then takes out, but no LLM call. Run it again after new questions (a later stage stops when `corpus` ran for other cases of its dataset), and after a market match was confirmed, which can move K. What `reference` decides does not make it old.
+
+- **Internet.** Steps 2 and 5 need it (on Snellius: `staging`). Without huggingface.co no news is fetched, without the Wayback Machine step 5 runs only its lookup in the news. The stage says so, goes on with what is here and reports the missing days: run it again.
+- **Time budget and resuming.** Step 5 saves every result as it comes and has one time budget for all datasets: `corpus.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `corpus.reserve_minutes` (360). When it runs out, the line says `NOT finished` and the funnel has `texts.finished: false`: run the stage again to continue. An article already being fetched is finished first.
+- **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
+- **Version.** `manifest.json` has a `version` per dataset (`datasets`), a hash of what its cases read: its documents, and the days of its cases with the articles they have. The stages after `corpus`, except `human`, record the version they used in their funnel (`pool_version`). When a dataset's part changes, the stage names those that worked on the old version, and `--status` marks them `CHANGED: run again`; their LLM calls on unchanged documents come from the cache.
+- **The sample** shows, per case, the question, K, its days and its coverage.
+
 ### The steps of `reference`
 
 Every dataset goes through the same steps. Rules come first; an LLM judge is the second choice, for the cases the rules leave open; it adds a few cases to those of the markets. The options are `reference` of the config.
@@ -187,8 +240,8 @@ Every dataset goes through the same steps. Rules come first; an LLM judge is the
 |---|---|---|---|
 | 1 | prepare | the cases (those done and, with `--limit N`, the next N; the same ones for both parts) and y in the form ŷ is compared in | `stages/reference/prepare.py` |
 | 2 | rules | no LLM: the dataset's gold fields, prices and annotations, and the public records of what was expected (`external/expectations/`). Each case is **found** (with dated expectations), **impossible** (with a reason) or **open**. Only an open case needs an LLM (of Dr-CiK also a found one: most distractors must agree) | `stages/reference/prepare.py`; `rules` of `datasets/<name>/reference.py` |
-| 3 | documents | no LLM; only for the cases that need one: downloads the days the judge reads (`--days-before` days before the outcome was known), recovers the text of the documents a release names by URL only (WorldReasoner, ReFoRM), and stores every usable article of these days. Needs internet: run it with `--llm-backend none` before a run on a GPU node | `stages/reference/documents.py`, `external/news.py` |
-| 4 | passages | no LLM: what the judge will read of each case, and how many calls that makes at most | `stages/reference/judge.py` |
+| 3 | documents | no LLM; only for the cases that need one: the news of the days the judge reads and the text of their own documents, should stage `corpus` have missed some. Normally there is nothing to do, and no internet is needed | `stages/reference/documents.py`, `external/news.py` |
+| 4 | passages | no LLM: what the judge will read of each case (its own documents and the top k of the search), and how many calls that makes at most | `stages/reference/judge.py` |
 | 5 | judge | one task for every dataset. An LLM reads one passage at a time and grades, from 0 to 3, how far it says what the outcome is expected to be, without seeing y. Only a 3 counts: an expectation many share, not the opinion of one person or firm (except in Dr-CiK). An open case becomes **found** or stays **open** (see below) | `stages/reference/judge.py`, `prompts/judge/`; `judge_question`, `judge_value` of `datasets/<name>/reference.py` |
 | 6 | select | T0 and ŷ, the same way for every source (see below) | `stages/reference/select.py` |
 | 7 | check | y ≠ ŷ, ŷ prevailed at T0, T0 is before the outcome was known | `stages/reference/check.py` |
@@ -236,7 +289,7 @@ The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 
 
 - **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
 
-Files, in `data_build/1_reference/<dataset>/`:
+Files, in `data_build/2_reference/<dataset>/`:
 
 Each thing is written once.
 
@@ -293,25 +346,6 @@ python -m dataset_creation.stages.questions.match_markets fetch                 
 - **reform**: what is expected is put in the question's options with the release's own numbers (`datasets/reform/reference.py`). CPI, core CPI, payrolls, unemployment, Fed funds, gasoline: the probability of each option from Kalshi's ladder of "above x" markets. PCE prices: the Cleveland Fed's daily nowcast. WTI, Brent, natural gas, diesel (and gasoline without a usable market): the EIA's forecast of the month's averages; the questions compare month ends, taken as the mean of two monthly averages, which is approximate. So the conversion is tried on the averages as they turned out (the EIA issue two months on, fetched by step expectations of `questions`): when that does not give y, the expectation cannot be compared with y and the case is impossible (`conversion_does_not_give_y`); without that issue it is used unchecked (`conversion_checked: false`). `answer_disagrees_with_market`: the figure as first published gives another option than y (payrolls are revised later). The other families are open. T1 is up to weeks after the figure came out, so `known` is the day of the results for revenue (`src/dataset_creation/annotations/reference/earnings_dates/reform.yaml`, from SEC 8-K filings), the end of the month for prices and other daily or weekly series, and for a monthly statistic the day its market or nowcast shows it, else the earliest day it usually comes out.
 - **drcik**: only its own documents; T0 fixed at the forecast date (the end of the history); y as a direction, the mean over the forecast window against the level just before it, the mean of the last 30 values of a daily or slower series and of the last 24 of a faster one (`increase`, `stable`, `decrease`; `ts_band_std` standard deviations of the history). Most documents that state a forecast are distractors written to mislead, so report Dr-CiK apart. The rules accept a sentence "<the series> is expected to / will <go up, go down, stay flat>" without a condition, a part of the period or a level that says no direction; when the sentences disagree the case is open. They miss a forecast worded otherwise, so when the judge ran, its statements must give the same ŷ, by the measure of every ŷ of the judge (a share of 0.60, two documents), else the case is excluded (`no_majority_view`); the votes are in `judge.votes`, and `vs_rules` is the measure of the judge.
 
-### The steps of `articles`
-
-| # | Step | What it does | Code |
-|---|---|---|---|
-| 1 | download | the forecast-news days of the cases with a T0, once for all datasets: those of their corpora and those after their outcomes. A case whose days the repository does not have at all, before T0 or after the outcome, leaves Task 2 (`outside_news`, in `2_articles/excluded.jsonl`) | `external/forecast_news.py`; `mark_outside` of `stages/articles/build.py` |
-| 2 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of these cases: looked up in the news days that are here, then fetched from the web and verified. What was recovered is in `data_raw/<dataset>/recovered/`; the documents of these cases, with their text, in `2_articles/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/articles/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
-| 3 | build | stores the usable articles of these days, `news.workers` days at once, in `data_build/forecast_news/`; a day stored before is not read again. Writes the manifest | `external/news.py`, `stages/articles/build.py` |
-| 4 | coverage | per case, how many documents the stages after it read, before T0 and after the outcome: own, articles, copies left out, missing forecast-news days (`2_articles/coverage.jsonl`) | `stages/articles/coverage.py` |
-
-**There is no topic filter.** Such a filter leaves out what is not worded like the question, and the causes nobody thought of are of that kind. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
-
-It takes the cases that `reference` gave a T0, of every dataset that stage has run for. Run it again after every `reference`: a later stage stops when `articles` ran for other cases of its dataset.
-
-- **Internet.** Steps 1 and 2 need it (on Snellius: `staging`). Without huggingface.co no news is fetched, without the Wayback Machine step 2 runs only its lookup in the news. The stage says so, goes on with what is here and reports the missing days: run it again.
-- **Time budget and resuming.** Step 2 saves every result as it comes and has one time budget for all datasets: `articles.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `articles.reserve_minutes` (360, to store the articles). When it runs out, the line says `NOT finished` and the funnel has `texts.finished: false`: run the stage again to continue. An article already being fetched is finished first.
-- **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
-- **Version.** `manifest.json` has a `version` per dataset (`datasets`), a hash of what its cases read: its documents, and the days of its cases with the articles they have. The stages after `articles`, except `human`, record the version they used in their funnel (`pool_version`). When a dataset's part changes, the stage names those that worked on the old version, and `--status` marks them `CHANGED: run again`; their LLM calls on unchanged documents come from the cache.
-- **The sample** shows, per case, the question, its days and its coverage.
-
 ### The steps of `causes`
 
 The stage works on the cases with a ŷ and writes two levels:
@@ -323,7 +357,7 @@ What stage `relevance` looks for before T0 are the **targets** of a case: its ca
 
 | # | Step | What it does | Code (`stages/causes/`) |
 |---|---|---|---|
-| 1 | prepare | how the miss is worded, and the passages to read: all documents of the case, its own and every usable article, from the day the outcome was known to `--days-after` later | `prepare.py` |
+| 1 | prepare | how the miss is worded, and the passages to read: the case's own documents and the top k articles for the question and the outcome, from the day the outcome was known to `--days-after` later | `prepare.py` |
 | 2 | extract | prompt 1, one call per passage: how far does it say why the outcome came about, from 0 to 3? Only a 3 gives causes, each with its quote. It sees neither ŷ (step select does) nor the passage's date. Code checks every quote | `cause_extraction.py` |
 | 3 | select | prompt 2, one call per case (one with more than 40 statements has them put together in batches first): puts the causes that say the same together and labels each group: does it explain the deviation, y rather than ŷ (`explains_deviation`)? A "no" is kept, after those with a "yes"; whether such causes count is decided at the end. One the answer leaves out becomes a cause of its own, last and without a label. It words no cause: code copies the most specific statement of the group | `cause_selection.py` |
 | 4 | develop | prompt 3, one call per case: proposes the developments of each cause (`hypothesised`): what led to it or was an early sign of it. It sees neither ŷ nor T0 | `development_proposal.py` |
@@ -340,24 +374,24 @@ Files, in `data_build/3_causes/<dataset>/`: `causes.jsonl` (one row per case: `s
 
 | # | Step | What it does | Code (`stages/relevance/`) |
 |---|---|---|---|
-| 1 | prepare | the documents of the case (`shared/pool/documents.py`): its own and every usable article, dated from T0 - `--days-before` to T0 - `buffer_days`. All of them, without a search or a cap, but never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and are not in the corpus. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
+| 1 | prepare | the documents of the case (`shared/pool/documents.py`): its own and every usable article, dated from T0 - `--days-before` to T0 - `buffer_days`. Of the articles, per target the top k for its text; never those the dataset marks as reporting the outcome. Copies (same title and text) are judged once; the copies of a gold document are listed in `copies` of the row and are not in the corpus. `pool` of the row has every document judged, `judged` those of each target when they differ. Dr-CiK: the case's own documents only, whatever their dates | `prepare.py` |
 | 2 | judge | prompt 5, one call per target and document (a long one: per part; the best grade counts), graded 0 to 3. Only a 3 whose quote is in the text makes a gold document. The judge sees the question, the target (each cause and each development is given to it as a "statement") and the document; not y, ŷ or any date, nor whether the target is a cause or a development. It answers with the grade alone, and the quote with a 3 | `judge.py` |
 | 3 | write | `relevance.jsonl`, `cases/`, `funnel.json` | `report.py` |
 
 A development without a gold document is dropped. A case without any gold document stays, with a label: `info.pre_t0` of its row is `gold`, `no_gold_passage` or `no_target`. `info.causes` labels each cause the same way (also `no_document` and `judge_failed`), with what its evidence reports (`by`: the `cause` itself, or only a `hypothesised` development) or the best grade reached; `info.coverage` says whether `all`, `some` or `none` of the causes have evidence (`unsettled`: calls failed). The counts are in `result` of funnel.json; whether cases without evidence stay is decided from them. Dropping such cases would leave the misses that could be seen coming; whether they belong in Task 2 is decided at the end, from their numbers. Only a case without a gold document on which calls failed leaves, as `judge_failed` (run again). A gold document of a development says that the development was true, not that it led to the cause; funnel.json counts causes and developments apart. 
 
-**Open: the number of calls.** The stage makes one call per target and document, and a case has tens of thousands of documents. `reference` and `causes` make one call per document. How to bring the number of calls down is not decided yet, and nothing stops a large run: look at the number of passages first (`reference` prints it with `--llm-backend none`; `2_articles/coverage.jsonl` has the documents for the others).
+**The number of calls.** At most k plus the case's own documents, per target here and per case in `reference` and `causes`; a long document is read in parts, one call each. Nothing stops a large run: look at the number of passages first (`reference` prints it with `--llm-backend none`).
 
 **The prompts of all stages** have one structure, described in `pipeline/prompts.py`. A *passage judge* reads one passage, grades it 0 to 3 and quotes it (that of `reference` gives the expected answer instead); a *statement step* works on such statements by their ids. The sections are Task, Grades or Definitions, Rules, Output, Examples. The prompt of `relevance`, asked most often, asks for no reason.
 
-### The steps of `corpus`
+### The steps of `release`
 
 | # | Step | What it does | Code |
 |---|---|---|---|
-| 1 | collect | per case, the documents stage `relevance` judged against every target; checks that none is unjudged, a copy of another, or from outside the days | `stages/corpus/collect.py` |
-| 2 | write | `documents.jsonl` (each document once, in the row format of an article), `corpus.jsonl` (per case its document ids, `docs`), `cases/`, `funnel.json` | `stages/corpus/report.py` |
+| 1 | collect | per case, all its documents of the days `relevance` worked on, copies once; checks that those judged are among them, each judged against its targets | `stages/release/collect.py` |
+| 2 | write | `documents.jsonl` (each document once, in the row format of an article), `release.jsonl` (per case its document ids, `docs`), `cases/`, `funnel.json` | `stages/release/report.py` |
 
-A case is searched in its own `docs` only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and the copies of a judged document are left out. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target had nothing judged: its corpus is empty. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
+A case is searched in its own `docs` only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. `info.judged` says how many were judged. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
 ### The steps of `human`
 
@@ -388,20 +422,20 @@ What is empty is not written in `cases.jsonl` and `documents.jsonl`: a missing k
 
 ### What every stage leaves behind
 
-`data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_reference`, `2_articles`, `3_causes`, `4_relevance`, `5_corpus`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the manifest and the coverage in `2_articles/`). The articles themselves are in `data_build/forecast_news/`, for all stages. Stage `articles` writes no cases: its dataset folders hold only the documents whose text it recovered, the few cases it takes out of Task 2 are in `excluded.jsonl`, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `causes`, reads the cases as `reference` left them.
+`data_build/` has one folder per stage, numbered in run order (`0_questions`, `1_corpus`, `2_reference`, `3_causes`, `4_relevance`, `5_release`, `6_human`). A stage writes one folder per dataset there, `data_build/<n>_<stage>/<dataset>/`, and what all datasets share at the stage's root (the manifest and the coverage in `1_corpus/`). The articles themselves are in `data_build/forecast_news/`, and their index in `data_build/bm25_index/`, for all stages. Stage `corpus` writes no cases: its dataset folders hold only the documents whose text it recovered, the few cases it takes out of Task 2 are in `excluded.jsonl`, and its coverage, funnel and sample sit at its root, one file each for all datasets. The stage after it, `reference`, reads the cases as `questions` left them.
 
-Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`; `reference` has its excluded and pending cases in `excluded.jsonl` and `pending.jsonl`, and only the kept ones in `reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts), `articles` (news, withheld text) and the judge of `reference` (news).
+Only `questions` writes the cases. A later stage writes one row per case with what it decided (`<stage>.jsonl`; `reference` has its excluded and pending cases in `excluded.jsonl` and `pending.jsonl`, and only the kept ones in `reference.jsonl`) and never the case again; the stage after it reads the cases of `questions` with the rows of the stages between laid over them (`apply(case, row)` of each of those stages; `pipeline/context.py`). `data_raw/` holds what was downloaded or fetched: by `questions` (releases, prices, forecasts) and `corpus` (news, withheld text).
 
 | File | Content |
 |---|---|
 | `cases.jsonl` | stage `questions`: one `Case` per line (`src/dataset_creation/schema.py`) |
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
 | `excluded.jsonl`, `pending.jsonl` | `reference` only: the rows of the cases that are not kept, with the reason (`<stage>.jsonl` then has the kept ones only); no file without a row |
-| `documents.jsonl` | one `Doc` per line, of `questions`; of `corpus`, one row per document in the format of an article |
+| `documents.jsonl` | one `Doc` per line, of `questions`, and of `corpus` those whose text was recovered; of `release`, one row per document in the format of an article |
 | `judge.jsonl` | `reference` only, when an LLM read cases: what it said, one row per case |
-| `cases/<case>.json` | `causes`, `relevance` and `corpus`: one file per case, to read by hand |
-| `sample.jsonl` | `articles` only: 50 cases with their articles, drawn with a fixed seed (`report.sample_size`, `report.seed`) |
-| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `articles`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
+| `cases/<case>.json` | `causes`, `relevance` and `release`: one file per case, to read by hand |
+| `sample.jsonl` | `corpus` only: 50 cases with their days and coverage, drawn with a fixed seed (`report.sample_size`, `report.seed`) |
+| `funnel.json` | what the stage did to this dataset: `run` (when it finished, the file it read with its date and size, the version of the articles and the progress of a stage after `corpus`), `cases` (in, out), `task2` (in, out, pending and excluded by reason), the stage's own numbers (`metrics`, or blocks of its own: `reference` has `steps`, `result`, `llm`) and the `config` it ran with |
 
 `--status` compares the file a stage read with the file as it is now: when a stage before it has run again since, also an earlier one, the stage's row says `CHANGED: run again`, and a stage that reads it prints a warning. Files are recorded by their path inside the build root, so `data_build/` can be moved.
 
@@ -438,11 +472,11 @@ The usable forecast-news articles are stored a day at a time, for all stages and
 | `<day>.jsonl` | the articles of the day, one row each: `id`, `title`, `content` (the whole text), `date` (availability date = max(published, crawled), ignoring a publication date later than the crawl date), `url`, `part` (`forecast_news`), `available_by_design` |
 | `<day>.index.jsonl` | first the options the day was read with, the counts and a hash; then per article its place in the file, length, title and the keys that find copies. The documents of a case are chosen from it without reading a text |
 
-Which articles a case has is written nowhere: its days say it. Which articles it gets never depends on y, ŷ or causes. The own documents of a case stay in the `documents.jsonl` of `questions`, those whose text was recovered in that of `articles`. An undated document never enters a corpus, unless it is `available_by_design`.
+Which articles a case has is written nowhere: its days say it. Which articles it gets never depends on y, ŷ or causes. The own documents of a case stay in the `documents.jsonl` of `questions`, those whose text was recovered in that of `corpus`. An undated document never enters a corpus, unless it is `available_by_design`.
 
 Two documents are copies when they have the same URL without tracking parameters, the same normalised text, or the same title and nearly the same text. Of the copies a case reads its own, else the earliest of its days, and none when one of them is its outcome document.
 
-`data_build/2_articles/manifest.json` has the versions, the days and the counts.
+`data_build/1_corpus/manifest.json` has the versions, the days and the counts.
 
 ## Files
 
@@ -453,12 +487,13 @@ data_raw/forecast_dojo/daily_prices.jsonl    the daily prices of its events
 data_raw/polymarket/                        the events per day, the prices looked at, and drawn.jsonl: the questions drawn so far
 data_raw/corpora/forecast-news/             the downloaded days of the external corpus
 data_build/0_questions/<dataset>/           cases.jsonl, documents.jsonl, funnel.json
-data_build/1_reference/<dataset>/           reference.jsonl (the kept cases), excluded.jsonl, pending.jsonl, funnel.json; when an LLM read cases
-                                            also judge.jsonl (what it said) and llm_cache.jsonl
 data_build/forecast_news/<YYYY-MM>/         the usable articles, two files per day (<day>.jsonl, <day>.index.jsonl)
-data_build/2_articles/manifest.json         the days, the versions, the counts (+ excluded.jsonl)
-data_build/2_articles/<dataset>/            documents.jsonl: the own documents whose text was recovered
-data_build/2_articles/coverage.jsonl        each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
+data_build/bm25_index/                      the search index of these articles
+data_build/1_corpus/manifest.json           the days, the versions, the counts (+ excluded.jsonl)
+data_build/1_corpus/<dataset>/              documents.jsonl: the own documents whose text was recovered
+data_build/1_corpus/coverage.jsonl          each case's coverage, all datasets (+ funnel.json {dataset: entry}, sample.jsonl)
+data_build/2_reference/<dataset>/           reference.jsonl (the kept cases), excluded.jsonl, pending.jsonl, funnel.json; when an LLM read cases
+                                            also judge.jsonl (what it said) and llm_cache.jsonl
 src/dataset_creation/annotations/reference/market_matches/       which market is about which question, confirmed by a person
 src/dataset_creation/annotations/reference/y_hat_checks/         what the judge found, confirmed by a person
 src/dataset_creation/annotations/questions/question_checks/      the questions drawn from Polymarket, checked by a person
@@ -501,14 +536,14 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 - **Split `memory` (200)** has a hindsight causal graph per question; its events (the nodes that are no outcome) are in `intermediate.graph`. For 95 of them the cited evidence is listed, with title, URL, date and a short summary but no article text.
 - **There is no ŷ.** The release's `consensus_snapshot` field is empty for all 300.
 - **The resolution document** (an SEC filing or a data page) is named with its URL and has no text (role `outcome`).
-- **Text recovery.** Step texts of `articles` recovers the text of the documents named by URL only, of the cases with a T0 (`src/dataset_creation/datasets/reform/texts.py`, config `datasets.reform.articles.texts`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
+- **Text recovery.** Step texts of `corpus` recovers the text of the documents named by URL only, of the days of their cases (`src/dataset_creation/datasets/reform/texts.py`, config `datasets.reform.corpus.texts`): the 60 SEC filings that resolve questions and the memory split's evidence, 679 documents. It tries our forecast-news download first, then fetches the SEC filing (index page, then primary document; from sec.gov when `CAF_SEC_USER_AGENT` is set in `.env`, else from Wayback) or the page (Wayback captures nearest the publication date, then the live page). Text comes from trafilatura for HTML and pypdf for PDFs. The release has no text hashes, so a page is accepted when it has at least 80 words and 60% of the document title's words appear in its title or opening text. FRED series pages (187) stay without text, and the test split's search snippets stay as they are. As of 2026-12-20, 588 of the 679 documents have text (42 of the 60 filings). `meta.recovery` holds the verdict, method and capture per document.
 
 ### worldreasoner
 
 274 questions, 10,977 documents, hindsight events and causal links for every question.
 
-- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step texts of `articles` fetches it for the cases with a T0 (`src/dataset_creation/datasets/worldreasoner/texts.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.articles.texts` in the config sets what runs; the time budget is `articles.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
-- **Some publication dates are wrong**, months too early. Those found are corrected in step load, with the events dated by them, from `src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml` (checked on the article's page). `texts.dates_to_check` of the `articles` funnel lists the documents whose text names a date more than 7 days after their own, to look at by hand; it misses an article that names no full date.
+- **The release ships no article text**, only URLs, dates and hashes of the text spans its authors kept. Step texts of `corpus` fetches it for those of the days of their cases (`src/dataset_creation/datasets/worldreasoner/texts.py`, `spans.py`): a lookup in our forecast-news download, then Wayback captures and the live page, keeping a span only when its hash matches; first passes over the supporting articles and the ~10k pool articles, then retry passes over the failed ones, and once over the partly recovered ones (more captures, URL variants). Attempts only add verified spans. `datasets.worldreasoner.corpus.texts` in the config sets what runs; the time budget is `corpus.max_hours`. As of 2026-12-20, 10,024 of 10,977 articles (91%) have text, 892 of the 973 supporting ones. `meta.recovery` holds the verdict and coverage per document.
+- **Some publication dates are wrong**, months too early. Those found are corrected in step load, with the events dated by them, from `src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml` (checked on the article's page). `texts.dates_to_check` of the `corpus` funnel lists the documents whose text names a date more than 7 days after their own, to look at by hand; it misses an article that names no full date.
 - **88 Polymarket questions ship without question text**, context, criteria or options. Step complete fetches the original wording from Polymarket's public API (`datasets/worldreasoner/polymarket.py`, through the one Polymarket client in `external/expectations/polymarket.py`: 72 single markets by market id, 16 multi-outcome events by event id), fills the question, the criteria and the options; such a case has a `meta.market`. Without that fetch (no internet on the first run), step check marks them (`questions/no_question`).
 - **Their daily prices** are fetched too (Polymarket's data API, `v2/prices-history`, at most 15 days per request; the CLOB price history was retired), one series per outcome, into `data_raw/worldreasoner/recovered/prices.jsonl`, and put in `meta.market.prices` ({option: [[day, price], ...]}). Stage `reference` builds ŷ and T0 from them (direct path).
 - **No question date.** `question_start` is the earliest simulated forecast date before the resolution; two cases have none.
@@ -531,7 +566,7 @@ Splits `aljazeera2026Q1` (330, FutureSim's evaluation set), `futureSim2026Q2` (3
 
 - **ŷ is the market's favourite**, so the rules cover every case and there is no judge prompt. The release has the price of every outcome on three or more dates per event. That cannot show that the crowd was wrong for days in a row, so step complete of `questions` fetches the daily prices from Polymarket (`datasets/forecast_dojo/complete.py`; about 20 minutes for all events, resumable). An event whose prices cannot be read, or do not agree with the release, leaves Task 2 as `no_daily_prices`.
 - **At most 354 events have a clear wrong favourite on the release's dates**: an outcome with a price over 0.5 that did not come true. In 361 more the favourite was wrong but never over 0.5 (events with many outcomes, such as the daily bitcoin price ranges): nobody expected it. Daily prices can add events and the 3-day rule takes some away. The others are excluded as `questions/expectation_right` or `questions/no_expectation`.
-- **There are no documents**, also none that reports the outcome. Stage `causes` depends on what stage `articles` finds in forecast-news.
+- **There are no documents**, also none that reports the outcome. Stage `causes` depends on what stage `corpus` finds in forecast-news.
 - **T1 is the day the market closed**, which can be before the deadline in the question and then tells the outcome. It is not in the question or its criteria.
 - **Questions asked again and again** (144 of the 354) have the same title without dates and numbers (`series_key` in `datasets/common.py`). Average per series, or take a few of each.
 - **16 events are also cases of `worldreasoner`** (`meta.also_in`; the list is in the config). None has the title of an `openforesight` question.

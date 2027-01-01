@@ -1,16 +1,20 @@
-"""Stage articles, step build: what the stages causes and relevance read is stored, and what that is, is written down.
+"""Stage corpus, steps days and store, and the manifest: which days the cases can read, and the articles of these days stored.
+
+Days (``plan``). The day the outcome of a case became known, ``known``, is found as stage reference finds it, with the two parts of its
+contract that say it, and no LLM. Around it are the days of the case (``Days.group`` of windows.py).
 
 The usable articles are stored a day at a time, for every stage and dataset (external/news.py, shared/pool/store.py). A case is not
-listed with its articles: its days say which they are (windows.py, shared/pool/documents.py). So this step
+listed with its articles: its days say which they are (windows.py, shared/pool/documents.py). So
 
-  stores     the days of the cases with a T0 that are not stored yet: those of the corpus, and those after the outcome was known
-  writes     data_build/2_articles/excluded.jsonl   per case that left Task 2 here: {case_id, reason} (``mark_outside``)
-             data_build/2_articles/manifest.json    the days (windows.py), the counts, the ``version`` of all, and per dataset
+  fill       stores the days of the cases that are not stored yet
+  write      (first of step coverage, when the texts of the own documents are here)
+             data_build/1_corpus/excluded.jsonl   per case that left Task 2 here: {case_id, reason} (``mark_outside``)
+             data_build/1_corpus/manifest.json    the days (windows.py), the counts, the ``version`` of all, and per dataset
                                                     (``datasets``) the ``version`` of its part and the ``cases`` it was made for
                                                     (pipeline/funnel.py ``cases_signature``)
 
 Version. A dataset's version is one of what its cases read: its own documents, and its cases' days with the articles they have.
-The stages after articles, except human, record the version of their dataset in their funnel (``pipeline/funnel.py``). A run that
+The stages after corpus, except human, record the version of their dataset in their funnel (``pipeline/funnel.py``). A run that
 changes it makes them stale: ``to_run_again`` names them. What another dataset adds does not change it.
 """
 
@@ -25,8 +29,10 @@ from dataset_creation.pipeline.funnel import cases_signature, uses_pool
 from dataset_creation.pipeline.paths import STAGES, DatasetPaths, outside_news_file, stage_root
 from dataset_creation.schema import Case, Doc
 from dataset_creation.shared.pool import store
-from dataset_creation.windows import Days, before_t0
+from dataset_creation.stages.reference.contract import Hooks
+from dataset_creation.windows import Days
 from utils.io import iter_jsonl, read_json, write_json, write_jsonl
+from utils.normalize import shift
 
 OUTSIDE = "outside_news"   # the reason of a case forecast-news cannot serve
 
@@ -41,42 +47,59 @@ class Plan:
     buffer: int
     opts: dict                                # of ``news``: which articles are usable
     workers: int
+    known: dict[str, str]                     # case_id -> the day its outcome became known; a case without one is not in it
 
     def eligible(self, dataset: str) -> list[Case]:
         return [c for c in self.cases[dataset] if c.kept]
 
     def spans(self, case: Case) -> tuple[tuple[str, str], tuple[str, str]]:
-        """The first and the last day of its corpus (stage relevance), and of what stage causes reads."""
-        return before_t0(case.t0, self.days.before, self.buffer), self.days.after_outcome(case.meta["reference"]["outcome_known_date"])
+        """The first and the last day of what can be read before its outcome (stages reference and relevance), and of what stage causes reads."""
+        known = self.known[case.case_id]
+        return (self.days.group(known)[0], shift(known, -self.buffer)), self.days.after_outcome(known)
+
+    def dated(self, dataset: str) -> list[Case]:
+        """Its cases that have days: stage reference takes one without ``known`` out of Task 2."""
+        return [c for c in self.eligible(dataset) if c.case_id in self.known]
 
     def news_days(self, dataset: str) -> set[str]:
         """The forecast-news days of its cases. None for a dataset without news."""
-        cases = self.eligible(dataset) if self.news[dataset] else []
-        return set(forecast_news.days_needed(span for c in cases for span in self.spans(c)))
+        cases = self.dated(dataset) if self.news[dataset] else []
+        return set(forecast_news.days_needed(self.days.group(self.known[c.case_id]) for c in cases))
 
     def mark_outside(self) -> dict[str, int]:
-        """Marks the cases forecast-news cannot serve: the repository has no day at all of those of the corpus, or none of those
-        after the outcome was known. A day that was not downloaded yet does not count. Returns dataset -> how many."""
+        """Marks the cases forecast-news cannot serve: the repository has no day at all of those before the outcome was known, or none of
+        those after it. A day that was not downloaded yet does not count. Returns dataset -> how many."""
         absent, out = forecast_news.absent_days(), Counter()
         for dataset in self.cases:
-            for c in self.eligible(dataset) if self.news[dataset] else ():
+            for c in self.dated(dataset) if self.news[dataset] else ():
                 if any(all(d in absent for d in forecast_news.days_between(*span)) for span in self.spans(c)):
-                    c.leave("articles", OUTSIDE)
+                    c.leave("corpus", OUTSIDE)
             out[dataset] = len(self.outside(dataset))
         return dict(out)
 
     def outside(self, dataset: str) -> list[str]:
-        return [c.case_id for c in self.cases[dataset] if c.reason == f"articles/{OUTSIDE}"]
+        return [c.case_id for c in self.cases[dataset] if c.reason == f"corpus/{OUTSIDE}"]
+
+
+def known_days(ctx, cases: list[Case]) -> dict[str, str]:
+    """case_id -> the day its outcome became known, as in the steps prepare and rules of stage reference."""
+    hooks, docs, cfg, out = Hooks.of(ctx.dataset), ctx.read_documents(), ctx.cfg["reference"], {}
+    for case in cases:
+        if known := hooks.known(case):
+            out[case.case_id] = min(known, hooks.rules(case, cfg, docs).known or known)
+    return out
 
 
 def plan(contexts: dict) -> Plan:
     """``contexts``: dataset -> its ``StageContext``. The days and the options of ``news`` are the same for all."""
     cfg = next(iter(contexts.values())).cfg
-    days, buffer = Days.of(cfg["articles"]), int(cfg["relevance"]["buffer_days"])
+    days, buffer = Days.of(cfg["corpus"]), int(cfg["relevance"]["buffer_days"])
     if days.before < buffer:
         raise ValueError(f"--days-before {days.before}: must be at least relevance.buffer_days ({buffer})")
-    p = Plan({d: ctx.read_input() for d, ctx in contexts.items()}, {d: bool(ctx.cfg["news"].get("use", True)) for d, ctx in contexts.items()},
-             days, buffer, news.options(cfg), int(cfg["news"].get("workers", news.WORKERS)))
+    cases = {d: ctx.read_input() for d, ctx in contexts.items()}
+    known = {case_id: day for d, ctx in contexts.items() for case_id, day in known_days(ctx, ctx.eligible(cases[d])).items()}
+    p = Plan(cases, {d: bool(ctx.cfg["news"].get("use", True)) for d, ctx in contexts.items()},
+             days, buffer, news.options(cfg), int(cfg["news"].get("workers", news.WORKERS)), known)
     p.mark_outside()   # by the days known to be absent; again after the download
     return p
 
@@ -95,16 +118,20 @@ def to_run_again(datasets: dict[str, dict]) -> str:
 
 def own_documents(dataset: str, cases: list[Case]) -> list[Doc]:
     """The own documents of ``cases``, with the text step texts recovered."""
-    wanted, recovered = {i for c in cases for i in c.doc_ids()}, DatasetPaths(dataset).docs_file("articles")
+    wanted, recovered = {i for c in cases for i in c.doc_ids()}, DatasetPaths(dataset).docs_file("corpus")
     texts = {r["doc_id"]: r for r in iter_jsonl(recovered)} if recovered.is_file() else {}
     return [Doc(**texts.get(raw["doc_id"], raw)) for raw in iter_jsonl(DatasetPaths(dataset).docs_file("questions")) if raw["doc_id"] in wanted]
 
 
-def build(p: Plan) -> tuple[dict, dict]:
-    """Stores the days and writes the files; returns (the manifest, how many days there are and were read now)."""
+def fill(p: Plan) -> dict:
+    """Stores the days; returns how many there are and were read now."""
+    return news.fill(set().union(*(p.news_days(d) for d in p.cases)), p.opts, p.workers, store.stored, store.write_day)
+
+
+def write(p: Plan) -> dict:
+    """Writes the files; returns the manifest."""
     days = {d: p.news_days(d) for d in p.cases}
     all_days = set().union(*days.values())
-    filled = news.fill(all_days, p.opts, p.workers, store.stored, store.write_day)
     heads = {d: head for d in sorted(all_days) if (head := store.head_of(d))}
 
     datasets, parts = {}, {}
@@ -114,7 +141,7 @@ def build(p: Plan) -> tuple[dict, dict]:
         h = hashlib.sha1()
         for row in sorted(json.dumps([d.doc_id, d.available, d.url, d.title, d.text]) for d in docs):
             h.update(row.encode())
-        for c in p.eligible(dataset):   # its days, also when they have no article
+        for c in p.dated(dataset):   # its days, also when they have no article
             h.update(json.dumps([c.case_id, p.spans(c)]).encode())
         for day in sorted(days[dataset] & set(heads)):
             h.update(f"{day}{heads[day]['hash']}".encode())
@@ -124,6 +151,6 @@ def build(p: Plan) -> tuple[dict, dict]:
                 "built": datetime.now(timezone.utc).isoformat(timespec="seconds"), "days": p.days.as_dict(), "buffer_days": p.buffer,
                 "datasets": datasets, "parts": parts, "articles": sum(head["counts"]["usable"] for head in heads.values()),
                 "news_days": {"wanted": len(all_days), "stored": len(heads)}, "settings": news.settings(p.opts)}
-    write_jsonl(outside_news_file(), ({"case_id": i, "reason": f"articles/{OUTSIDE}"} for d in p.cases for i in p.outside(d)))
+    write_jsonl(outside_news_file(), ({"case_id": i, "reason": f"corpus/{OUTSIDE}"} for d in p.cases for i in p.outside(d)))
     write_json(store.MANIFEST_FILE, manifest)
-    return manifest, filled
+    return manifest

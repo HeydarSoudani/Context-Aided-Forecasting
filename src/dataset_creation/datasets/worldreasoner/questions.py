@@ -12,7 +12,7 @@ Files used, in data_raw/worldreasoner/:
 Wrong publication dates found by hand are corrected (``correct_dates``, from
 src/dataset_creation/annotations/questions/article_dates/worldreasoner.yaml): an article dated too early would count as known
 before T0 while it tells what came after. The documents have no text and the Polymarket questions no wording
-here: step complete adds the wording (complete.py), stage articles the text, for the cases with a T0 (texts.py).
+here: step complete adds the wording (complete.py), stage corpus the text (texts.py).
 """
 
 import gzip

@@ -68,6 +68,8 @@ class StageContext:
                 raise FileNotFoundError(f"{self.paths.stage_file(name)} missing: run stage {name!r} first")
         self.warn_outdated(later)
         cases = [Case.from_dict(row) for row in iter_jsonl(self.paths.stage_file(first))]
+        if registry.STAGES.index(self.stage) > registry.STAGES.index("corpus"):
+            self._left_at_corpus(cases)
         for name in later:
             apply = registry.stage(name).apply
             rows = {row["case_id"]: row for row in self.paths.rows(name)}
@@ -76,8 +78,6 @@ class StageContext:
             for c in cases:
                 if c.kept:
                     apply(c, rows[c.case_id])
-            if name == "reference" and registry.STAGES.index(self.stage) > registry.STAGES.index("articles"):
-                self._left_at_articles(cases)
         rows = self.own_rows()
         limit, held, failed = self.limit, [], []
         if limit is not None and self.stage == "reference" and self.cfg["llm"].get("backend"):   # the only stage that can run without an LLM
@@ -99,8 +99,8 @@ class StageContext:
         return {row["case_id"]: row for row in self.paths.rows(self.stage)}
 
     @staticmethod
-    def _left_at_articles(cases: list[Case]) -> None:
-        """Stage articles writes no row per case, only the few it took out of Task 2."""
+    def _left_at_corpus(cases: list[Case]) -> None:
+        """Stage corpus writes no row per case, only the few it took out of Task 2."""
         path = outside_news_file()
         out = {r["case_id"]: r["reason"] for r in iter_jsonl(path)} if path.is_file() else {}
         for c in cases:
@@ -114,11 +114,11 @@ class StageContext:
             console.say(f"    WARNING: {self.dataset}: stage {', '.join(old)} worked on files that have changed since: run it again first")
 
     def read_documents(self) -> dict[str, Doc]:
-        """doc_id -> the document, of the dataset's own documents (stage questions). From stage articles on those it recovered
+        """doc_id -> the document, of the dataset's own documents (stage questions). From stage corpus on those it recovered
         the text of have it."""
         docs = {row["doc_id"]: Doc(**row) for row in iter_jsonl(self.paths.docs_file("questions"))}
-        recovered = self.paths.docs_file("articles")
-        if registry.STAGES.index(self.stage) >= registry.STAGES.index("articles") and recovered.is_file():
+        recovered = self.paths.docs_file("corpus")
+        if registry.STAGES.index(self.stage) >= registry.STAGES.index("corpus") and recovered.is_file():
             docs.update((row["doc_id"], Doc(**row)) for row in iter_jsonl(recovered) if row["doc_id"] in docs)
         return docs
 

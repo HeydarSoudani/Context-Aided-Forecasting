@@ -1,4 +1,4 @@
-"""Stage corpus: what the steps hand to each other, the run of one dataset."""
+"""Stage release: what the steps hand to each other, the run of one dataset."""
 
 from dataclasses import dataclass, field
 

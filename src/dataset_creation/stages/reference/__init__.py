@@ -1,4 +1,4 @@
-"""Stage reference (stage 1): the reference prediction y_hat, T0, and how y differs from y_hat. Only what is certain goes on.
+"""Stage reference (stage 2): the reference prediction y_hat, T0, and how y differs from y_hat. Only what is certain goes on.
 
 y_hat is never generated: it is what people expected before the outcome, as a real source recorded it
 (a market price, an analyst consensus, a poll, odds, guidance, a plan). T0 is a day it was the
@@ -9,9 +9,10 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
                expectations), impossible (with a reason) or open. Only an open case needs an LLM (of Dr-CiK also
                those found: most distractors must agree); one that is impossible never gets a second chance   (prepare.py)
-  3. documents for the cases that need an LLM: downloads and stores the news of their days, and the text of their own
-               documents                                                            (documents.py)
-  4. passages  all documents of its days, and how many LLM calls that makes at most    (judge.py)
+  3. documents for the cases that need an LLM: the news of their days and the text of their own documents, should stage
+               corpus have missed some                                              (documents.py)
+  4. passages  of the documents of its days its own and the best --top-k articles for the question, and how many
+               LLM calls that makes at most                                         (judge.py)
   5. judge     LLM. One task for every dataset: it reads one passage at a time and grades (0 to 3)
                how far it says what the outcome was expected to be; of a 3, which answer. An open case becomes
                found or stays open                                                  (judge.py)
@@ -28,7 +29,7 @@ there the rules decide everything.
 
 With --llm-backend none step 5 does not run: the cases that need an LLM are ``waiting_for_llm``, with their documents
 ready. A run with an LLM takes these first, then new ones, then those with failed calls (--limit counts all). A case with news days
-that are not stored is not read and goes on waiting. What an LLM found is kept by a later
+that are not stored, or not in the search index, is not read and goes on waiting. What an LLM found is kept by a later
 run without one or with another model (``Work.saved``, prepare.py).
 
 The rules are the dataset's, and of the judge its question, its passages and the form of its values
@@ -38,7 +39,7 @@ steps and the datasets: values.py (the forms of y and y_hat), markets.py (expect
 the documents of a case: shared/pool/documents.py; what is written about a case, and the funnel: report.py.
 
 A case that is not kept has a ``reason`` ("reference/<reason>"). Not finished (pending.jsonl):
-  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored)
+  waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored or not in the search index)
   judge_failed            nothing found, but calls on some of its passages failed: run again
   y_hat_not_confirmed     a person has not looked at it yet (confirm.py)
 For good (excluded.jsonl), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the
@@ -54,7 +55,7 @@ After each step the run prints its counts, with the cases it excluded by reason.
 printed: it is in its row, and in that of judge.jsonl. In funnel.json (``report.sections``):
   steps    the same counts, only of the steps that took cases out or read them with an LLM. prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
            impossible (by reason), open, and how many need an LLM; documents: the days and texts fetched; passages: the
-           documents the judge reads, all of the cases' days, also per case, and the LLM calls; judge: the grades, what came of the passages, the
+           documents the judge reads and how many articles their days have, the search, and the LLM calls; judge: the grades, what came of the passages, the
            open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: in how many
            its statements give the expectation of the rules); select: the cases with a T0 and a y_hat; check, confirm: those that pass
   result   the cases with a y_hat, by kind; days from T0 to T1, and the support of y_hat (quartiles)

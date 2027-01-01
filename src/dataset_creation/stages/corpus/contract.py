@@ -1,6 +1,6 @@
-"""What a dataset gives stage articles: the module ``datasets/<name>/texts.py``, for a release that names documents by URL only
+"""What a dataset gives stage corpus: the module ``datasets/<name>/texts.py``, for a release that names documents by URL only
 (worldreasoner, reform): their text, fetched again and verified. Its parts: external/recovery/step.py. Its options:
-``datasets.<name>.articles.texts`` of the config, over its ``DEFAULTS``. It is given the cases with a T0 and all documents of the
+``datasets.<name>.corpus.texts`` of the config, over its ``DEFAULTS``. It is given the cases on the way to Task 2 and all documents of the
 dataset, and looks only for the documents of these cases.
 """
 

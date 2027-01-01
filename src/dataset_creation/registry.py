@@ -1,8 +1,8 @@
 """The source datasets, the stages, and the modules that run them.
 
 A stage is a module of ``stages/``. Two kinds:
-  - ``questions`` and ``articles`` run once over several datasets (``run_all(run)``): questions over those of one
-    source (``SOURCES``), articles over all that stage reference has worked on. The articles are
+  - ``questions`` and ``corpus`` run once over several datasets (``run_all(run)``): questions over those of one
+    source (``SOURCES``), corpus over all that have cases. Its articles and their search index are
     shared by all;
   - the others run per dataset (``run(ctx)``).
 
@@ -29,19 +29,19 @@ DATASETS = tuple(d for own in SOURCES.values() for d in own)
 # between laid over them (``apply(case, row)`` of each of those stages; pipeline/context.py).
 STAGE_INFO = {
     "questions": "the questions of one source (--source): retrieved with the prices and forecasts that say what was expected, labelled, in our format",
-    "reference": "stage 1: y_hat, T0, y != y_hat, by rule, else by an LLM; only what is certain goes on",
-    "articles": "stage 2: for the cases with a T0, downloads and stores every article of the days before it and of those after the outcome, by date only (writes no cases)",
+    "corpus": "stage 1: the news every later stage reads: downloads and stores every article of the days around the outcome of each question, by date only, and indexes them (writes no cases)",
+    "reference": "stage 2: y_hat, T0, y != y_hat, by rule, else by an LLM; only what is certain goes on",
     "causes": "stage 3: causes of the deviation, quoted, and their developments before T0",
     "relevance": "stage 4: the documents from before T0 that report a cause or a development",
-    "corpus": "stage 5: the corpus of each case: the documents stage relevance judged",
+    "release": "stage 5: the corpus of each case: all its documents from before T0, those stage relevance judged among them",
     "human": "stage 6: people check a sample of what the LLM decided (the page: python -m dataset_creation.stages.human), and the report",
 }
 STAGES = tuple(STAGE_INFO)
-SHARED = ("questions", "articles")   # run over several datasets at once
+SHARED = ("questions", "corpus")   # run over several datasets at once
 # Stages that write nothing per case: their output is shared and sits at their folder's root only, and
-# the next stage reads what the stage before them wrote. Stage articles changes no case: it stores the
-# articles and records each case's coverage in 2_articles/coverage.jsonl; the few it takes out of Task 2 are in excluded.jsonl.
-NO_CASES = ("articles",)
+# the next stage reads what the stage before them wrote. Stage corpus changes no case: it stores the
+# articles and records each case's coverage in 1_corpus/coverage.jsonl; the few it takes out of Task 2 are in excluded.jsonl.
+NO_CASES = ("corpus",)
 
 
 def writers_before(name: str) -> list[str]:

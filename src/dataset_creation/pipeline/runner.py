@@ -1,11 +1,11 @@
 """Runs stages of ``registry.STAGES`` in order, and says how far they are (``show_status``).
 
-``questions`` and ``articles`` run once over several datasets (``run_all(run)``); the others run per
+``questions`` and ``corpus`` run once over several datasets (``run_all(run)``); the others run per
 dataset (``run(ctx)``). After each stage, in data_build/<n>_<stage>/<dataset>/: what it wrote per case
 (questions: the cases, cases.jsonl; a later stage: one row per case with what it decided, <stage>.jsonl),
-files to read by hand (one per case, cases/; of causes, relevance and corpus), and its counts and config in
-funnel.json. Stage articles writes nothing per case: its coverage, funnel and sample sit at the root of
-data_build/2_articles/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
+files to read by hand (one per case, cases/; of causes, relevance and release), and its counts and config in
+funnel.json. Stage corpus writes nothing per case: its coverage, funnel and sample sit at the root of
+data_build/1_corpus/ (``registry.NO_CASES``). With ``--limit N`` a stage per dataset takes the next N
 cases it has not done yet and adds them to these files (pipeline/context.py).
 
 What the stages use of it: ``Run``, a stage over all datasets; ``run_steps``, the steps of a stage per dataset.
@@ -22,7 +22,7 @@ from dataset_creation.pipeline import funnel, samples
 from dataset_creation.pipeline.context import StageContext
 from dataset_creation.pipeline.funnel import StageResult, record
 from dataset_creation.pipeline.llm_calls import LLMUnavailable
-from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases, with_reference
+from dataset_creation.pipeline.paths import POOL_MANIFEST, DatasetPaths, stage_root, with_cases
 from dataset_creation.schema import EXCLUDED, PENDING, UNFINISHED
 from utils import console
 from utils.io import read_json, write_json, write_jsonl
@@ -148,7 +148,7 @@ def run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit
     a shared stage the run ends; a dataset that fails a later stage is left out of the stages after it, and the
     others go on (but not without the model: ``LLMUnavailable`` ends the run).
     ``datasets`` are those of the per-dataset stages (None: all that have cases). Stage questions takes the
-    datasets of ``source``, stage articles all that stage reference has worked on. ``limit`` is for the stages per
+    datasets of ``source``, stage corpus all that have cases. ``limit`` is for the stages per
     dataset, and for stage questions the number of new questions when they are drawn (Polymarket). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
     import generator
 
@@ -163,11 +163,7 @@ def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limi
     failed: dict[str, str] = {}
     for name in stages:
         if name in registry.SHARED:
-            own = registry.SOURCES[source] if name == "questions" else tuple(d for d in with_reference() if d not in failed)
-            if name == "articles" and (left_out := [d for d in with_cases() if d not in own]):
-                console.say(f"    WARNING: the articles are built without {', '.join(left_out)}: run stage reference for them, then this again")
-            if not own:
-                raise RuntimeError("no dataset has a reference.jsonl: run stage reference first")
+            own = registry.SOURCES[source] if name == "questions" else with_cases()
             shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit)
             registry.stage(name).run_all(shared)
             if shared.failed:
@@ -200,12 +196,14 @@ def report_failure(dataset: str, e: Exception) -> None:
 
 
 def check_pool(ctx: StageContext) -> None:
-    """For a stage that reads the articles: did stage articles run for the dataset's present cases (else an error)? And for a dataset
+    """For a stage that reads the articles: did stage corpus run for the dataset's present cases (else an error)? And for a dataset
     that has news: do its days reach as far as the stage reads (windows.py)?"""
     if not funnel.uses_pool(ctx.stage):
         return
     funnel.check_pool(ctx.paths)
     if ctx.cfg["news"].get("use", True):
+        if ctx.stage != "reference":   # which finds the day itself
+            funnel.check_known(ctx.paths)
         warning = windows.check(ctx.stage, ctx.cfg.get(ctx.stage) or {}, read_json(POOL_MANIFEST).get("days"))
         if warning:
             console.say(f"    WARNING: {ctx.dataset}: {warning}")

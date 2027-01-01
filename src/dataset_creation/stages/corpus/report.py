@@ -1,50 +1,81 @@
-"""Stage corpus: what it writes about a case (its row of corpus.jsonl, and the case from it again; its file to read,
-cases/<case>.json), the blocks of funnel.json, and step write, in data_build/5_corpus/<dataset>/.
-"""
+"""Stage corpus: the lines and the table it prints, and its part of ``--status``."""
 
-from collections import Counter
+from pathlib import Path
 
-from dataset_creation.pipeline.funnel import StageResult, prune, quartiles
-from dataset_creation.pipeline.state import write_stage
-from dataset_creation.schema import Case
-from dataset_creation.stages.corpus.work import State
-from utils.io import write_jsonl
-
-
-def row(state: State, case: Case) -> dict:
-    ids = state.docs.get(case.case_id, [])
-    dates = [d for i in ids if (d := state.about[i]["date"])]
-    own = len(set(ids) & set(case.doc_ids()))   # the others are articles of its days
-    return {"case_id": case.case_id, **case.decision(), "docs": ids,
-            "info": {"documents": len(ids), "own": own, "articles": len(ids) - own, "gold": len(set(case.gold_doc_ids) & set(ids)),
-                     "first": min(dates, default=None), "last": max(dates, default=None)}}
+from dataset_creation.external import forecast_news
+from dataset_creation.pipeline import runner
+from dataset_creation.pipeline.paths import DatasetPaths, with_cases
+from dataset_creation.shared.pool import store
+from dataset_creation.shared.search_space import news_index
+from dataset_creation.stages.corpus import build, contract, texts
+from utils import console
 
 
-def apply(case: Case, row: dict) -> None:
-    """The case as this stage left it, from its row."""
-    case.outcome_of(row)
-    case.pre_t0_doc_ids = row["docs"]
-    case.meta["corpus"] = row["info"]
+def days(plan: "build.Plan", dataset: str) -> str:
+    """One dataset's days."""
+    cases, wanted = plan.dated(dataset), sorted(plan.news_days(dataset))
+    early = sum(plan.known[c.case_id] < (c.t1 or "") for c in cases)
+    return (f"{len(cases):,} cases" + (f", the outcome of {early:,} known before T1" if early else "")
+            + (f"; {len(wanted):,} days ({wanted[0]} .. {wanted[-1]})" if wanted else "; no news"))
 
 
-def case_view(state: State, case: Case) -> dict:
-    """cases/<case>.json: the question, T0 and the documents of the corpus by date, the gold ones marked."""
-    gold, r = set(case.gold_doc_ids), row(state, case)
-    return {"case": {"case_id": case.case_id, "question": case.question, "t0": case.t0},
-            "decision": {**case.decision(), **r["info"]},
-            "documents": [f"{state.about[i]['date'] or 'undated'}  {'GOLD  ' if i in gold else ''}{state.about[i]['title']}  [{i}]"
-                          for i in r["docs"]]}
+def stored(filled: dict) -> str:
+    return f"{filled['days']:,} days ({filled['read_now']:,} read now) in {store.NEWS_ROOT}"
 
 
-def write(state: State) -> StageResult:
-    ctx = state.ctx
-    write_jsonl(ctx.paths.docs_file(ctx.stage), (state.lookup.row(i) for i in sorted(state.about)))
-    infos = [row(state, c)["info"] for c in state.eligible if state.docs.get(c.case_id)]
-    used_by = Counter(i for ids in state.docs.values() for i in ids)
-    return write_stage(state, (row(state, c) for c in state.eligible), lambda c: case_view(state, c), prune({
-        "steps": state.steps,
-        "result": {"cases_with_corpus": len(infos), "documents": len(state.about),
-                   "documents_of_several_cases": sum(n > 1 for n in used_by.values()),
-                   "documents_per_case": quartiles([i["documents"] for i in infos]),
-                   "only_gold_is_y_hat": sum(bool(c.reference) and set(c.gold_doc_ids) == {c.reference.doc_id} for c in state.eligible if c.kept),
-                   "gold_per_case": quartiles([i["gold"] for i in infos])}}), llm=False)
+def written(manifest: dict) -> str:
+    own = ", ".join(f"{name} {p['own_documents']:,}" for name, p in manifest["parts"].items())
+    return (f"version {manifest['version']}: {manifest['articles']:,} usable articles of {manifest['news_days']['stored']:,} days; "
+            f"own documents: {own}")
+
+
+def coverage(summary: dict) -> str:
+    """One dataset's coverage, from its funnel entry."""
+    m = summary["metrics"]
+    before, after, missing = m["before_outcome"], m["after_outcome"], m["missing_days"]
+    if not before["documents"]:
+        return "no case on the way to Task 2"
+    return (f"{m['cases_with_documents']:,}/{summary['task2']['out']:,} cases with documents before the outcome"
+            f" (median {before['documents']['median']:,.0f}: own {before['own']['median']:g}, articles {before['articles']['median']:,.0f})"
+            f"; after the outcome: median {after['documents']['median']:,.0f}"
+            + (f"; {m['pool']['without_text']:,} documents without text left out" if m["pool"]["without_text"] else "")
+            + (f"; {missing['cases_with_missing']:,} cases miss forecast-news days" if missing and missing["cases_with_missing"] else ""))
+
+
+def table(run) -> None:
+    rows = []
+    for dataset in run.contexts:
+        if dataset in run.failed:
+            rows.append([dataset, "FAILED", "", "", "", ""])
+            continue
+        m = run.summaries[dataset]["metrics"]
+        q = m["before_outcome"]["documents"]
+        rows.append([dataset, run.summaries[dataset]["task2"]["out"], m["cases_with_documents"],
+                     f"{q['min']:,.0f} / {q['median']:,.0f} / {q['max']:,.0f}" if q else "-", m["pool"]["own_documents"],
+                     "-" if (t := m.get("texts")) is None else "off" if not t["enabled"] else "finished" if t["finished"] else "NOT finished"])
+    console.table(["dataset", "cases", "with documents", "documents before the outcome (min / median / max)", "own documents", "texts"], rows)
+
+
+def status(config: Path, overrides: dict) -> None:
+    datasets = [d for d in with_cases() if DatasetPaths(d).stage_file("questions").is_file()]
+    if not datasets:
+        print("  no dataset has cases: run stage questions first")
+        return
+    contexts = {d: runner.context(d, "corpus", config, overrides=overrides) for d in datasets}
+    p = build.plan(contexts)
+    have, absent, days = set(forecast_news.local_days()), forecast_news.absent_days(), set().union(*(p.news_days(d) for d in datasets))
+    missing = len(days - have - absent)
+    print(f"  2 download  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the repository"
+          + (f"; {missing} MISSING" if missing else ""))
+    wanted = sorted(days & have)
+    stored = sum(store.stored(d, build.news.settings(p.opts)) for d in wanted)
+    m = store.manifest()
+    old = build.to_run_again(m["datasets"]) if m else ""
+    print(f"  3 store     {stored:,}/{len(wanted):,} days stored")
+    in_store, in_index = news_index.stored_days(), news_index.indexed_days()
+    print(f"  4 index     {sum(in_index.get(d) == h for d, h in in_store.items()):,}/{len(in_store):,} stored days in the index")
+    for d, ctx in contexts.items():
+        if (module := contract.texts(d)) is not None and (cases := texts.to_fetch(p, d, docs := ctx.read_documents())):
+            print(f"  5 texts     {d}: " + module.summary(module.report(cases, list(docs.values()), texts.options(ctx, module))))
+    print("  6 coverage  " + (f"version {m['version']}, {m['articles']:,} articles" if m else "no manifest: run stage corpus")
+          + (f"; worked on another version, run again: {old}" if old else "") + "; per dataset:")

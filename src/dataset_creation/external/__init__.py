@@ -1,7 +1,7 @@
 """What is fetched from outside the releases, and how it is read back. It knows no stage and no dataset.
 
-    forecast_news.py   HF shash42/forecast-news: the days the cases need, downloaded into data_raw/corpora/ by stage articles (and by stage
-                       reference for its judge)
+    forecast_news.py   HF shash42/forecast-news: the days the cases need, downloaded into data_raw/corpora/ by stage corpus (and by stage
+                       reference, when one is still missing)
     news.py            the usable articles of these days: English, and long enough
     lookup.py          documents looked up by URL in that
                        download (no network)

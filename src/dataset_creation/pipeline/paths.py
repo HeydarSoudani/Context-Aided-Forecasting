@@ -1,7 +1,7 @@
 """Where the stages write: data_build/<n>_<stage>/, with one folder per dataset.
 
 A stage's folder is "<its number>_<its name>" in the run order of ``registry.STAGES``:
-data_build/0_questions, 1_reference, 2_articles, ... What a stage shares sits at the folder's root, what
+data_build/0_questions, 1_corpus, 2_reference, ... What a stage shares sits at the folder's root, what
 it writes per dataset in ``<dataset>/``. A ``--limit`` run writes there too: the next N cases, added
 to what is done (pipeline/context.py). The roots themselves (CAF_BUILD_ROOT, ...) are in utils/paths.py.
 """
@@ -40,13 +40,14 @@ def case_name(case_id: str) -> str:
     return re.sub(r"[0-9a-f]{13,}", lambda m: m.group()[:12], name)
 
 
-POOL_ROOT = stage_root("articles")     # what stage articles writes for all datasets
-POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stage articles, build.py)
+POOL_ROOT = stage_root("corpus")       # what stage corpus writes for all datasets
+POOL_MANIFEST = POOL_ROOT / "manifest.json"   # its counts, inputs and version (stages/corpus/build.py)
+POOL_COVERAGE = POOL_ROOT / "coverage.jsonl"  # per case, the day its outcome was known and the days it has (stages/corpus/coverage.py)
 
 
 def outside_news_file() -> Path:
-    """The cases stage articles took out of Task 2, {case_id, reason}: it writes no row per case."""
-    return stage_root("articles") / "excluded.jsonl"
+    """The cases stage corpus took out of Task 2, {case_id, reason}: it writes no row per case."""
+    return stage_root("corpus") / "excluded.jsonl"
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ class DatasetPaths:
 
     def stage_file(self, stage: str) -> Path:
         """What a stage wrote per case: the cases themselves for questions (cases.jsonl), for a later stage
-        one row per case with what it decided (<stage>.jsonl: 1_reference/<dataset>/reference.jsonl; ``row_files``)."""
+        one row per case with what it decided (<stage>.jsonl: 2_reference/<dataset>/reference.jsonl; ``row_files``)."""
         return self.stage_dir(stage) / ("cases.jsonl" if stage == "questions" else f"{stage}.jsonl")
 
     def row_files(self, stage: str) -> dict[str, Path]:
@@ -81,7 +82,7 @@ class DatasetPaths:
         return self.stage_dir(stage) / "funnel.json"
 
     def docs_file(self, stage: str = "questions") -> Path:
-        """The documents a stage wrote (stage questions: the dataset's own; stage articles: those of them whose text it
+        """The documents a stage wrote (stage questions: the dataset's own; stage corpus: those of them whose text it
         recovered)."""
         return self.stage_dir(stage) / "documents.jsonl"
 
@@ -102,8 +103,3 @@ def with_cases() -> tuple[str, ...]:
     """The datasets the stages after questions work on: those stage questions has written cases of. Before any run: the
     existing datasets (a stage then says that their cases are missing)."""
     return tuple(d for d in DATASETS if DatasetPaths(d).stage_file("questions").is_file()) or SOURCES["existing_datasets"]
-
-
-def with_reference() -> tuple[str, ...]:
-    """The datasets stage articles works on: those stage reference has written rows of."""
-    return tuple(d for d in with_cases() if DatasetPaths(d).stage_file("reference").is_file())

@@ -3,16 +3,16 @@ of build_dataset.py), each counted from a day of the case. ``known`` is the day 
 reference), T0 the day of the forecast.
 
 The documents of a case are one group, chosen by date only (shared/pool/documents.py): its own and every usable article from
-known - 2 x before to known + after. Each stage reads all of those of its days:
+known - 2 x before to known + after. Each stage works on those of its days, and an LLM judges all of them or the best for a query
+(shared/search_space/select.py):
 
     reference   known - before      ..  known - buffer_days    where the judge looks for y_hat; T0 is not before it
     causes      known               ..  known + after          why the outcome came about; the only one that may read what reports it
     relevance   T0 - before         ..  T0 - buffer_days       the corpus of the case
 
 T0 is at most ``before`` days before the outcome was known (stage reference: ``t0_too_early``), so the corpus begins at most
-2 x ``before`` days before it. Each stage downloads the forecast-news days it needs: reference those of the cases it asks an LLM
-about, articles those of causes and relevance for the cases with a T0. The manifest of stage articles records the two numbers; ``check``
-compares those of a later stage with them.
+2 x ``before`` days before it. That is why stage corpus can bring every day of the group before there is a T0 (``group``): it needs
+``known`` only. Its manifest records the two numbers; ``check`` compares those of a later stage with them.
 """
 
 from dataclasses import dataclass
@@ -20,16 +20,14 @@ from datetime import date, timedelta
 
 from utils.normalize import shift
 
-BEFORE, AFTER = 30, 30   # the defaults of the two flags. About 2,500 usable articles a day are in forecast-news
-
-#: The number that decides what a stage after articles reads.
-READS = {"causes": "days_after", "relevance": "days_before"}
+#: The number that decides what a stage after corpus reads.
+READS = {"reference": "days_before", "causes": "days_after", "relevance": "days_before"}
 
 
 @dataclass(frozen=True)
 class Days:
-    before: int = BEFORE
-    after: int = AFTER
+    before: int
+    after: int
 
     @classmethod
     def of(cls, section: dict) -> "Days":
@@ -42,7 +40,11 @@ class Days:
     def overrides(self) -> dict:
         """The sections of the config that need them: the command line sets them, the config file does not."""
         both = self.as_dict()
-        return {"articles": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
+        return {"corpus": both, "reference": both, "causes": both, "relevance": {"days_before": self.before}}
+
+    def group(self, known: str) -> tuple[str, str]:
+        """The first and the last day any stage can read of a case, whatever its T0 turns out to be."""
+        return shift(known, -2 * self.before), shift(known, self.after)
 
     def after_outcome(self, known: str) -> tuple[str, str]:
         """The days stage causes reads."""
@@ -61,16 +63,16 @@ def before_t0(t0: str, days_before: int, buffer_days: int) -> tuple[str, str]:
 
 
 def check(stage: str, section: dict, built: dict | None) -> str:
-    """Are the articles of the days the stage wants to read here? Raises when it wants more days than stage articles ran with;
-    returns a warning when it wants fewer (a small test), else "". ``built``: ``days`` of the manifest of stage articles."""
+    """Are the articles of the days the stage wants to read here? Raises when it wants more days than stage corpus ran with;
+    returns a warning when it wants fewer (a small test), else "". ``built``: ``days`` of the manifest of stage corpus."""
     name = READS.get(stage)
     if name is None:
         return ""
     if not built:
-        raise RuntimeError("stage articles does not say which days it ran with: run stage articles again")
+        raise RuntimeError("stage corpus does not say which days it ran with: run stage corpus again")
     wanted, have = int(section[name]), int(built[name])
     flag = f"--{name.replace('_', '-')}"
     if wanted > have:
-        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but stage articles ran with {have}: run stage articles with "
+        raise RuntimeError(f"stage {stage}: {flag} {wanted}, but stage corpus ran with {have}: run stage corpus with "
                            f"{flag} {wanted} first, or this stage with {flag} {have}")
-    return f"{flag} {wanted} is less than the {have} stage articles ran with" if wanted < have else ""
+    return f"{flag} {wanted} is less than the {have} stage corpus ran with" if wanted < have else ""

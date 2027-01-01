@@ -24,6 +24,7 @@ if type module >/dev/null 2>&1; then
     module purge 2>/dev/null
     module load 2025
     module load Python/3.13.5-GCCcore-14.3.0
+    module load Java/21.0.7            # the search index (src/retriever/java.py)
 fi
 
 # ── Project venv ──────────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ without their dates. The link is its word; that the event was there before T0 is
 every development: one without a gold document is dropped. An event that repeats a cause, or an event already linked, is
 left out by code; so is an answer with an id that does not exist.
 
-Each annotated development is one more target that stage relevance judges against every document of the case before T0:
+Each annotated development is one more target, for which stage relevance judges documents from before T0:
 ``relevance_calls_added`` in funnel.json says how many calls that makes, before that stage is run.
 A call that fails is counted (``failed`` of the row), and the next run asks again.
 """

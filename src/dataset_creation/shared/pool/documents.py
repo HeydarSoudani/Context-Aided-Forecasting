@@ -4,8 +4,8 @@
     pool.documents(case, start, end)     # its own documents and every usable article of these days
     pool.own(case, start, end)           # its own documents only
 
-The group of a case are its own documents and every usable article of some days (windows.py). A stage names its days and reads all of
-them: there is no search, no ranking, no word or topic a document must have, and no maximum. What differs between the stages:
+The group of a case are its own documents and every usable article of some days (windows.py), chosen by date only: this is the corpus of
+the case. Which of them an LLM judges is chosen from the group afterwards (shared/search_space/select.py). What differs between the stages:
 the days, whether they may read what reports the outcome and, in Dr-CiK, the roles.
 
   dates     a document is dated by the day it was available (``schema.Doc.available``); both days count, None is

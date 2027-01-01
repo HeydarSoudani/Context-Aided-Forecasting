@@ -1,5 +1,5 @@
 """Documents whose date may be wrong, by the dates their text names: for the funnels of stage questions (documents that came with
-their text) and stage articles (those whose text it recovered)."""
+their text) and stage corpus (those whose text it recovered)."""
 
 import re
 from datetime import date

@@ -12,7 +12,7 @@ In stage questions:
   download   nothing: the release is placed by hand (no public download known);
   load       the questions, their snippets or graph, and the documents named by URL;
   complete   nothing.
-In stage articles, for the cases with a T0:
+In stage corpus:
   texts      the text of the documents named by URL only (``texts.py``): the SEC filings
              that resolve questions (``filings.py``) and the memory split's evidence; a fetched
              page is judged by ``external/recovery/extract.py``. FRED series pages stay without text and

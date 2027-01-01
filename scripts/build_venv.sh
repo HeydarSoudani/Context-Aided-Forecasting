@@ -11,4 +11,7 @@ fi
 python3 -m venv "$CAF_VENV"
 "$CAF_VENV/bin/pip" install --upgrade pip
 "$CAF_VENV/bin/pip" install -r "$REPO_ROOT/requirements.txt"
+# Only its Java library is used (src/retriever/java.py): without what it depends on, PyTorch among them.
+# Java 21 itself: on Snellius a module (scripts/_activate.sh); on a Mac: brew install openjdk@21
+"$CAF_VENV/bin/pip" install --no-deps pyserini==2.5.0
 echo "venv ready at $CAF_VENV: source scripts/_activate.sh"

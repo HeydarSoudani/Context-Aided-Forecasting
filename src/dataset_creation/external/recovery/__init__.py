@@ -1,4 +1,4 @@
-"""Recovering text a release names by URL only: what the datasets share in step texts of stage articles.
+"""Recovering text a release names by URL only: what the datasets share in step texts of stage corpus.
 
     step.py     how such a step runs: its options, its time budget, fetch and apply (step complete of stage questions uses it too)
     wayback.py  the Wayback captures of a page: the CDX index, else the availability API
