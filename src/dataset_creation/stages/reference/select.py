@@ -1,7 +1,7 @@
 """Stage reference, step select: T0 and y_hat from the dated expectations of a case, the same way for
 every dataset, whether the rules or the judge found them (``run``; a case that is not found leaves Task 2
 here, with the dataset's reason, ``open``, ``waiting_for_llm``: it needs an LLM and none worked on it, or ``judge_failed``:
-some of its passages were not read, and it is open or its chain too thin). A case whose result of an earlier run is kept
+too many of its passages were not read (``unread``), and it is open or its chain too thin). A case whose result of an earlier run is kept
 (``Work.saved``) gets that.
 
 1. The chain (``chain``): one ``Day`` for every calendar day from the first expectation to ``min_gap_days`` before the outcome was
@@ -20,9 +20,10 @@ known, with the favourite, its share and the share of y. Only here does it matte
     or one article, is not what people expected;
   - its share was at least ``MIN_FAVOURITE`` (on the days before it, any favourite will do);
   - it was at most ``days_before`` before the outcome was known.
-Of these, the day y had its lowest share, the latest of equal ones. y_hat is the favourite of that day, quoted from the newest
-source that states it, which can be from some days before T0. y only picks the day: a minority view cannot be picked, and when
-the favourite was never wrong there is no miss to explain. With a T0 the dataset fixes (Dr-CiK), that is the one day, over all the
+Of these, the day y had its lowest share; of equal ones the day with the newest source, and the first one this source holds for: an
+old forecast does not become what people expected weeks later, when the outcome could be seen coming. With a price a day that is the latest
+of them. y_hat is the favourite of that day, quoted from the newest source that states it, which can be from some days before T0.
+y only picks the day: a minority view cannot be picked, and when the favourite was never wrong there is no miss to explain. With a T0 the dataset fixes (Dr-CiK), that is the one day, over all the
 expectations up to it; the days in a row and ``days_before`` do not apply.
 
 Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
@@ -62,6 +63,7 @@ from utils.normalize import shift
 CLEAR = 0.5           # a favourite with a higher share has more than all the other answers together
 MIN_FAVOURITE = 0.6   # the share of the wrong favourite on T0, whatever the source: that one at 0.53 does not come true is no surprise
 MIN_DOCUMENTS = 2     # so many different documents, at least, are what people expected; copies count as one
+MAX_UNREAD = 0.05     # the share of a case's passages whose call may fail: some fail in every run, and one of 500 must not keep a case waiting for good
 THIN = ("too_few_documents", "no_prevailing_view", "weak_favourite")   # reasons that passages not read could change
 
 
@@ -181,7 +183,12 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
     against = [d for d in against if d.support >= MIN_FAVOURITE]
     if not against:
         return None, days, "weak_favourite"
-    return max(against, key=lambda d: (-d.y_share, d.date)), days, None
+    return max(against, key=lambda d: (-d.y_share, d.expectation.date)), days, None   # the first of equal ones: ``days`` are in order
+
+
+def unread(found: Found) -> bool:
+    """Did so many calls on the passages of the case fail that it cannot be said to have no y_hat?"""
+    return found.info.get("failed", 0) > MAX_UNREAD * found.info.get("passages", 0)
 
 
 def judges_day(w, cfg: dict, fixed: str) -> Day | None:
@@ -205,7 +212,7 @@ def run(state: State) -> None:
             state.exclude(case, WAITING)
             continue
         if r.status != FOUND:
-            state.exclude(case, r.reason if r.status == IMPOSSIBLE else "judge_failed" if r.info.get("failed") else "open")
+            state.exclude(case, r.reason if r.status == IMPOSSIBLE else "judge_failed" if unread(r) else "open")
             continue
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
@@ -214,11 +221,11 @@ def run(state: State) -> None:
             theirs = judges_day(w, cfg, fixed)
             agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
             w.vs_rules = {True: "agree", False: "disagree", None: "no_view"}[agrees]
-            if not agrees or theirs.support < MIN_FAVOURITE:   # some passages not read: they may have
-                state.exclude(case, "judge_failed" if w.judge.info.get("failed") else "no_majority_view")
+            if not agrees or theirs.support < MIN_FAVOURITE:   # many passages not read: they may have
+                state.exclude(case, "judge_failed" if unread(w.judge) else "no_majority_view")
                 continue
         if w.day is None:
-            state.exclude(case, "judge_failed" if reason in THIN and r.info.get("failed") else reason)
+            state.exclude(case, "judge_failed" if reason in THIN and unread(r) else reason)
             continue
         case.t0 = fixed or w.day.date
         state.chosen.append(w)

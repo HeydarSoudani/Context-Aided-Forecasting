@@ -16,7 +16,7 @@
     'Yes':
     - 'Yes'
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: 2024 was the hottest year on record, so 'hottest year' and 'hotter than 2024' are the same; NASA's data
 
@@ -32,7 +32,7 @@
     'Yes':
     - Eagles
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -54,7 +54,7 @@
     Emilia Pérez:
     - Emilia Pérez
     Other: rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -75,7 +75,7 @@
     - I Swear
     Hamnet:
     - Hamnet
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -91,7 +91,7 @@
     'Yes':
     - One Battle After Another
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -107,7 +107,7 @@
     'Yes': rest
     'No':
     - '0'
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -123,7 +123,7 @@
     'Yes':
     - $40 trillion
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: '''$40 trillion'' in the market is the peak of the debt in 2025'
 
@@ -139,7 +139,7 @@
     'Yes':
     - 'Yes'
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -158,7 +158,7 @@
     - Kamala Harris
     Joe Biden:
     - Joe Biden
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -174,7 +174,7 @@
     'Yes':
     - Republicans
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: 'the Democrats held the Senate: a change is a Republican win'
 
@@ -190,7 +190,7 @@
     'Yes':
     - Democratic
     'No': rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: 'the Republicans held the House: a change is a Democratic win'
 
@@ -207,7 +207,7 @@
     - Donald Trump
     Kamala Harris:
     - Kamala Harris
-  confirmed: null
+  confirmed: true
   suggested: true
   why: T1 (20 November) is after the election; the prices end when the market closed (7 November)
 
@@ -223,7 +223,7 @@
     'Yes':
     - December 31
     'No': rest
-  confirmed: null
+  confirmed: false
   suggested: false
   why: the market is on an election being called by the day, the question on one being held in 2025
 
@@ -239,7 +239,7 @@
     'Yes': rest
     'No':
     - December 31, 2025
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -256,7 +256,7 @@
     'No':
     - Brazil
     - Argentina
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -274,7 +274,7 @@
     Ime Udoka:
     - Ime Udoka
     Other: rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -292,7 +292,7 @@
     Edmonton Oilers:
     - Edmonton Oilers
     Other: rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -310,7 +310,7 @@
     Jonas Vingegaard:
     - Jonas Vingegaard
     Other: rest
-  confirmed: null
+  confirmed: true
   suggested: true
   why: same question, same period, same outcomes
 
@@ -328,6 +328,6 @@
     - Max Verstappen
     - Lewis Hamilton
     - Fernando Alonso
-  confirmed: null
+  confirmed: true
   suggested: true
   why: 'the drivers of 2025 with an earlier title: Verstappen, Hamilton and Alonso'

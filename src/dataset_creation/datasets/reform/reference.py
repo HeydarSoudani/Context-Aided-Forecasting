@@ -19,6 +19,8 @@ figure itself, which the annotations name (``judge_question``: the entity and th
     jobs      the jobs payrolls were expected to add
     figure    the expected level of a published figure (unemployment rate, housing starts, ...)
     price     the level a price, yield, index or spread was expected to end the month at
+The articles on a company are searched for with this question too (``search_query``): the release's own ("which range will the quarterly
+year-over-year revenue-growth acceleration fall into?") finds half as many that name the company. For the other kinds the release's is as good.
 Fed funds has no kind: its monthly average follows from meeting decisions, not from a figure somebody
 states. ``judge_value`` puts what the judge copied (a number as the passage writes it) in the question's
 options, with the same arithmetic as the rules; a number it cannot read, or a level in another unit
@@ -349,6 +351,10 @@ def judge_question(case: Case) -> dict | None:
     if kind == "revenue":
         return {"kind": kind, "company": f["entity"], "quarter_end": f["target_period"][-10:]}
     return {"kind": kind, "entity": f["entity"], "month": month_name(_month(case))}
+
+
+def search_query(case: Case, asked: str) -> str:
+    return asked if _kind(case) == "revenue" else case.question
 
 
 def judge_value(case: Case, value: str) -> str | None:

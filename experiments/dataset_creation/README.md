@@ -121,7 +121,7 @@ A case has some 60,000 to 75,000 articles in the 29 days a stage searches (quest
 
 | Stage | Query | Searches |
 |---|---|---|
-| `reference` | the question; never the outcome | one per case |
+| `reference` | the question (for the revenue of a company in ReFoRM: as the judge is asked it, which finds twice as many articles on the company); never the outcome | one per case |
 | `causes` | the question and the outcome; the question alone when the outcome is "Yes" or "No", which say nothing to BM25 | one per case |
 | `relevance` | the text of the target | one per target, so each target has its own articles (`judged` in the row) |
 
@@ -272,7 +272,7 @@ What was expected is put into one form, whatever its source: a **chain** with, f
 
 A price or a record also holds for at most `view_days`. A favourite has a share above 0.5. Of numbers and dates it is the median, and its share is that of the documents that miss y on the same side.
 
-The **decision** is the same for all: T0 is a day on which the favourite was wrong, for `wrong_days_in_a_row` (3) days up to it, with a share of at least 0.60 (`MIN_FAVOURITE`), and at most `--days-before` days before the outcome was known. Of these, the day y had its lowest share, the latest of equal ones. ŷ is the favourite of that day; its source is the newest one that states it, which can be from some days before T0. Dr-CiK's T0 is fixed: the days in a row do not apply there, the 0.60 and the two documents do.
+The **decision** is the same for all: T0 is a day on which the favourite was wrong, for `wrong_days_in_a_row` (3) days up to it, with a share of at least 0.60 (`MIN_FAVOURITE`), and at most `--days-before` days before the outcome was known. Of these, the day y had its lowest share; of equal ones the day with the newest source, and the first one this source holds for (with a price a day: the latest of them). So an old forecast is not taken for what people expected weeks later, when the outcome could be seen coming. ŷ is the favourite of that day; its source is the newest one that states it, which can be from some days before T0. Dr-CiK's T0 is fixed: the days in a row do not apply there, the 0.60 and the two documents do.
 
 A share of documents is not a probability: 0.75 means that three of four documents say it. Report the kinds apart (`kind` in `result` of the funnel).
 
@@ -299,7 +299,7 @@ The scale is adapted from [UMBRELA](https://arxiv.org/abs/2406.06519) (TREC RAG 
 - **A passage** is a document of the case, its own or an article, dated in the days the judge reads: all of them. The whole text is read; one of more than 12,000 characters in parts, split between paragraphs (`shared/passages.py`). Of the copies of one article the earliest is read.
 - **After the answer**, without an LLM: only a grade 3 is used. `judge_value` puts the value in the question's form (ReFoRM: a dollar figure or a percentage becomes the question's option); one that is missing or cannot be put in it ("spring 2025" for a day) is dropped (`value_not_usable`). A document has one say, whatever its parts say (`same_document`). The statements then go to step select like any other expectation. The judge does not move the day the outcome was known: when that day is too late, the person who confirms ŷ has to see it.
 
-- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed`. After 20 failed calls in a row the run stops and writes nothing.
+- **The cases the rules found** are read only in Dr-CiK, where the judge's statements must give the ŷ of the rules too: the rules keep ŷ and T0, and the judge's statements are recorded (`judge.jsonl`). This is the measure of the judge. For every such case, with a T0 or not, step select records whether the judge's statements give the expectation of the rules at the fixed T0 (`vs_rules`: `agree`, `disagree`, or `no_view` when they have no favourite). A passage whose call failed counts as not read: the case records how many (`failed`), and one still open is pending as `judge_failed` when more than 5% of its passages were not read (`MAX_UNREAD`). With fewer it is decided without them, and a later run with the same model asks for them again. After 20 failed calls in a row the run stops and writes nothing.
 
 Files, in `data_build/2_reference/<dataset>/`:
 
@@ -323,7 +323,7 @@ A case that is not kept has one of these reasons. The exact reason is in the cou
 | Status | Reason (`reference/...`) | Exact reasons it stands for |
 |---|---|---|
 | `pending` | `waiting_for_llm` | no rule covers the case, and no LLM has worked on it yet, or not all of its news is stored |
-| `pending` | `judge_failed` | nothing found, and calls on some of its passages failed: run again |
+| `pending` | `judge_failed` | nothing found, and calls on more than 5% of its passages failed: run again |
 | `pending` | `y_hat_not_confirmed` | a person has not looked at the ŷ yet |
 | `excluded` | `expectation_right` | `expectation_right_throughout` |
 | `excluded` | `no_expectation` | `open` (no rule covers the case, and the judge found nothing), `no_market_prices`, `no_daily_prices`, `market_opened_too_late`, `no_valid_t0`, `too_few_documents` (never two documents that say what was expected), `no_prevailing_view`, `weak_favourite` (the wrong favourite never reached 0.60 on a day that can be T0), `no_majority_view` (Dr-CiK) |

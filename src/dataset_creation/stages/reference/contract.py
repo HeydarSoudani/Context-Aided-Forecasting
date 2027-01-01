@@ -14,6 +14,8 @@ The judge (judge.py) is one task for every dataset; a dataset only says what it 
                            ``case`` comes without y, the dataset's reasoning and the outcome documents;
                            nothing of ``meta`` that tells the outcome may go in. Default: the question
                            and how it is resolved.
+    search_query(case, asked) -> str   what the articles are searched for (BM25), without the outcome. ``asked``: the question as the judge
+                           reads it. Default: the case's own question
     judge_value(case, value) -> str | None   the answer the judge gave, in the form y_hat is
                            compared in (default: as it is); None: not usable
 
@@ -111,6 +113,10 @@ class Hooks(registry.DatasetHooks):
     @staticmethod
     def judge_question(case: Case) -> dict | None:
         return default_question(case)
+
+    @staticmethod
+    def search_query(case: Case, asked: str) -> str:
+        return case.question
 
     @staticmethod
     def judge_value(case: Case, value: str) -> str | None:

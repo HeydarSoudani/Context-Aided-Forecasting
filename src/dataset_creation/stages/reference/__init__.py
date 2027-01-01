@@ -40,7 +40,7 @@ the documents of a case: shared/pool/documents.py; what is written about a case,
 
 A case that is not kept has a ``reason`` ("reference/<reason>"). Not finished (pending.jsonl):
   waiting_for_llm         no rule covers the case, and no LLM has worked on it yet (or its news is not stored or not in the search index)
-  judge_failed            nothing found, but calls on some of its passages failed: run again
+  judge_failed            nothing found, but calls on more than a few of its passages failed (select.py ``unread``): run again
   y_hat_not_confirmed     a person has not looked at it yet (confirm.py)
 For good (excluded.jsonl), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the
 counts of the steps and, of a case an LLM read, in judge.jsonl:

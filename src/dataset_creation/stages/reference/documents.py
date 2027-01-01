@@ -6,7 +6,7 @@ missing, when a download failed then.
             the last day the judge may read, ``latest_date`` of contract.py)
   texts     the text of the case's own documents of these days that a release names by URL only (datasets/<name>/texts.py;
             WorldReasoner, ReFoRM), looked up in the news and fetched from the web. Saved in data_raw/<name>/recovered/, as stage
-            corpus does. Its time: ``reference.texts`` of the config; what does not fit is left for the next run
+            corpus does; only those never tried on the web: trying again those that failed is stage corpus's. Its time: ``reference.texts`` of the config; what does not fit is left for the next run
   store     the usable articles of these days are stored (external/news.py, shared/pool/store.py), for every stage and dataset
 
 Which of them the judge reads is chosen later (step passages, judge.py). When every case is decided by the rules
@@ -65,7 +65,7 @@ def recover(state: State, now: list[Work]) -> str | None:
     if online is None or not online.any:
         module.apply(cases, docs)
         return None if online is None else "not fetched, no internet here: those of an earlier run are used"
-    options = step.options(module, state.ctx.cfg["corpus"].get("texts"))
+    options = step.options(module, state.ctx.cfg["corpus"].get("texts")) | {"retry_passes": 0}
     return step.run(dataset, "reference", module, options, cases, docs, online, step.budget(state.cfg.get("texts") or {}))[1]
 
 

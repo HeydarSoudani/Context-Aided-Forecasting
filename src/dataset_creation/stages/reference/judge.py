@@ -21,8 +21,8 @@ the outcome documents.
                 (``judge_question``, contract.py; default: the case's own)
   the passages  (step passages: ``passages``) documents of the case from ``days_before`` to ``buffer_days`` before the outcome
                 was known (shared/pool/documents.py, the same for every stage): its own (of the roles ``own_roles``, never the
-                outcome role) and the best --top-k of the usable articles of these days for the question, without its outcome
-                (shared/search_space/select.py); every one with --search-space-reduction no. Whole texts, a long one in parts
+                outcome role) and the best --top-k of the usable articles of these days for the question (``search_query``, contract.py), without its
+                outcome (shared/search_space/select.py); every one with --search-space-reduction no. Whole texts, a long one in parts
                 (shared/passages.py). A case with a day of news that is not stored, or not in the search index, is not read
                 (``news_missing``, ``not_indexed``): it goes on waiting, or keeps what an earlier run found
   the prompt    prompts/judge/: system.txt and user.txt for all, <dataset>.txt for the question
@@ -45,7 +45,7 @@ as a near miss. The judge never says impossible. For a
 case the rules found (Dr-CiK) nothing changes here: its statements are recorded (``Work.judge``), step
 select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``).
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
-is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
+is pending as ``judge_failed`` when they are more than a few (``select.unread``). When the calls keep failing the run stops (pipeline/llm_calls.py).
 
 With --llm-backend none the passages are only counted, from what each day was stored with (copies too): no article is looked at. Once the judge ran, judge.jsonl has a row per case it read: its documents by
 grade, and the passages with a grade of 2 or 3, with the answer and what came of it (report.py ``judge_row``).
@@ -170,7 +170,7 @@ def passages(state: State) -> None:
         ready = asks and not no_day and not unindexed   # else its articles are only counted: none is looked at
         if ready:
             of_days = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
-            read, copies = search.select(w.case, of_days, w.case.question, first, last), sum(len(d.copies) for d in of_days)
+            read, copies = search.select(w.case, of_days, hooks.search_query(w.case, w.asked[0]), first, last), sum(len(d.copies) for d in of_days)
             own = sum(d.source == "own" for d in of_days)
             articles, chosen, unread = len(of_days) - own, len(read) - own, 0
         else:
