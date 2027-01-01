@@ -26,8 +26,8 @@ def stored_days() -> dict[str, str]:
 
 
 def indexed_days(folder: Path = ROOT) -> dict[str, str]:
-    """The same of every day in the index."""
-    return bm25_index.manifest(folder)["days"]
+    """The same of every day a search finds."""
+    return bm25_index.searchable(folder)
 
 
 def to_index(folder: Path = ROOT) -> list[str]:
@@ -38,5 +38,5 @@ def to_index(folder: Path = ROOT) -> list[str]:
 
 def update(folder: Path = ROOT, say: Callable[[str], None] = lambda text: None) -> dict:
     """Brings the index up to the stored days; returns its manifest."""
-    source = bm25_index.Source(stored_days(), lambda day: len(store.read_day(day)), lambda day: map(row, iter_jsonl(store.text_file(day))))
+    source = bm25_index.Source(stored_days(), store.n_articles, lambda day: map(row, iter_jsonl(store.text_file(day))))
     return bm25_index.update(folder, source, say)

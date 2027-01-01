@@ -11,7 +11,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     reference  reference, t0, meta["reference"] (y, outcome_known_date)
     causes     causes, with their developments
     relevance  pre_t0_doc_ids (those it judged), gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
-    release    meta["release"]: the counts of its corpus, which is pre_t0_doc_ids from then on
+    release    meta["release"]: the counts of its corpus. Which documents are in it: stages/release/read.py
     human      nothing: it only measures
 
 Every case is a Task-1 case. ``status`` says where it is on the way to Task 2: ``kept`` (still on it), ``pending``
@@ -206,7 +206,7 @@ class Case:
     derived: list[str] = field(default_factory=list)   # fields of this case that are not the release's
     t0: str | None = None          # set by the reference stage
     reference: Reference | None = None
-    pre_t0_doc_ids: list[str] = field(default_factory=list)  # D_c: the case's documents from before T0 (after stage relevance: those it judged; after stage release: all)
+    pre_t0_doc_ids: list[str] = field(default_factory=list)  # the documents from before T0 that stage relevance judged, a part of D_c (stages/release/read.py)
     causes: list[Cause] = field(default_factory=list)
     gold_doc_ids: list[str] = field(default_factory=list)    # G_c (Task 2)
     gold_copies: dict[str, list[str]] = field(default_factory=dict)   # gold document -> its copies among the case's documents (not in the corpus)

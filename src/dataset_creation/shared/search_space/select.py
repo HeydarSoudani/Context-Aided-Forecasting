@@ -12,7 +12,8 @@ document is judged as that, and does not count.
 
 What was chosen is kept in search.jsonl of the stage's folder, a row per query: the ids with their scores, best first. A later run takes it from
 there as long as the case has as many articles as then, also when days were added to the index, which changes the scores a little: the LLM's
-answers on the done cases stay in use. It searches again for a larger ``--top-k``.
+answers on the done cases stay in use. It searches again for a larger ``--top-k``; for a smaller one it takes the first of the row, which
+stays whole.
 """
 
 from collections.abc import Callable
@@ -55,10 +56,9 @@ class Search:
         stored, indexed = self._days
         return [d for d in days_between(first, last) if d in stored and indexed.get(d) != stored[d]]
 
-    def at_most(self, documents: list[Document]) -> int:
-        """How many of the documents would be chosen, without a search."""
-        own = sum(d.source == "own" for d in documents)
-        return own + min(self.top_k, len(documents) - own) if self.on else len(documents)
+    def at_most(self, articles: int) -> int:
+        """How many of so many articles would be chosen."""
+        return min(self.top_k, articles) if self.on else articles
 
     def select(self, case: Case, documents: list[Document], query: str, first: str, last: str) -> list[Document]:
         articles = {d.doc_id: d for d in documents if d.source != "own"}
@@ -70,13 +70,15 @@ class Search:
         if before and self._holds(before, row, articles):
             found = dict(list(zip(before["docs"], before["scores"]))[:self.top_k])
             self.counts["kept_from_before"] += 1
+            row = before
         else:
             missing = self.not_indexed(first, last)
             if missing:
                 raise RuntimeError(f"{case.case_id}: {len(missing)} days of its articles are not in the search index ({missing[0]} ..): run {news_index.HOW}")
             found = self._find(row["query"], documents, articles, first, last)
             self.counts["searches"] += 1
-        self._used[self._key(row)] = {**row, "docs": list(found), "scores": list(found.values())}
+            row |= {"docs": list(found), "scores": list(found.values())}
+        self._used[self._key(row)] = row
         self.counts["articles"] += len(articles)
         self.counts["articles_chosen"] += len(found)
         return [d for d in documents if d.source == "own" or d.doc_id in found]

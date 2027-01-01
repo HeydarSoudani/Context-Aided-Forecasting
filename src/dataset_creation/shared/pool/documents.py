@@ -3,6 +3,7 @@
     pool = open_pool(ctx)
     pool.documents(case, start, end)     # its own documents and every usable article of these days
     pool.own(case, start, end)           # its own documents only
+    pool.n_articles(start, end)          # how many articles these days have, copies counted; nothing is read
 
 The group of a case are its own documents and every usable article of some days (windows.py), chosen by date only: this is the corpus of
 the case. Which of them an LLM judges is chosen from the group afterwards (shared/search_space/select.py). What differs between the stages:
@@ -20,7 +21,7 @@ the days, whether they may read what reports the outcome and, in Dr-CiK, the rol
 A text is read when it is asked for (``Document.text``) and not kept.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Callable
@@ -89,6 +90,7 @@ class Pool:
         """``docs``: the dataset's documents; ``news``: does it read articles? (Dr-CiK: its own documents only)"""
         self.docs, self.news = docs, news
         self._days: dict[str, list[store.Entry]] = {}
+        self._counts: dict[str, int] = {}
         self._words: dict[str, set[str]] = {}
 
     def _of_day(self, day: str) -> list[store.Entry]:
@@ -97,6 +99,20 @@ class Pool:
                 del self._days[next(iter(self._days))]
             self._days[day] = store.read_day(day)
         return self._days[day]
+
+    def articles(self, start: str, end: str) -> Iterator[store.Entry]:
+        """Every usable article from ``start`` to ``end``, copies too. None of a dataset without news."""
+        for day in days_between(start, end) if self.news and start <= end else ():
+            yield from (e for e in self._of_day(day) if start <= e.date <= end)
+
+    def n_articles(self, start: str, end: str) -> int:
+        """How many these are, from what each day was stored with."""
+        n = 0
+        for day in days_between(start, end) if self.news and start <= end else ():
+            if day not in self._counts:
+                self._counts[day] = store.n_articles(day)
+            n += self._counts[day]
+        return n
 
     def _words_of(self, d: Document) -> set[str]:
         if d.doc_id not in self._words:
@@ -133,10 +149,8 @@ class Pool:
 
         def candidates() -> Iterable[Document]:
             yield from sorted(self.own(case, start, end, outcome, roles), key=lambda d: (d.date, d.doc_id))
-            for day in days_between(start, end) if self.news and start <= end else ():
-                for e in self._of_day(day):
-                    if start <= e.date <= end:
-                        yield Document(e.doc_id, e.date, "corpus", "", e.title, partial(_content, e), e.chars, e.title_key, e.keys)
+            for e in self.articles(start, end):
+                yield Document(e.doc_id, e.date, "corpus", "", e.title, partial(_content, e), e.chars, e.title_key, e.keys)
         out = []
         for d in candidates():
             first = copies.first(d)

@@ -55,7 +55,7 @@ defaults:
     workers: 4                  # days read at once
 
   # ── search: which of these articles an LLM judges (src/dataset_creation/shared/search_space/): the best for the question
-  # (reference), the question with its outcome (causes), each target (relevance). Whether at all, and how many:
+  # (reference), the question and what came true (causes), each target (relevance). Whether at all, and how many:
   # --search-space-reduction and --top-k of build_dataset.py. The index: stage corpus, --step index
   search:
     k1: 0.9                     # BM25: Pyserini's defaults

@@ -7,7 +7,7 @@ An entry, in this order:
            changed since, the stage's output is stale: ``build_dataset.py --status`` says so);
            ``progress``, how far a stage after corpus is (cases on the way to Task 2: done before the
            run, new in it, left; pipeline/context.py); ``pool_version``, of a stage after corpus (not human),
-           the version of the pool it worked on, for this dataset: a stage whose version is
+           the version of the pool (the code's name for what stage corpus stored) it worked on, for this dataset: a stage whose version is
            no longer the pool's is stale too
   cases    read (``in``) and written (``out``): no stage removes a case, it only leaves Task 2
   task2    eligible in, eligible out, and by reason those that are ``pending`` (not finished: they wait for an LLM or a person)
@@ -101,13 +101,13 @@ def cases_signature(paths: DatasetPaths) -> str:
 
 
 def check_pool(paths: DatasetPaths) -> None:
-    """Raises when the pool was not built for the dataset's cases as they are now: a case that came after it would have no
+    """Raises when stage corpus did not run for the dataset's cases as they are now: a case that came after it would have no
     articles, and nothing would say so."""
     built = pool_of(paths.name).get("cases")
     if built != cases_signature(paths):
         what = "is not built" if not POOL_MANIFEST.is_file() else f"has no part of {paths.name}" if built is None else \
             f"was built for other cases of {paths.name}"
-        raise RuntimeError(f"the pool {what}: run stage corpus first")
+        raise RuntimeError(f"the corpus {what}: run stage corpus first")
 
 
 def check_known(paths: DatasetPaths) -> None:

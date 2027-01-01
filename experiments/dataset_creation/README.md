@@ -29,7 +29,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | `--source` | stage `questions`: `existing_datasets` (default), taken whole, or `polymarket`, where `--limit N` draws N new questions beside those of the runs before. Run `corpus` and `reference` after it |
 | `--dataset` | for the stages per dataset: a dataset of `registry.DATASETS`, or `all` (those with cases). `questions` and `corpus` run on several datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
-| `--days-before` | how long before (30 days): T0 is at most so long before the outcome was known, and the corpus of a case is every usable article of so many days before T0 (about 2,500 a day). See [Which documents a stage reads](#which-documents-a-stage-reads) |
+| `--days-before` | how long before (30 days): T0 is at most so long before the outcome was known, and the corpus of a case is every usable article of so many days before T0 (about 2,500 a day in 2025 and 2026, 5,000 in 2024, 9,000 in 2023). See [Which documents a stage reads](#which-documents-a-stage-reads) |
 | `--days-after` | what stage `causes` reads: all documents up to so many days (30) after the outcome was known |
 | `--search-space-reduction` | `yes` (default): BM25 ranks the articles of the case's days and the LLM judges the best `--top-k`; `no`: the LLM judges every article of these days, and `corpus` builds no index. See [Which articles the LLM judges](#which-articles-the-llm-judges) |
 | `--top-k` | how many articles per search (500): one search per case in `reference` and `causes`, one per target in `relevance` |
@@ -117,18 +117,18 @@ With 30 days, what was said earlier than that cannot be a ŷ.
 
 ### Which articles the LLM judges
 
-A case has 60,000 to 75,000 articles in its days, too many for one LLM call each. So **for each query, BM25 ranks the articles of the case's days, and the LLM judges the top k** (`--top-k`, 500). The method is the same in the three stages; only the query, the days and the prompt differ:
+A case has some 60,000 to 75,000 articles in the 29 days a stage searches (questions of 2023 and 2024 up to 300,000), too many for one LLM call each. So **for each query, BM25 ranks the articles of the case's days, and the LLM judges the top k** (`--top-k`, 500). The method is the same in the three stages; only the query, the days and the prompt differ:
 
 | Stage | Query | Searches |
 |---|---|---|
 | `reference` | the question; never the outcome | one per case |
-| `causes` | the question and the outcome | one per case |
+| `causes` | the question and the outcome; the question alone when the outcome is "Yes" or "No", which say nothing to BM25 | one per case |
 | `relevance` | the text of the target | one per target, so each target has its own articles (`judged` in the row) |
 
 - **The case's own documents** are always judged, on top of k. Dr-CiK has no others, so nothing is searched there.
 - **The corpus keeps every article of the days.** One that was not judged counts as not relevant, as in TREC. The labels favour BM25: before another retriever is compared with it, judge those of its top results that have no label.
-- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Step `index` of stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run `--stage corpus --step index`. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
-- **The rankings** are kept in `search.jsonl` of the stage and used again, because the scores of BM25 change a little when days are added. A larger `--top-k` searches again.
+- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Step `index` of stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run `--stage corpus --step index`; the step does so itself when the index is not what its manifest says. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
+- **The rankings** are kept in `search.jsonl` of the stage and used again, because the scores of BM25 change a little when days are added. A larger `--top-k` searches again; a smaller one uses the first of the ranking that is there.
 - **Setup** (once): Java 21 (`brew install openjdk@21`; on Snellius the launcher loads the module), `pip install "pyjnius>=1.7.0"` and `pip install --no-deps pyserini==2.5.0`. Of Pyserini only its Lucene library is used, so PyTorch is not needed. Is the setup right? `python -m unittest tests.test_retriever` must skip nothing. Does the finished index work? `python src/retriever/indexing/index_test.py` searches for random articles by their own title. Neither calls an LLM.
 - **Code:** indexing and searching are a component of their own, `src/retriever/`, which knows nothing of the pipeline, so that agents can use it too. What belongs to the pipeline is in `shared/search_space/`: `select.py`, which the stages call, and `news_index.py` (the index of the stored articles). BM25's k1 and b are in the config (`search`).
 
@@ -235,7 +235,7 @@ The parts of `collect`:
 | 4 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of those a stage can read: looked up in the news days that are here, then fetched from the web and verified. A document that is undated or from outside the days of its cases is never read, so it is not fetched, unless it reports the outcome. What was recovered is in `data_raw/<dataset>/recovered/`; the documents, with their text, in `1_corpus/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/corpus/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
 | 5 | coverage | writes the manifest; per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
 
-**There is no topic filter here.** Stage `corpus` stores by date only, and the search comes later, in the stages with an LLM. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
+**There is no topic filter here.** Stage `corpus` stores by date only, and the search comes later, in the stages with an LLM. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 in 2025 and 2026, more before (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
 
 It takes every case on the way to Task 2, before there is a T0: that costs some news days of cases `reference` then takes out, but no LLM call. Run it again after new questions (a later stage stops when `corpus` ran for other cases of its dataset), and after a market match was confirmed, which can move K. What `reference` decides does not make it old.
 
@@ -402,9 +402,11 @@ A development without a gold document is dropped. A case without any gold docume
 | # | Step | What it does | Code |
 |---|---|---|---|
 | 1 | collect | per case, all its documents of the days `relevance` worked on, copies once; checks that those judged are among them, each judged against its targets | `stages/release/collect.py` |
-| 2 | write | `documents.jsonl` (each document once, in the row format of an article), `release.jsonl` (per case its document ids, `docs`), `cases/`, `funnel.json` | `stages/release/report.py` |
+| 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article), `cases/` (the own and the gold documents), `funnel.json` | `stages/release/report.py` |
 
-A case is searched in its own `docs` only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. `info.judged` says how many were judged. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
+The articles are not copied: they stay in `data_build/forecast_news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
+
+A case is searched in its own corpus only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. `info.judged` says how many were judged. A case on which calls of `relevance` failed leaves as `judge_failed` until they are run again. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
 ### The steps of `human`
 
@@ -444,7 +446,7 @@ Only `questions` writes the cases. A later stage writes one row per case with wh
 | `cases.jsonl` | stage `questions`: one `Case` per line (`src/dataset_creation/schema.py`) |
 | `<stage>.jsonl` | a later stage: one row per case it worked on, `case_id` and what the stage decided |
 | `excluded.jsonl`, `pending.jsonl` | `reference` only: the rows of the cases that are not kept, with the reason (`<stage>.jsonl` then has the kept ones only); no file without a row |
-| `documents.jsonl` | one `Doc` per line, of `questions`, and of `corpus` those whose text was recovered; of `release`, one row per document in the format of an article |
+| `documents.jsonl` | one `Doc` per line, of `questions`, and of `corpus` those whose text was recovered; of `release`, the dataset's own documents of all corpora, in the format of an article |
 | `judge.jsonl` | `reference` only, when an LLM read cases: what it said, one row per case |
 | `cases/<case>.json` | `causes`, `relevance` and `release`: one file per case, to read by hand |
 | `sample.jsonl` | `corpus` only: 50 cases with their days and coverage, drawn with a fixed seed (`report.sample_size`, `report.seed`) |

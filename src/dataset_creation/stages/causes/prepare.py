@@ -3,7 +3,7 @@ passages step extract reads.
 
 They are documents of the case from the day the outcome became known (that of stage reference) to ``days_after`` later
 (shared/pool/documents.py, the same for every stage): its own, also those the dataset marks as reporting the outcome, and of the usable
-articles the best ones for the question with its outcome (``query``; shared/search_space/select.py), or all with --search-space-reduction no. Neither
+articles the best ones for the question and what came true (``query``; shared/search_space/select.py), or all with --search-space-reduction no. Neither
 makes a passage one about the outcome: step extract gives a 0 to one that is not. A dataset can name other documents
 (``Hooks.documents``: Dr-CiK).
 
@@ -25,8 +25,9 @@ from utils.normalize import shift
 
 
 def query(case: Case, miss: Miss) -> str:
-    """What the articles are searched for: the question, and what came true."""
-    return f"{case.question} {miss.happened}"
+    """What the articles are searched for: the question and what came true. Not "Yes" or "No": BM25 would look for articles with the word
+    "yes" in them (it leaves out "no")."""
+    return case.question if miss.happened.strip().lower() in ("yes", "no") else f"{case.question} {miss.happened}"
 
 
 def add_leads(w: Work, pool: Pool, search: Search, cfg: dict) -> None:
@@ -35,7 +36,8 @@ def add_leads(w: Work, pool: Pool, search: Search, cfg: dict) -> None:
     w.annotated = {i for x in leads_of(w.case, CAUSE) for i in x.doc_ids}
     w.events = events_before(w.case, before)
     if w.events:
-        w.documents_before = search.at_most(pool.documents(w.case, *before_t0(w.case.t0, before, buffer)))
+        days = before_t0(w.case.t0, before, buffer)
+        w.documents_before = len(pool.own(w.case, *days)) + search.at_most(pool.n_articles(*days))
 
 
 def run(ctx, hooks: Hooks) -> State:

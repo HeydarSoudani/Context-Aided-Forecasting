@@ -86,6 +86,12 @@ def head_of(day: str) -> dict | None:
         return json.loads(f.readline())
 
 
+def n_articles(day: str) -> int:
+    """How many articles a day has; no article is read."""
+    head = head_of(day)
+    return head["counts"]["usable"] if head else 0
+
+
 def stored(day: str, settings: dict) -> bool:
     head = head_of(day)
     return head is not None and (head["format"], head["settings"]) == (FORMAT, settings)

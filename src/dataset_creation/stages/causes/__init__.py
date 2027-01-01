@@ -13,7 +13,7 @@ two levels follow the test collection of T. Pazera's thesis (section 3.3.2), wit
 
   1. prepare    the cases with a y_hat, how their miss is worded, and the passages to read: the
                 case's own documents from the day the outcome was known on, and the best --top-k articles of
-                these days for the question with its outcome                                         (prepare.py)
+                these days for the question and what came true                                       (prepare.py)
   2. extract    prompt 1, one call per passage: how far does it say why the outcome came true, 0 to 3? Of a
                 3, the causes, each with its quote. It does not see y_hat                (cause_extraction.py)
   3. select     prompt 2, one call per case (more when it has many causes): those that say the same put together, and labelled: do they

@@ -47,7 +47,7 @@ select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``).
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is excluded as ``judge_failed``. When the calls keep failing the run stops (pipeline/llm_calls.py).
 
-With --llm-backend none the passages are only counted. Once the judge ran, judge.jsonl has a row per case it read: its documents by
+With --llm-backend none the passages are only counted, from what each day was stored with (copies too): no article is looked at. Once the judge ran, judge.jsonl has a row per case it read: its documents by
 grade, and the passages with a grade of 2 or 3, with the answer and what came of it (report.py ``judge_row``).
 """
 
@@ -165,17 +165,21 @@ def passages(state: State) -> None:
     bar = console.step_bar(len(now), "the documents the judge reads", unit="case")
     for w in now:
         first, last = documents.days_of(state, w)
-        of_days = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
         no_day = bool(pool.news and documents.missing_days(first, last, here, absent))
         unindexed = asks and not no_day and bool(search.not_indexed(first, last))
-        ready = asks and not no_day and not unindexed   # else its documents are only counted: nothing is searched
-        read = search.select(w.case, of_days, w.case.question, first, last) if ready else of_days
-        found = passages_of((d for d in read if ready or not search.on or d.source == "own"), Passage,
-                            case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
-        own, articles = (sum(d.source == s for d in of_days) for s in ("own", "corpus"))
-        chosen = (len(read) if ready else search.at_most(of_days)) - own
-        w.documents = {"own": own, "articles": chosen, "articles_of_the_days": articles, "copies_left_out": sum(len(d.copies) for d in of_days),
-                       "passages": len(found) + (chosen if search.on and not ready else 0)}   # not searched: at least, a long article has several
+        ready = asks and not no_day and not unindexed   # else its articles are only counted: none is looked at
+        if ready:
+            of_days = pool.documents(w.case, first, last, roles=state.cfg["own_roles"])
+            read, copies = search.select(w.case, of_days, w.case.question, first, last), sum(len(d.copies) for d in of_days)
+            own = sum(d.source == "own" for d in of_days)
+            articles, chosen, unread = len(of_days) - own, len(read) - own, 0
+        else:
+            read, copies = pool.own(w.case, first, last, roles=state.cfg["own_roles"]), 0
+            own, articles = len(read), pool.n_articles(first, last)
+            chosen = unread = search.at_most(articles)
+        found = passages_of(read, Passage, case_id=w.case.case_id, question=w.asked[0], answer_form=w.asked[1], dated=hooks.fixed_t0(w.case) is None)
+        w.documents = {"own": own, "articles": chosen, "articles_of_the_days": articles, **({"copies_left_out": copies} if ready else {}),
+                       "passages": len(found) + unread}   # of those not looked at one each: a long article has several
         n.update(w.documents)
         no_news += no_day
         no_index += unindexed

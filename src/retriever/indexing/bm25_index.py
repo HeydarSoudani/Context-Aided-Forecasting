@@ -5,7 +5,8 @@
     manifest.json   the days in it, each with the version of its documents, and how many documents
 
 ``update`` adds the days of a ``Source`` that are not in it yet, a month at a time, so a run that was stopped goes on with the month it was
-in. A day whose documents have changed since cannot be replaced: then the index is built again. ``write`` is ``build_bm25_index`` of
+in. A day whose documents have changed since cannot be replaced: then the index is built again, as when it does not have the documents its
+manifest says (a folder that was deleted in part). ``write`` is ``build_bm25_index`` of
 DRA_Uncertainty, by the class of Anserini that can add to an index (its IndexCollection takes ``-append`` and starts over), and
 without what only other uses need: word positions, document vectors and the raw texts.
 
@@ -46,6 +47,13 @@ def manifest(folder: Path) -> dict:
     return read_json(path) if path.is_file() else {"format": FORMAT, "documents": 0, "days": {}}
 
 
+def searchable(folder: Path) -> dict[str, str]:
+    """The days a search finds, each with the version of its documents. None when the index itself is missing or of another format, whatever
+    the manifest says. Starts no Java."""
+    m = manifest(folder)
+    return m["days"] if m["format"] == FORMAT and (_is_there(folder) or not m["documents"]) else {}
+
+
 def _save(folder: Path, m: dict) -> None:
     write_json(folder / "manifest.json", m)
 
@@ -60,9 +68,13 @@ def _record(row: dict) -> dict:
     return {"id": row["id"], "contents": row["text"], "day": day_term(row["day"])}
 
 
+def _is_there(folder: Path) -> bool:
+    return any(lucene(folder).glob("segments_*"))
+
+
 def size(folder: Path) -> int:
     """How many documents the index has."""
-    if not any(lucene(folder).glob("segments_*")):
+    if not _is_there(folder):
         return 0
     searcher = java.classes()("io.anserini.search.SimpleSearcher")(str(lucene(folder)))
     try:
@@ -91,11 +103,11 @@ def remove(folder: Path) -> None:
 
 
 def _settle(folder: Path, m: dict) -> bool:
-    """A run that was stopped left the month it was adding in ``adding``: is it in the index? False: nobody can say."""
-    adding = m.pop("adding", None)
+    """Has the index the documents of its manifest? A run that was stopped left the month it was adding in ``adding``: is it in the index?
+    False: nobody can say what is in it."""
+    adding, found = m.pop("adding", None), size(folder)
     if adding is None:
-        return True
-    found = size(folder)
+        return found == m["documents"]
     if found == m["documents"] + adding["documents"] and adding["documents"]:
         m["documents"] = found
         m["days"].update(adding["days"])
@@ -110,7 +122,7 @@ def update(folder: Path, source: Source, say: Callable[[str], None] = lambda tex
     days, m = source.days, manifest(folder)
     changed = [d for d, version in m["days"].items() if d in days and days[d] != version]
     why = "its format is another one" if m["format"] != FORMAT else \
-        f"the documents of {len(changed)} days have changed" if changed else "" if _settle(folder, m) else "a run was stopped while it wrote"
+        f"the documents of {len(changed)} days have changed" if changed else "" if _settle(folder, m) else "it does not have the documents its manifest says"
     if why:
         if m["days"]:
             say(f"built again from the start: {why}")
