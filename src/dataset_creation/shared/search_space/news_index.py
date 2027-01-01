@@ -1,5 +1,5 @@
 """The BM25 index of every stored article (shared/pool/store.py), in data_build/bm25_index/: one for all stages and datasets. What an
-index is made of, and how days are added to it: src/retriever/indexing/bm25_index.py. Stage corpus brings it up to date.
+index is made of, and how days are added to it: src/retriever/indexing/bm25_index.py. Step index of stage corpus brings it up to date.
 """
 
 from collections.abc import Callable
@@ -11,7 +11,7 @@ from utils.io import iter_jsonl
 from utils.paths import BUILD_ROOT
 
 ROOT = BUILD_ROOT / "bm25_index"
-HOW = "python experiments/dataset_creation/build_dataset.py --stage corpus"
+HOW = "python experiments/dataset_creation/build_dataset.py --stage corpus --step index"
 
 
 def row(article: dict) -> dict:
@@ -28,6 +28,12 @@ def stored_days() -> dict[str, str]:
 def indexed_days(folder: Path = ROOT) -> dict[str, str]:
     """The same of every day in the index."""
     return bm25_index.manifest(folder)["days"]
+
+
+def to_index(folder: Path = ROOT) -> list[str]:
+    """The stored days that are not in the index as they are now."""
+    indexed = indexed_days(folder)
+    return [day for day, version in stored_days().items() if indexed.get(day) != version]
 
 
 def update(folder: Path = ROOT, say: Callable[[str], None] = lambda text: None) -> dict:

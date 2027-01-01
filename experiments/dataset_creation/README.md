@@ -7,14 +7,16 @@
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage questions                                          # the existing datasets
 python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
-python experiments/dataset_creation/build_dataset.py --stage corpus                                             # the news, texts and search index of all cases; again after new questions
+python experiments/dataset_creation/build_dataset.py --stage corpus --step collect                              # the news and texts of all cases; again after new questions
+python experiments/dataset_creation/build_dataset.py --stage corpus --step index                                # their search index; after every collect
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket                                         # rules only
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 120 --llm-backend vllm   # the rules, then the LLM for the open cases
 python experiments/dataset_creation/build_dataset.py --status
 
 STAGE=questions bash scripts/experiments/run_build_dataset.sh                    # on Slurm
 STAGE=questions SOURCE=polymarket LIMIT=50 bash scripts/experiments/run_build_dataset.sh
-STAGE=corpus bash scripts/experiments/run_build_dataset.sh
+STAGE=corpus STEP=collect bash scripts/experiments/run_build_dataset.sh
+STAGE=corpus STEP=index bash scripts/experiments/run_build_dataset.sh              # a short, small job
 STAGE=reference DATASET=worldreasoner bash scripts/experiments/run_build_dataset.sh               # rules only; the other cases wait for the LLM
 STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh
 STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bash scripts/experiments/run_build_dataset.sh
@@ -23,6 +25,7 @@ STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/<vendor>/<model> bas
 | Flag | Meaning |
 |---|---|
 | `--stage` | one stage, `all`, or a range `from:to` (either end may be empty) |
+| `--step` | stage `corpus`: run one of its two steps alone, `collect` or `index`. Without it both run, as in a range or `all`. See [The steps of `corpus`](#the-steps-of-corpus) |
 | `--source` | stage `questions`: `existing_datasets` (default), taken whole, or `polymarket`, where `--limit N` draws N new questions beside those of the runs before. Run `corpus` and `reference` after it |
 | `--dataset` | for the stages per dataset: a dataset of `registry.DATASETS`, or `all` (those with cases). `questions` and `corpus` run on several datasets and refuse the flag. Each dataset has its own setup: its section of the config, and for stage `reference` its rules and what its judge is asked (`datasets/<name>/reference.py`) |
 | `--max-causes`, `--max-developments` | stage `causes`: at most so many causes per case, and per passage read (3), and developments per cause (2) |
@@ -85,7 +88,7 @@ Another retriever is one file here, one in `indexing/` and its name in `factory.
 | Stage | Runs on | What it does | LLM | Status |
 |---|---|---|---|---|
 | `questions` | the datasets of one source (`--source`) | retrieves the questions (the releases, or Polymarket's events) and the dated records of what was expected (prices, forecasts), brings everything into one format (`cases.jsonl`, `documents.jsonl`) and labels the cases that clearly cannot be used for Task 2 | no | done |
-| `corpus` (1) | all datasets | the news every later stage reads: downloads and stores every usable forecast-news article of the days around the outcome of each question, by date only, and adds them to the one search index; fetches the text a release withholds; each case's coverage | no | done |
+| `corpus` (1) | all datasets | the news every later stage reads: downloads and stores every usable forecast-news article of the days around the outcome of each question, by date only, and fetches the text a release withholds (step `collect`); adds the articles to the one search index (step `index`) | no | done |
 | `reference` (2) | one dataset | finds ŷ, what people expected before the outcome, by rule from dated records (prices, published forecasts, annotations) and for the cases no rule covers by an LLM judge; sets T0; checks y ≠ ŷ. Only a case whose ŷ and T0 are certain goes on | only for the cases no rule covers | steps done; rules and judges dataset by dataset |
 | `causes` (3) | one dataset | why y came true: the causes, each quoted from a document published once the outcome was known and labelled by whether it explains y rather than ŷ, and of each the developments that led to it or were an early sign of it (hypothesised) | yes, required | done |
 | `relevance` (4) | one dataset | judges, for each target (a cause or a development), the case's own documents and the articles from before T0 that BM25 ranks best for it, blind; sets G_c | yes, required | done |
@@ -124,7 +127,7 @@ A case has 60,000 to 75,000 articles in its days, too many for one LLM call each
 
 - **The case's own documents** are always judged, on top of k. Dr-CiK has no others, so nothing is searched there.
 - **The corpus keeps every article of the days.** One that was not judged counts as not relevant, as in TREC. The labels favour BM25: before another retriever is compared with it, judge those of its top results that have no label.
-- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run the stage again. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
+- **The index** is one for all stages and datasets, in `data_build/bm25_index/`. Step `index` of stage `corpus` adds the days that are not in it yet, so the three stages search the same finished index; a search is limited to the days of the case, so none is needed per case. `--stage corpus --status` says how many days are in it. To build it from the start, delete its folder and run `--stage corpus --step index`. A case whose days are not all indexed is not judged on a part of them: `reference` leaves it waiting, `causes` and `relevance` stop.
 - **The rankings** are kept in `search.jsonl` of the stage and used again, because the scores of BM25 change a little when days are added. A larger `--top-k` searches again.
 - **Setup** (once): Java 21 (`brew install openjdk@21`; on Snellius the launcher loads the module), `pip install "pyjnius>=1.7.0"` and `pip install --no-deps pyserini==2.5.0`. Of Pyserini only its Lucene library is used, so PyTorch is not needed. Is the setup right? `python -m unittest tests.test_retriever` must skip nothing. Does the finished index work? `python src/retriever/indexing/index_test.py` searches for random articles by their own title. Neither calls an LLM.
 - **Code:** indexing and searching are a component of their own, `src/retriever/`, which knows nothing of the pipeline, so that agents can use it too. What belongs to the pipeline is in `shared/search_space/`: `select.py`, which the stages call, and `news_index.py` (the index of the stored articles). BM25's k1 and b are in the config (`search`).
@@ -213,21 +216,31 @@ A run prints one block per step, one line per dataset, and a closing table:
 
 ### The steps of `corpus`
 
-| # | Step | What it does | Code |
+Two steps, which need different things. `--step` runs one alone; without it both run, `collect` first.
+
+| `--step` | What it does | Needs |
+|---|---|---|
+| `collect` | brings the news and the texts of all cases, in the five parts below, and writes `1_corpus/` | internet; can take hours |
+| `index` | adds every stored day that is not in it yet, whichever run stored it, to the BM25 index, `data_build/bm25_index/` ([which articles the LLM judges](#which-articles-the-llm-judges)); writes nothing in `1_corpus/` (`shared/search_space/news_index.py`, `src/retriever/`) | Java 21, no internet; takes minutes |
+
+Run `index` after every `collect`: alone, `collect` ends with the number of stored days that are not indexed yet. `index` does not use `--days-before` and `--days-after`, and is not run with `--search-space-reduction no`.
+
+The parts of `collect`:
+
+| # | Part | What it does | Code |
 |---|---|---|---|
 | 1 | days | per case, the day K its outcome became known, by the rules of `reference` (no LLM), and the days it can read: K - 2B .. K + A | `stages/corpus/build.py` |
 | 2 | download | the forecast-news days of the cases, once for all datasets. A case leaves Task 2 when the repository has no day at all before its outcome, or none after it (`outside_news`, in `1_corpus/excluded.jsonl`) | `external/forecast_news.py`; `mark_outside` of `stages/corpus/build.py` |
 | 3 | store | stores the usable articles of these days, `news.workers` days at once, in `data_build/forecast_news/`; a day stored before is not read again | `external/news.py`, `stages/corpus/build.py` |
-| 4 | index | adds the stored days that are not in it yet to the BM25 index, `data_build/bm25_index/` ([which articles the LLM judges](#which-articles-the-llm-judges)). Not with `--search-space-reduction no`. Needs Java 21; without it the other steps still run and the stage ends as failed: run it again | `shared/search_space/news_index.py`, `src/retriever/` |
-| 5 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of those a stage can read: looked up in the news days that are here, then fetched from the web and verified. A document that is undated or from outside the days of its cases is never read, so it is not fetched, unless it reports the outcome. What was recovered is in `data_raw/<dataset>/recovered/`; the documents, with their text, in `1_corpus/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/corpus/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
-| 6 | coverage | writes the manifest; per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
+| 4 | texts | the text of the own documents a release names by URL only (WorldReasoner, ReFoRM), of those a stage can read: looked up in the news days that are here, then fetched from the web and verified. A document that is undated or from outside the days of its cases is never read, so it is not fetched, unless it reports the outcome. What was recovered is in `data_raw/<dataset>/recovered/`; the documents, with their text, in `1_corpus/<dataset>/documents.jsonl`, which the later stages read over those of `questions` | `stages/corpus/texts.py`, `datasets/<name>/texts.py`, `external/recovery/` |
+| 5 | coverage | writes the manifest; per case, K and how many documents its days have, before and after the outcome: own, articles (copies counted), missing forecast-news days (`1_corpus/coverage.jsonl`) | `stages/corpus/coverage.py`, `stages/corpus/build.py` |
 
 **There is no topic filter here.** Stage `corpus` stores by date only, and the search comes later, in the stages with an LLM. So a case has every usable article of its days: with 30 days some 60,000 to 75,000 (without a gap in the download). Usable means English (fastText lid.176 P ≥ `news.english_min_prob`) and at least `news.min_words` words. A dataset with `news.use: false` has its own documents only: Dr-CiK, whose world is synthetic. Its corpora are much smaller, so report results per dataset.
 
 It takes every case on the way to Task 2, before there is a T0: that costs some news days of cases `reference` then takes out, but no LLM call. Run it again after new questions (a later stage stops when `corpus` ran for other cases of its dataset), and after a market match was confirmed, which can move K. What `reference` decides does not make it old.
 
-- **Internet.** Steps 2 and 5 need it (on Snellius: `staging`). Without huggingface.co no news is fetched, without the Wayback Machine step 5 runs only its lookup in the news. The stage says so, goes on with what is here and reports the missing days: run it again.
-- **Time budget and resuming.** Step 5 saves every result as it comes and has one time budget for all datasets: `corpus.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `corpus.reserve_minutes` (360). When it runs out, the line says `NOT finished` and the funnel has `texts.finished: false`: run the stage again to continue. An article already being fetched is finished first.
+- **Internet.** Parts 2 and 4 need it (on Snellius: `staging`). Without huggingface.co no news is fetched, without the Wayback Machine part 4 runs only its lookup in the news. `collect` says so, goes on with what is here and reports the missing days: run it again.
+- **Time budget and resuming.** Part 4 saves every result as it comes and has one time budget for all datasets: `corpus.max_hours` of the config, and inside a Slurm job never more than the job's time left minus `corpus.reserve_minutes` (360). When it runs out, the line says `NOT finished` and the funnel has `texts.finished: false`: run `collect` again to continue. An article already being fetched is finished first.
 - **Retries.** A retry pass redoes the failed documents. A WorldReasoner article recovered only in part (under `partial_below` % of its text) is retried `partial_retries` times (1): such retries cost as much as any other and almost never add text.
 - **Version.** `manifest.json` has a `version` per dataset (`datasets`), a hash of what its cases read: its documents, and the days of its cases with the articles they have. The stages after `corpus`, except `human`, record the version they used in their funnel (`pool_version`). When a dataset's part changes, the stage names those that worked on the old version, and `--status` marks them `CHANGED: run again`; their LLM calls on unchanged documents come from the cache.
 - **The sample** shows, per case, the question, K, its days and its coverage.

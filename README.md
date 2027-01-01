@@ -66,7 +66,8 @@ A value in the environment wins over `.env`, and `.env` wins over the default.
 ```bash
 python experiments/dataset_creation/build_dataset.py --stage questions                      # the existing datasets; needs internet
 python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
-python experiments/dataset_creation/build_dataset.py --stage corpus                         # the news, texts and search index of all cases; needs internet and Java 21
+python experiments/dataset_creation/build_dataset.py --stage corpus --step collect          # the news and texts of all cases; needs internet
+python experiments/dataset_creation/build_dataset.py --stage corpus --step index            # their search index; needs Java 21. Without --step: both
 python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket      # rules; an LLM only for the cases no rule covers (none here)
 python experiments/dataset_creation/build_dataset.py --status                            # how far everything is
 STAGE=questions bash scripts/experiments/run_build_dataset.sh                           # the same, as a Slurm job

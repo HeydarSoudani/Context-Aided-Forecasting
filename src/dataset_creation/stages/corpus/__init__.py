@@ -15,23 +15,27 @@ T0 - buffer_days. Nothing is stored or indexed per case: a search is limited to 
 Usable: English, and at least ``news.min_words`` words (external/news.py). A dataset without news (``news.use: false``:
 Dr-CiK, whose world is synthetic) has its own documents only, so its corpora are much smaller: read results per dataset.
 
-Six steps:
+Two steps, which can be run on their own (--step); without --step both run, one after the other:
+
+collect   brings the documents: needs internet, and can take hours. Its parts:
 
   1. days       per case ``known``, and the days it can read                         (build.py)
   2. download   the forecast-news days of the cases, once for all datasets           (external/forecast_news.py)
   3. store      the usable articles of these days, a day at a time, in data_build/forecast_news/    (build.py)
-  4. index      the days that are not in the BM25 index yet are added to it: data_build/bm25_index/, which the stages with an LLM search
-                (shared/search_space/). Not with --search-space-reduction no. It needs Java 21: without it the other steps still run,
-                and the stage ends as failed. To build the index from the start, delete its folder and run the stage again. A check
-                of the finished index: src/retriever/indexing/index_test.py
-  5. texts      the text of the own documents a release names by URL only, of these days    (texts.py). After the index, which does
-                not need them: fetching them can take hours
-  6. coverage   the manifest (build.py); per case, how many documents its days have, and the forecast-news days that are missing    (coverage.py)
+  4. texts      the text of the own documents a release names by URL only, of these days    (texts.py)
+  5. coverage   the manifest (build.py); per case, how many documents its days have, and the forecast-news days that are missing    (coverage.py)
 
-Without internet, or when a service does not answer, the stage goes on with what is here and says what is missing: run it again. Run it
-again also after new questions: it adds their days.
+index     makes the articles searchable: every stored day that is not in the BM25 index yet, whichever run stored it, is added to
+          data_build/bm25_index/, which the stages with an LLM search (shared/search_space/). It needs Java 21 and no internet, and reads
+          neither the cases nor --days-before and --days-after. Not with --search-space-reduction no. To build the index from the
+          start, delete its folder and run the step again. A check of the finished index: src/retriever/indexing/index_test.py
 
-It writes to data_build/1_corpus/: manifest.json, excluded.jsonl, coverage.jsonl, sample.jsonl and funnel.json ({dataset: entry});
+Without internet, or when a service does not answer, collect goes on with what is here and says what is missing: run it again. Run both
+again also after new questions: they add their days. Collect alone ends with how many stored days are not indexed yet; a later stage
+does not judge a case on a part of its days.
+
+What collect writes goes to data_build/1_corpus/, index writes nothing there.
+The files: manifest.json, excluded.jsonl, coverage.jsonl, sample.jsonl and funnel.json ({dataset: entry});
 the documents step texts recovered in 1_corpus/<dataset>/. It writes no cases, so the
 stages after it read the cases as stage questions left them (``registry.NO_CASES``), without those of excluded.jsonl. The stage
 always takes every case (no ``--limit``).
@@ -52,6 +56,7 @@ case; the days missing.
 
 from dataset_creation.external import forecast_news
 from dataset_creation.external.recovery import step
+from dataset_creation.pipeline import runner
 from dataset_creation.pipeline.samples import cut
 from dataset_creation.shared.pool import store
 from dataset_creation.shared.search_space import news_index
@@ -60,11 +65,26 @@ from dataset_creation.stages.corpus.report import status  # noqa: F401  (``--sta
 from utils import console, web
 from utils.io import write_jsonl
 
-STEPS = ("days", "download", "store", "index", "texts", "coverage")
+COLLECT = ("days", "download", "store", "texts", "coverage")
 
 
 def run_all(run) -> None:
-    steps = console.Steps("corpus", STEPS)
+    """``run.step``: collect, index, or None for both."""
+    if run.step != "index":
+        collect(run)
+        if not run.active():
+            return
+    if run.step == "index" or (run.step is None and searched(run)):
+        index(run)
+
+
+def searched(run) -> bool:
+    """Does an LLM judge the best articles only (--search-space-reduction yes)? Else no index is needed."""
+    return bool((next(iter(run.contexts.values())).cfg.get("search") or {}).get("use"))
+
+
+def collect(run) -> None:
+    steps = console.Steps("corpus collect", COLLECT)
     steps.start("days")
     plan = build.plan(run.contexts)
     for d in run.contexts:
@@ -98,15 +118,6 @@ def run_all(run) -> None:
     if not shared("store", lambda: report.stored(build.fill(plan))):
         return
 
-    steps.start("index")
-    no_index = ""
-    try:
-        console.line("all datasets", index(next(iter(run.contexts.values())).cfg))
-    except Exception as e:   # the other steps do not need it: said again at the end
-        no_index = f"index: {type(e).__name__}: {e}"
-        console.line("all datasets", f"FAILED: {type(e).__name__}: {e}")
-        console.line("all datasets", "going on with the other steps; run the stage again for the index")
-
     budget = step.budget(next(iter(run.contexts.values())).cfg["corpus"])
     steps.start("texts", step.note(online, budget))
 
@@ -139,14 +150,21 @@ def run_all(run) -> None:
     console.detail(f"coverage, funnel and sample of {len(rows)} datasets -> {store.COVERAGE_FILE.parent}")
     report.table(run)
 
-    if no_index:
-        run.failed |= {ctx.dataset: no_index for ctx in run.active()}
-    console.say("corpus: done" if not run.failed else "corpus: done, with failures")
+    console.say("corpus collect: done" + (", with failures" if run.failed else ""))
+    if run.step == "collect" and searched(run) and (days := news_index.to_index()):
+        console.say(f"{len(days):,} stored days are not in the search index yet: run {news_index.HOW}")
 
 
-def index(cfg: dict) -> str:
-    """Every stored day, whichever run stored it."""
-    if not (cfg.get("search") or {}).get("use"):
-        return "not needed with --search-space-reduction no"
-    m = news_index.update(say=console.detail)
-    return f"{m['documents']:,} articles of {len(m['days']):,} days in {news_index.ROOT}"
+def index(run) -> None:
+    """Every stored day, whichever run stored it, for all datasets at once."""
+    console.say("corpus index")
+    try:
+        if run.step == "index" and not news_index.stored_days():
+            raise RuntimeError("no article is stored: run step collect first")
+        m = news_index.update(say=console.detail)
+    except Exception as e:
+        run.failed["all datasets"] = f"index: {type(e).__name__}: {e}"
+        runner.report_failure("all datasets", e)
+        return
+    console.line("all datasets", f"{m['documents']:,} articles of {len(m['days']):,} days in {news_index.ROOT}")
+    console.say("corpus index: done")

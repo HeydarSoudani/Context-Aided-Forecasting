@@ -65,17 +65,18 @@ def status(config: Path, overrides: dict) -> None:
     p = build.plan(contexts)
     have, absent, days = set(forecast_news.local_days()), forecast_news.absent_days(), set().union(*(p.news_days(d) for d in datasets))
     missing = len(days - have - absent)
-    print(f"  2 download  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the repository"
+    print(f"  collect  2 download  {len(days & have):,}/{len(days):,} days present; {len(days & absent)} not in the repository"
           + (f"; {missing} MISSING" if missing else ""))
     wanted = sorted(days & have)
     stored = sum(store.stored(d, build.news.settings(p.opts)) for d in wanted)
     m = store.manifest()
     old = build.to_run_again(m["datasets"]) if m else ""
-    print(f"  3 store     {stored:,}/{len(wanted):,} days stored")
-    in_store, in_index = news_index.stored_days(), news_index.indexed_days()
-    print(f"  4 index     {sum(in_index.get(d) == h for d, h in in_store.items()):,}/{len(in_store):,} stored days in the index")
+    print(f"           3 store     {stored:,}/{len(wanted):,} days stored")
     for d, ctx in contexts.items():
         if (module := contract.texts(d)) is not None and (cases := texts.to_fetch(p, d, docs := ctx.read_documents())):
-            print(f"  5 texts     {d}: " + module.summary(module.report(cases, list(docs.values()), texts.options(ctx, module))))
-    print("  6 coverage  " + (f"version {m['version']}, {m['articles']:,} articles" if m else "no manifest: run stage corpus")
-          + (f"; worked on another version, run again: {old}" if old else "") + "; per dataset:")
+            print(f"           4 texts     {d}: " + module.summary(module.report(cases, list(docs.values()), texts.options(ctx, module))))
+    print("           5 coverage  " + (f"version {m['version']}, {m['articles']:,} articles" if m else "no manifest: run step collect")
+          + (f"; worked on another version, run again: {old}" if old else ""))
+    in_store = len(news_index.stored_days())   # also days of earlier runs
+    print(f"  index    {in_store - len(news_index.to_index()):,}/{in_store:,} stored days in the index")
+    print("  collect, per dataset:")

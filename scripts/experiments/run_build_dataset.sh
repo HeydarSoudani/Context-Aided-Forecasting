@@ -10,7 +10,8 @@
 #
 #   STAGE=questions bash scripts/experiments/run_build_dataset.sh                       # the existing datasets; needs internet
 #   STAGE=questions SOURCE=polymarket LIMIT=50 bash scripts/experiments/run_build_dataset.sh   # 50 new questions; needs internet
-#   STAGE=corpus bash scripts/experiments/run_build_dataset.sh                       # all datasets; after questions, and again after new ones; needs internet
+#   STAGE=corpus STEP=collect bash scripts/experiments/run_build_dataset.sh          # all datasets; after questions, and again after new ones; needs internet
+#   STAGE=corpus STEP=index bash scripts/experiments/run_build_dataset.sh            # the search index, after every collect; needs Java 21, no internet. Without STEP: both
 #   STAGE=reference bash scripts/experiments/run_build_dataset.sh                                      # rules only; the other cases wait for the LLM
 #   STAGE=reference DATASET=worldreasoner BACKEND=vllm bash scripts/experiments/run_build_dataset.sh   # + the LLM for the waiting cases, on a GPU
 #   STAGE=reference DATASET=reform BACKEND=api MODEL=openrouter/qwen/qwen3.8-27b bash scripts/experiments/run_build_dataset.sh
@@ -26,7 +27,8 @@
 #   corpus   26 h   32 CPUs  84 GB   downloads the news, fetches the text the releases withhold (step texts), then reads news.workers
 #                                    days of forecast-news at once. The fetching stops 6 hours before the job's time
 #                                    limit (corpus.reserve_minutes, or after corpus.max_hours of the config), so the articles are always
-#                                    stored and indexed; it is resumable: a run that stopped there is simply run again
+#                                    stored, and indexed without STEP; it is resumable: a run that stopped there is simply run again
+#   corpus, STEP=index  2 h   8 CPUs  16 GB   only adds the stored days to the search index
 #   LLM      12 h   16 CPUs  90 GB   + GPUS GPUs (default 1 H100) with BACKEND=vllm; with BACKEND=api: no GPU.
 #                                    With GPUS=2 or more the server runs one copy per GPU and the calls at
 #                                    once grow with them (--llm-workers 0 = auto)
@@ -44,6 +46,7 @@ SCRIPT=$(realpath "$0")
 [[ -f scripts/_activate.sh ]] || cd "$(dirname "$SCRIPT")/../.." || exit 1
 
 STAGE=${STAGE-questions}                   # questions | corpus | reference | causes | relevance | release | human | all | from:to
+STEP=${STEP-}                              # stage corpus: collect | index; empty = both
 DATASET=${DATASET-}                        # for the stages per dataset: openforesight | reform | worldreasoner | drcik | forecast_dojo | polymarket | all
 SOURCE=${SOURCE-}                          # stage questions: empty = existing_datasets; polymarket (needs LIMIT: how many new questions)
 LIMIT=${LIMIT-}                            # questions from polymarket: new questions. The stages per dataset: empty = all cases left; else the next N not done yet, added to the stage's files
@@ -73,6 +76,8 @@ case "$STAGE" in
     *)                          D_TIME=12:00:00 D_CPUS=16 D_MEM=90G LLM_STAGE=1 ;;
 esac
 if [[ "$STAGE" == questions && "$SOURCE" == polymarket ]]; then D_TIME=08:00:00; fi
+if [[ -n "$STEP" && "$STAGE" != corpus ]]; then echo "STEP is for STAGE=corpus" >&2; exit 1; fi
+if [[ "$STEP" == index ]]; then D_TIME=02:00:00 D_CPUS=8 D_MEM=16G; fi
 if [[ "$LLM_STAGE" == 1 && -z "$BACKEND" ]]; then
     if [[ "$DATASET" == polymarket || "$DATASET" == forecast_dojo ]]; then D_TIME=02:00:00 D_CPUS=8 D_MEM=16G; else D_TIME=14:00:00 D_CPUS=32 D_MEM=84G; fi
 fi
@@ -104,9 +109,9 @@ MEM=${MEM-$D_MEM}
 
 if [[ -z "${SLURM_JOB_ID:-}" ]]; then
     mkdir -p script_logging
-    exec sbatch --job-name="build_${STAGE//:/-}${DATASET:+_$DATASET}${SOURCE:+_$SOURCE}" --partition="$PARTITION" --time="$TIME" \
+    exec sbatch --job-name="build_${STAGE//:/-}${STEP:+_$STEP}${DATASET:+_$DATASET}${SOURCE:+_$SOURCE}" --partition="$PARTITION" --time="$TIME" \
         --cpus-per-task="$CPUS" --mem="$MEM" $([[ "$GPUS" -gt 0 ]] && echo "--gpus-per-node=$GPUS") \
-        --export="ALL,STAGE=$STAGE,DATASET=$DATASET,SOURCE=$SOURCE,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER,SEARCH_SPACE_REDUCTION=$SEARCH_SPACE_REDUCTION,TOP_K=$TOP_K,HUMAN_CASES=$HUMAN_CASES,HUMAN_PAIRS=$HUMAN_PAIRS,HUMAN_ARTICLES=$HUMAN_ARTICLES" "$SCRIPT"
+        --export="ALL,STAGE=$STAGE,STEP=$STEP,DATASET=$DATASET,SOURCE=$SOURCE,LIMIT=$LIMIT,QUIET=$QUIET,CONFIG=$CONFIG,MODEL=$MODEL,BACKEND=$BACKEND,WORKERS=$WORKERS,MAX_CAUSES=$MAX_CAUSES,MAX_DEVELOPMENTS=$MAX_DEVELOPMENTS,DAYS_BEFORE=$DAYS_BEFORE,DAYS_AFTER=$DAYS_AFTER,SEARCH_SPACE_REDUCTION=$SEARCH_SPACE_REDUCTION,TOP_K=$TOP_K,HUMAN_CASES=$HUMAN_CASES,HUMAN_PAIRS=$HUMAN_PAIRS,HUMAN_ARTICLES=$HUMAN_ARTICLES" "$SCRIPT"
 fi
 if [[ "${SLURM_JOB_NAME:-}" == run_build_dataset ]]; then
     echo "run it directly (bash $0), not through sbatch" >&2; exit 1
@@ -122,9 +127,9 @@ if [[ "${GPUS:-0}" -gt 0 ]] || nvidia-smi -L >/dev/null 2>&1; then
     export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-/projects/0/prjs0834/heydars/.cache/triton}"
 fi
 mkdir -p script_logging
-echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${DATASET:+, dataset $DATASET}, ${SLURM_CPUS_PER_TASK:-?} CPUs$([[ "${GPUS:-0}" -gt 0 ]] && echo ", $GPUS GPUs")"
+echo "== $(date '+%F %T') job ${SLURM_JOB_ID} on $(hostname): stage $STAGE${STEP:+, step $STEP}${DATASET:+, dataset $DATASET}, ${SLURM_CPUS_PER_TASK:-?} CPUs$([[ "${GPUS:-0}" -gt 0 ]] && echo ", $GPUS GPUs")"
 
-python experiments/dataset_creation/build_dataset.py --stage "$STAGE" \
+python experiments/dataset_creation/build_dataset.py --stage "$STAGE" ${STEP:+--step "$STEP"} \
     ${DATASET:+--dataset "$DATASET"} ${SOURCE:+--source "$SOURCE"} ${LIMIT:+--limit "$LIMIT"} ${QUIET:+--quiet} ${CONFIG:+--config "$CONFIG"} \
     --llm-backend "${BACKEND:-none}" ${MODEL:+--llm-model "$MODEL"} ${WORKERS:+--llm-workers "$WORKERS"} \
     ${MAX_CAUSES:+--max-causes "$MAX_CAUSES"} ${MAX_DEVELOPMENTS:+--max-developments "$MAX_DEVELOPMENTS"} \

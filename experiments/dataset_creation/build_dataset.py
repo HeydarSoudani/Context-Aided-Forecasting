@@ -2,7 +2,8 @@
 
     python experiments/dataset_creation/build_dataset.py --stage questions                                          # the existing datasets
     python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 50   # 50 new questions
-    python experiments/dataset_creation/build_dataset.py --stage corpus
+    python experiments/dataset_creation/build_dataset.py --stage corpus --step collect
+    python experiments/dataset_creation/build_dataset.py --stage corpus --step index
     python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket
     python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --limit 10
     python experiments/dataset_creation/build_dataset.py --status
@@ -11,9 +12,10 @@
 in order; the one list of them is dataset_creation/registry.py.
 
 questions retrieves and checks the questions of one source (--source), with the prices and forecasts that say what was expected;
-corpus downloads and stores the news of the days around the outcome of every question, and the missing text of the datasets' own documents, and
-indexes the articles for the search: run it again after new questions, it adds their days. Both need internet and work on several datasets at
-once, each as a fixed sequence of numbered steps; --dataset is for the later stages;
+corpus has two steps, run one after the other, or one alone with --step: collect downloads and stores the news of the days around the outcome of
+every question, and the missing text of the datasets' own documents; index adds the stored days to the search index (Java 21, no internet).
+Run both again after new questions: they add their days. Questions and collect need internet; both stages work on several datasets at
+once; --dataset is for the later stages;
 reference keeps those whose y_hat and T0 are certain, by rule from these dated records; for a case no rule covers, an LLM looks for y_hat in the news (--llm-backend none: it waits for one);
 causes, relevance: why the outcome came about, and which documents from before T0 report it; release lists all documents of each case from before its T0.
 data_build/ has one folder per stage, numbered in run order (0_questions, 1_corpus, 2_reference, ...).
@@ -67,6 +69,10 @@ def main() -> None:
     if args.dataset != "all" and not per_dataset:
         ap.error(f"stage {' and '.join(stages)} always run{'s' if len(stages) == 1 else ''} on several datasets: drop --dataset")
     datasets = None if args.dataset == "all" else (args.dataset,)
+    if args.step and (len(stages) > 1 or args.step not in registry.STAGE_STEPS.get(stages[0], ())):
+        ap.error(f"--step {args.step} is for " + " and ".join(f"--stage {s}" for s, steps in registry.STAGE_STEPS.items() if args.step in steps) + ", on its own")
+    if args.step == "index" and args.search_space_reduction == "no":
+        ap.error("--search-space-reduction no needs no index: drop --step index")
     drawing = args.source == "polymarket"
     if args.source and "questions" not in stages:
         ap.error("--source is for stage questions")
@@ -97,7 +103,7 @@ def main() -> None:
     overrides["causes"] = {**overrides["causes"], "max_causes": args.max_causes, "max_developments": args.max_developments}
     overrides["human"] = {"cases": args.human_cases, "pairs": args.human_pairs, "articles": args.human_articles}
     if runner.run(stages, datasets, args.config, limit=args.limit, overrides=overrides,
-                  source=args.source or "existing_datasets"):
+                  source=args.source or "existing_datasets", step=args.step):
         sys.exit(1)
 
 
@@ -117,10 +123,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--quiet", action="store_true", help="no detail lines: steps, their counts and progress bars only")
     ap.add_argument("--days-before", type=int, default=30, help="how long before: T0 is at most so many days before the outcome was known (stage reference), and the corpus of a case is every usable article of so many days before T0 (about 2,500 a day). Stage corpus, which comes before there is a T0, downloads twice as many days before the outcome (default: %(default)s)")
     ap.add_argument("--days-after", type=int, default=30, help="stages corpus and causes: the articles on the outcome, up to so many days after it was known (default: %(default)s)")
-    ap.add_argument("--search-space-reduction", default="yes", choices=["yes", "no"], help="the stages reference, causes and relevance. yes: an LLM judges a case's own documents and the best --top-k articles of its days for a query (BM25; stage corpus builds the index, with Java 21). no: it judges every article of its days, 60,000 and more (default: %(default)s). Dr-CiK has no news: always every document")
+    ap.add_argument("--search-space-reduction", default="yes", choices=["yes", "no"], help="the stages reference, causes and relevance. yes: an LLM judges a case's own documents and the best --top-k articles of its days for a query (BM25; stage corpus builds the index, --step index). no: it judges every article of its days, 60,000 and more (default: %(default)s). Dr-CiK has no news: always every document")
     ap.add_argument("--top-k", type=int, default=500, help="with --search-space-reduction yes: so many articles per query: one query per case, in stage relevance one per target. A larger number later also adds LLM calls for the cases done before (default: %(default)s)")
     # ── Questions ───────────────────────────────────────────────────────────
     ap.add_argument("--source", default=None, choices=list(registry.SOURCES), help="stage questions: the existing datasets, whole (default), or Polymarket, --limit N new questions at a time")
+    # ── Corpus ──────────────────────────────────────────────────────────────
+    ap.add_argument("--step", default=None, choices=[s for steps in registry.STAGE_STEPS.values() for s in steps], help="stage corpus, one of its two steps alone. collect: the news and the texts (internet); index: adds every stored day to the search index (Java 21; --days-before and --days-after have no effect). Default: both")
     # ── Reference and the stages after it ───────────────────────────────────
     ap.add_argument("--dataset", default="all", choices=[*registry.DATASETS, "all"], help="for the stages per dataset (questions and corpus take several; all: those with cases)")
     # ── Causes ──────────────────────────────────────────────────────────────
@@ -144,7 +152,8 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source existing_datasets
 #   python experiments/dataset_creation/build_dataset.py --stage questions --source polymarket --limit 100   # then the stages corpus and reference again
 
-#   python experiments/dataset_creation/build_dataset.py --stage corpus --days-before 30 --days-after 30   # news, texts and search index of all cases
+#   python experiments/dataset_creation/build_dataset.py --stage corpus --step collect --days-before 30 --days-after 30   # news and texts of all cases; internet
+#   python experiments/dataset_creation/build_dataset.py --stage corpus --step index                                        # their search index; Java 21
 
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset polymarket    --llm-backend none   # rules decide every case
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset forecast_dojo --llm-backend none   # rules decide every case

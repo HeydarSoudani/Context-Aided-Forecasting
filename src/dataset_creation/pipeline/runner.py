@@ -73,6 +73,7 @@ class Run:
     contexts: dict[str, StageContext]
     source: str = "existing_datasets"   # stage questions: where the questions come from (registry.SOURCES)
     limit: int | None = None            # stage questions, Polymarket: how many new questions
+    step: str | None = None             # only this step of the stage (registry.STAGE_STEPS); None: all of them
     failed: dict[str, str] = field(default_factory=dict)      # dataset -> "<step>: <error>"
     summaries: dict[str, dict] = field(default_factory=dict)  # dataset -> its funnel entry
     samples: dict[str, list[dict]] = field(default_factory=dict)   # dataset -> its sample rows (``collect``)
@@ -143,28 +144,29 @@ def describe(summary: dict) -> str:
 
 
 def run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit: int | None = None,
-        overrides: dict | None = None, source: str = "existing_datasets") -> dict[str, str]:
+        overrides: dict | None = None, source: str = "existing_datasets", step: str | None = None) -> dict[str, str]:
     """Run the stages; returns the failures (dataset -> what failed), empty when all went well. After a failure in
     a shared stage the run ends; a dataset that fails a later stage is left out of the stages after it, and the
     others go on (but not without the model: ``LLMUnavailable`` ends the run).
     ``datasets`` are those of the per-dataset stages (None: all that have cases). Stage questions takes the
     datasets of ``source``, stage corpus all that have cases. ``limit`` is for the stages per
-    dataset, and for stage questions the number of new questions when they are drawn (Polymarket). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
+    dataset, and for stage questions the number of new questions when they are drawn (Polymarket). ``step``: only this
+    step of the one stage (``registry.STAGE_STEPS``). An LLM the stages opened (a vLLM server) is closed at the end, also on an error."""
     import generator
 
     try:
-        return _run(stages, datasets, config, limit, overrides, source)
+        return _run(stages, datasets, config, limit, overrides, source, step)
     finally:
         generator.close_shared()
 
 
 def _run(stages: list[str], datasets: tuple[str, ...] | None, config: Path, limit: int | None,
-         overrides: dict | None, source: str = "existing_datasets") -> dict[str, str]:
+         overrides: dict | None, source: str = "existing_datasets", step: str | None = None) -> dict[str, str]:
     failed: dict[str, str] = {}
     for name in stages:
         if name in registry.SHARED:
             own = registry.SOURCES[source] if name == "questions" else with_cases()
-            shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit)
+            shared = Run(name, config, {d: context(d, name, config, overrides=overrides) for d in own}, source, limit, step)
             registry.stage(name).run_all(shared)
             if shared.failed:
                 console.say(f"{name}: FAILED for {', '.join(f'{d} ({why})' for d, why in shared.failed.items())}")
