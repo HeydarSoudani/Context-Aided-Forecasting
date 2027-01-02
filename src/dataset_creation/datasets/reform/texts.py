@@ -54,7 +54,8 @@ DEFAULTS = {
     "sec_user_agent": None,    # contact user agent for sec.gov ("Name email"); else CAF_SEC_USER_AGENT;
                                # unset: filings come from Wayback captures
     "workers": 4,
-    "interval": 0.7,           # seconds between two Wayback requests, across workers
+    "interval": 1.0,           # seconds between two Wayback requests, across workers
+    "index_interval": 3.0,     # ... and between two searches of its index (at most about 30 a minute)
     "max_captures": 3,         # Wayback captures per document (three times as many on a retry)
     "live": True,              # also try the live page
     "retry_passes": 2,         # after the first pass; stop when a pass recovers nothing
@@ -230,7 +231,7 @@ def one_pass(docs: list[Doc], opts: dict, *, retry: bool, label: str, budget: Bu
             skipped[f"last:{last[d.doc_id]['verdict']}"] += 1
     console.detail(f"{label}: {len(todo)} documents to do; skipped {dict(skipped)}")
     ua = opts.get("sec_user_agent") or os.environ.get("CAF_SEC_USER_AGENT")
-    throttle, sec_throttle = wayback.service(opts["interval"]), web.Throttle(0.15)   # SEC allows 10 requests/s
+    throttle, sec_throttle = wayback.service(opts["interval"], opts["index_interval"]), web.Throttle(0.15)   # SEC allows 10 requests/s
 
     def setup(local) -> None:
         import requests
@@ -257,7 +258,8 @@ def one_pass(docs: list[Doc], opts: dict, *, retry: bool, label: str, budget: Bu
     if todo:
         console.detail(f"{label}: done, {dict(counts)}"
                        + (f"; {out_of_time} left for the next run ({budget.why()})" if out_of_time else ""))
-    return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "out_of_time": out_of_time}
+    return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "out_of_time": out_of_time,
+            "too_many_requests": throttle.refused}
 
 
 # ── the step ────────────────────────────────────────────────────────────────────────

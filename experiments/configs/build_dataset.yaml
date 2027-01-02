@@ -132,7 +132,8 @@ datasets:
         skip_hosts: [fred.stlouisfed.org]
         sec_user_agent: null   # "Name email" for sec.gov (or CAF_SEC_USER_AGENT in .env); null: filings from Wayback
         workers: 4
-        interval: 0.7          # seconds between two Wayback requests, across workers
+        interval: 1.0          # seconds between two Wayback requests, across workers
+        index_interval: 3.0    # ... and between two searches of its index (at most about 30 a minute)
         retry_passes: 1
         max_attempts: 3        # web attempts per document (hard hosts: 1)
         min_words: 80          # accept a page with at least this many words ...
@@ -149,7 +150,8 @@ datasets:
         articles: all          # article text: none | supporting | all
         forecast_news: true    # first look articles up in the forecast-news download (no network)
         workers: 4
-        interval: 0.7          # seconds between two Wayback requests, across workers
+        interval: 1.0          # seconds between two Wayback requests, across workers
+        index_interval: 3.0    # ... and between two searches of its index (at most about 30 a minute)
         retry_passes: 0        # per role, after the first passes; stop when one gains nothing. 0 since 2026-12-21: 3,858 unlabelled left, ~25 h per pass, earlier retries gained 2.8%
         max_attempts: 4        # web attempts per article at most (retries are for failed articles)
         partial_below: 90      # an article recovered under this % of its text is "partial" ...

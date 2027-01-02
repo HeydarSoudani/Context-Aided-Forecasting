@@ -49,7 +49,8 @@ DEFAULTS = {
     "articles": "all",         # none | supporting | all (supporting + the pools)
     "forecast_news": True,     # first look the articles up in our forecast-news download (no network)
     "workers": 4,
-    "interval": 0.7,           # seconds between two Wayback requests, across workers
+    "interval": 1.0,           # seconds between two Wayback requests, across workers
+    "index_interval": 3.0,     # ... and between two searches of its index (at most about 30 a minute)
     "retry_passes": 3,         # per role, after every first pass; stop when a pass gains nothing
     "max_attempts": 4,         # web attempts per article at most
     "partial_below": 90.0,     # an article recovered under this % of its text is "partial" ...
@@ -214,7 +215,7 @@ def one_pass(article_ids: list[str], opts: dict, release: tuple[dict, dict, dict
         else:
             todo.append(a)
     console.detail(f"{label}: {len(todo)} articles to do; skipped {dict(skipped)}")
-    throttle = wayback.service(opts["interval"])
+    throttle = wayback.service(opts["interval"], opts["index_interval"])
 
     def attempt(a: str, local, status):
         before = last.get(a, {}).get("char_coverage_pct", 0.0)
@@ -236,7 +237,7 @@ def one_pass(article_ids: list[str], opts: dict, release: tuple[dict, dict, dict
         console.detail(f"{label}: done, {dict(counts)}, improved {improved}"
                        + (f"; {out_of_time} left for the next run ({budget.why()})" if out_of_time else ""))
     return {"todo": len(todo), "skipped": dict(skipped), "verdicts": dict(counts), "improved": improved,
-            "out_of_time": out_of_time}
+            "out_of_time": out_of_time, "too_many_requests": throttle.refused}
 
 
 # ── the step ────────────────────────────────────────────────────────────────────────
