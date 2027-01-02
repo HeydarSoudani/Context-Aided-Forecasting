@@ -24,8 +24,6 @@ open; the judge turns a case into found or leaves it open. Neither picks T0 or y
 
 What it can say about its cases (the default is below):
 
-    JUDGE_MAJORITY         True: the judge's statements must give the y_hat of the rules too, so it reads those cases as well
-                           (default False: it reads the open ones only)
     framing(case)          (answer_type, options) in which y and y_hat are compared
     outcome(case, cfg)     y in that form (default: the answer as it is)
     unit(case)             the unit a numeric answer is in: 1,000 when "142" stands for 142,000 (default:
@@ -104,7 +102,6 @@ def default_question(case: Case) -> dict:
 
 class Hooks(registry.DatasetHooks):
     MODULE = "reference"
-    JUDGE_MAJORITY = False
 
     @staticmethod
     def rules(case: Case, cfg: dict, docs: dict) -> Found:

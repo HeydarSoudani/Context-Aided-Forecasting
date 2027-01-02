@@ -83,7 +83,7 @@ defaults:
     # y against y_hat (steps select and check)
     min_surprise: null     # numeric: minimum |y - y_hat| / |y_hat|; null = any difference
     timeframe_tolerance_days: 3   # timeframe: dates closer than this are no deviation
-    ts_band_std: 0.5       # time series (Dr-CiK): the direction's band, in standard deviations of the history
+    ts_change: 0.2         # time series (Dr-CiK): the mean of the window is more than this share above or below the recent level: increase or decrease; else stable
     # step confirm
     unconfirmed_y_hat: false     # true: also use what the judge found and nobody has confirmed yet
     #                              (src/dataset_creation/annotations/reference/y_hat_checks/<dataset>.yaml), for a trial only

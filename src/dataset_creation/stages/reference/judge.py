@@ -16,8 +16,7 @@ Only a 3 (``STATED``) can become an expectation; the others are recorded. The ju
 (step select does, from the dated statements this step returns) and never sees y, the dataset's reasoning or
 the outcome documents.
 
-  the cases     those that need an LLM (prepare.need_llm): open after the rules, and of a dataset that asks for a majority
-                (Dr-CiK) also those the rules found. The dataset words the question
+  the cases     those that need an LLM (prepare.need_llm): open after the rules. The dataset words the question
                 (``judge_question``, contract.py; default: the case's own)
   the passages  (step passages: ``passages``) documents of the case from ``days_before`` to ``buffer_days`` before the outcome
                 was known (shared/pool/documents.py, the same for every stage): its own (of the roles ``own_roles``, never the
@@ -41,9 +40,7 @@ Then, without an LLM (``settle``, as soon as the passages of a case are read):
 Nothing checks by code that the passage says what the judge answered: that y_hat needs two documents
 (select.py) and a person's word (confirm.py) stands against a wrong 3.
 An open case with a statement is found; the others stay open, and one whose best passage is a 2 is counted
-as a near miss. The judge never says impossible. For a
-case the rules found (Dr-CiK) nothing changes here: its statements are recorded (``Work.judge``), step
-select asks that they give the y_hat of the rules too (``JUDGE_MAJORITY``).
+as a near miss. The judge never says impossible.
 A passage whose call failed counts as not read; the case records how many (``failed``), and one still open
 is pending as ``judge_failed`` when they are more than a few (``select.unread``). When the calls keep failing the run stops (pipeline/llm_calls.py).
 
@@ -219,8 +216,7 @@ def _hints_only(w: Work) -> bool:
 
 
 def settle(state: State, w: Work, passages: list[Passage]) -> None:
-    """The case's result from the answers on its passages (``Work.judge``). An open case takes it as
-    its result; a case the rules found keeps theirs."""
+    """The case's result from the answers on its passages (``Work.judge``)."""
     stated: dict[str, tuple[Passage, str]] = {}   # doc_id -> the part that counts and its value: a document has one say
     for p in passages:
         a = p.answer
@@ -241,23 +237,21 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
     if failed:
         info["failed"] = failed   # passages not read: the case may be open for that only
     es = [Expectation(date=p.date, value=value, doc_id=p.doc_id, kind="statement") for p, value in stated.values()]
-    w.judge = found(es, **info) if es else still_open(**info)
-    if w.found.status == OPEN:
-        w.found, w.part = w.judge, "judge"
+    w.found = w.judge = found(es, **info) if es else still_open(**info)
+    w.part = "judge"
 
 
 def run(state: State) -> None:
     """The step's counts (``state.steps["judge"]``): ``read``, whether it ran, or why not; the cases (those open after the
-    rules, and those the rules found); the passages; once it ran, the grades, what came of the passages (``used``), the
+    rules); the passages; once it ran, the grades, what came of the passages (``used``), the
     open cases it found and, of those still open, the near misses (hints, nothing stated), and the cases with failed calls."""
     counts = state.steps["judge"] = {"read": "yes"}
     if state.calls is None:
         counts["read"] = "no: no case to read" if state.ctx.cfg["llm"].get("backend") or not state.steps["passages"]["cases"] else "no: --llm-backend none"
         return
     asked = state.asked
-    open_cases = [w for w, _ in asked if w.found.status == OPEN]
     passages = [p for _, ps in asked for p in ps]
-    counts.update(cases={"open": len(open_cases), "found_by_rules": len(asked) - len(open_cases)}, passages=len(passages))
+    counts.update(cases=len(asked), passages=len(passages))
     case_of = [(w, ps) for w, ps in asked for _ in ps]   # by passage
     left = {w.case.case_id: len(ps) for w, ps in asked}
     grades: Counter = Counter()
@@ -277,11 +271,11 @@ def run(state: State) -> None:
         w.llm = state.calls.model
         if not ps:
             settle(state, w, ps)
-    state.judged = [w for w, _ in asked]
-    by_judge = report.tally(w.found for w in open_cases)
+    judged = [w for w, _ in asked]
+    by_judge = report.tally(w.found for w in judged)
     counts.update(
         grades=by_grade(p.answer for p in passages),
         used=dict(Counter(p.used or "nothing" for p in passages).most_common()),
         open_cases={"found": by_judge[FOUND], "still_open": by_judge[OPEN],
-                    "near_miss": sum(w.found.status == OPEN and _hints_only(w) for w in open_cases)},
-        cases_with_failed_calls=sum("failed" in w.judge.info for w in state.judged))
+                    "near_miss": sum(w.found.status == OPEN and _hints_only(w) for w in judged)},
+        cases_with_failed_calls=sum("failed" in w.judge.info for w in judged))

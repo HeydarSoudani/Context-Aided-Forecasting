@@ -7,8 +7,7 @@ prevailing expectation and was wrong. Every dataset goes through the same steps:
   1. prepare   the cases (those done and, with --limit N, the next N), y in the form
                y_hat is compared in, and the day the outcome became known           (prepare.py)
   2. rules     no LLM: the dataset's gold fields, prices, annotations. Each case is found (with dated
-               expectations), impossible (with a reason) or open. Only an open case needs an LLM (of Dr-CiK also
-               those found: most distractors must agree); one that is impossible never gets a second chance   (prepare.py)
+               expectations), impossible (with a reason) or open. Only an open case needs an LLM; one that is impossible never gets a second chance   (prepare.py)
   3. documents for the cases that need an LLM: the news of their days and the text of their own documents, should stage
                corpus have missed some                                              (documents.py)
   4. passages  of the documents of its days its own and the best --top-k articles for the question, and how many
@@ -46,7 +45,7 @@ For good (excluded.jsonl), with the exact reasons a saved one stands for (schema
 counts of the steps and, of a case an LLM read, in judge.jsonl:
   expectation_right       expectation_right_throughout
   no_expectation          open (no rule covers the case, and the judge found nothing or is not asked), no_market_prices, no_daily_prices,
-                          market_opened_too_late, no_valid_t0, too_few_documents, no_prevailing_view, weak_favourite, no_majority_view
+                          market_opened_too_late, no_valid_t0, too_few_documents, no_prevailing_view, weak_favourite
   not_comparable          answer_not_comparable, value_not_comparable, name_unclear, several_answers, answer_not_in_market,
                           answer_disagrees_with_market, conversion_does_not_give_y
   wrong_too_briefly, t0_too_early, y_hat_rejected       saved as they are
@@ -56,8 +55,7 @@ printed: it is in its row, and in that of judge.jsonl. In funnel.json (``report.
   steps    the same counts, only of the steps that took cases out or read them with an LLM. prepare: the cases, and those with an outcome y_hat can be compared with; rules: found,
            impossible (by reason), open, and how many need an LLM; documents: the days and texts fetched; passages: the
            documents the judge reads and how many articles their days have, the search, and the LLM calls; judge: the grades, what came of the passages, the
-           open cases it found and its near misses, and, of Dr-CiK, its measure on the cases the rules found (``vs_rules``: in how many
-           its statements give the expectation of the rules); select: the cases with a T0 and a y_hat; check, confirm: those that pass
+           open cases it found and its near misses; select: the cases with a T0 and a y_hat; check, confirm: those that pass
   result   the cases with a y_hat, by kind; days from T0 to T1, and the support of y_hat (quartiles)
   llm      the LLM calls and tokens
 """

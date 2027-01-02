@@ -50,7 +50,7 @@ MERGED = {
                      "time_series_answer_unparseable", "no_resolution_date", "question_start_after_t1"),
     "expectation_right": ("expectation_right_throughout",),
     "no_expectation": ("open", "no_market_prices", "no_daily_prices", "market_opened_too_late", "no_valid_t0", "too_few_documents",
-                       "no_prevailing_view", "weak_favourite", "no_majority_view"),
+                       "no_prevailing_view", "weak_favourite"),
     "not_comparable": ("answer_not_comparable", "value_not_comparable", "name_unclear", "several_answers", "answer_not_in_market",
                        "answer_disagrees_with_market", "conversion_does_not_give_y"),
 }

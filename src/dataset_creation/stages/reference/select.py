@@ -23,8 +23,8 @@ known, with the favourite, its share and the share of y. Only here does it matte
 Of these, the day y had its lowest share; of equal ones the day with the newest source, and the first one this source holds for: an
 old forecast does not become what people expected weeks later, when the outcome could be seen coming. With a price a day that is the latest
 of them. y_hat is the favourite of that day, quoted from the newest source that states it, which can be from some days before T0.
-y only picks the day: a minority view cannot be picked, and when the favourite was never wrong there is no miss to explain. With a T0 the dataset fixes (Dr-CiK), that is the one day, over all the
-expectations up to it; the days in a row and ``days_before`` do not apply.
+y only picks the day: a minority view cannot be picked, and when the favourite was never wrong there is no miss to explain. With a T0
+the dataset fixes (Dr-CiK) the chain is that one day; the days in a row and ``days_before`` do not apply.
 
 Before that (``comparable``) every value is put in the form of y: a number in the unit of the case
 (``Work.unit``), the spellings of one name in its fullest form (``values.group_names``); what was stated
@@ -33,7 +33,7 @@ taken as T0: nobody can say it was wrong.
 
 Reasons when there is none:
   value_not_comparable          no expected value has the form of y
-  no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known
+  no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known, or in the last ``view_days`` of a fixed T0
   too_few_documents             on no day did ``MIN_DOCUMENTS`` documents say what was expected
   no_prevailing_view            no day has a favourite
   expectation_right_throughout  the favourite was y on every day that has one
@@ -42,11 +42,7 @@ Reasons when there is none:
   t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known: too long before to
                                 say what made the difference
   weak_favourite                on none of the days left had the wrong favourite a share of ``MIN_FAVOURITE``
-  no_majority_view              Dr-CiK (``JUDGE_MAJORITY``): the judge's statements do not give the y_hat of the rules by the same measure
 How strong the expectation was is recorded (``support``: the share), and how many documents are behind it (``statements``).
-
-The measure of the judge (``vs_rules``): for every case the rules found and the judge read (Dr-CiK), whether the rules give
-a T0 or not, is what the judge's statements say on the fixed T0 (``judges_day``) the expectation of the rules?
 """
 
 import bisect
@@ -64,7 +60,7 @@ from utils.normalize import shift
 CLEAR = 0.5           # a favourite with a higher share has more than all the other answers together
 MIN_FAVOURITE = 0.6   # the share of the wrong favourite on T0, whatever the source: that one at 0.53 does not come true is no surprise
 MIN_DOCUMENTS = 2     # so many different documents, at least, are what people expected; copies count as one
-THIN = ("too_few_documents", "no_prevailing_view", "weak_favourite")   # reasons that passages not read could change
+THIN = ("no_valid_t0", "too_few_documents", "no_prevailing_view", "weak_favourite")   # reasons that passages not read could change
 
 
 @dataclass
@@ -129,14 +125,14 @@ def _view(stated: list[Expectation], day: str, y: str, answer_type: str, wrong) 
 
 
 def chain(found: Found, y: str, answer_type: str, wrong, cfg: dict, last: str, fixed: str | None = None) -> list[Day]:
-    """What was expected on every day up to ``last`` (``fixed``: on that day only, over all the expectations up to it); a day with
+    """What was expected on every day up to ``last`` (``fixed``: on that day only); a day with
     nothing in its last ``view_days`` is left out. ``wrong(value)``: the value is not y."""
     es = sorted((e for e in found.expectations if e.date <= (fixed or last) and (found.records or e.value is not None)), key=lambda e: e.date)
     if not es:
         return []
     dates, out = [e.date for e in es], []
     for day in [fixed] if fixed else days_between(dates[0], last):
-        first = 0 if fixed else bisect.bisect_left(dates, shift(day, -int(cfg["view_days"])))
+        first = bisect.bisect_left(dates, shift(day, -int(cfg["view_days"])))
         now = es[first:bisect.bisect_right(dates, day)]
         if now:
             out.append(_record(now[-1], day, wrong) if found.records else _view(now, day, y, answer_type, wrong))
@@ -191,13 +187,6 @@ def unread(found: Found) -> bool:
     return too_many_failed(found.info.get("failed", 0), found.info.get("passages", 0))
 
 
-def judges_day(w, cfg: dict, fixed: str) -> Day | None:
-    """What the judge's statements say on ``fixed``, for a case the rules found, by the measure of a y_hat of their own; None when
-    they have no favourite."""
-    _, days, _ = pick(Found(FOUND, w.judge.expectations), w.y, w.case.answer, *w.framing, w.known, cfg, fixed, w.unit)
-    return days[-1] if days and days[-1].value is not None else None
-
-
 def run(state: State) -> None:
     hooks, cfg = state.hooks, state.cfg
     before = report.judged_before(state) if any(w.saved is not None for w in state.todo) else {}
@@ -217,13 +206,6 @@ def run(state: State) -> None:
         fixed = hooks.fixed_t0(case)
         w.day, w.days, reason = pick(r, w.y, case.answer, *w.framing, w.known, cfg, fixed, w.unit,
                                       earliest=shift(w.known, -int(cfg["days_before"])))
-        if hooks.JUDGE_MAJORITY and w.judge is not None and w.part == "rules":   # also when the rules give no T0: the judge is measured on all
-            theirs = judges_day(w, cfg, fixed)
-            agrees = None if theirs is None else all(e.value == theirs.value for e in r.expectations)
-            w.vs_rules = {True: "agree", False: "disagree", None: "no_view"}[agrees]
-            if not agrees or theirs.support < MIN_FAVOURITE:   # many passages not read: they may have
-                state.exclude(case, "judge_failed" if unread(w.judge) else "no_majority_view")
-                continue
         if w.day is None:
             state.exclude(case, "judge_failed" if reason in THIN and unread(r) else reason)
             continue

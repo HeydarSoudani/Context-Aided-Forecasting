@@ -1,4 +1,4 @@
-"""Stage reference for Dr-CiK: y_hat from forecast sentences in its distractor documents.
+"""Stage reference for Dr-CiK: y_hat from what its distractor documents say is expected.
 
 What is settled. Dr-CiK has no news and no documents after the forecast: the outcome is the future
 series itself. So, unlike the other datasets:
@@ -8,67 +8,24 @@ series itself. So, unlike the other datasets:
   - y and y_hat are directions (``framing``, ``outcome``): is the mean of the series over the forecast
     window above, about the same as, or below its level just before the window (what the judge is asked
     too)? The mean of the future values against the mean of the last history values (``recent_values``: 30
-    of a daily or slower series, 24 of a faster one), in units of the standard deviation of the history:
-    above ``ts_band_std`` -> increase, below minus it -> decrease, else stable.
+    of a daily or slower series, 24 of a faster one): more than ``ts_change`` (20%) of it higher -> increase, lower ->
+    decrease, else stable. Not in standard deviations of the history: one outlier in it would make every change look small.
 
-y_hat is an in-world forecast its distractor documents state. ``rules`` accepts only a sentence of the
-form "<the series> is expected to / will <go up, go down, stay flat>" (``stated``), in a document that
-names the series' entity. Sentences with a condition, a negation, a part of the period (weekends, peaks)
-or a level without a comparison ("remain low", "stabilize at a higher level") are left out. When the
-sentences do not all give the same direction the case is open. The rules miss a forecast worded otherwise,
-so when the judge ran, its statements must give the same y_hat, with the share and the number of documents step select asks of
-every y_hat of the judge (``JUDGE_MAJORITY``; ``no_majority_view``). The distractors are written to mislead, so
-a deviation is likely by construction: report Dr-CiK apart (a synthetic in-world expectation).
-
-The judge (stages/reference/judge.py, prompts/judge/drcik.txt) is asked, for every case (also
-those the rules found), where the series of the entity is heading over the forecast window (``judge_question``); it reads the
-distractor documents of the case (``reference.own_roles`` of the config), and its answer counts when it is one of the
-three directions (``judge_value``).
+y_hat is an in-world forecast its distractor documents state (``reference.own_roles`` of the config). There are no rules: the judge
+(stages/reference/judge.py, prompts/judge/drcik.txt) reads these documents of every case, asked where the series of the entity is
+heading over the forecast window (``judge_question``), and its answer counts when it is one of the three directions
+(``judge_value``). Step select then works as for every dataset, on the one day T0 is: the statements of the last ``view_days``, its share and its
+number of documents. The distractors are written to mislead, so a deviation is likely by construction: report Dr-CiK apart (a
+synthetic in-world expectation).
 """
 
 import json
 import re
 import statistics
 
-from dataset_creation.shared.pool.documents import day_of
 from dataset_creation.schema import Case
-from dataset_creation.stages.reference.contract import Expectation, Found, found, still_open
 
 OPTIONS = ["increase", "stable", "decrease"]
-JUDGE_MAJORITY = True
-
-# the series (what the question asks "What will the <...> of" about) -> how documents name it
-NAMES = {
-    "electricity consumption": r"(?:electricity|power|energy) (?:consumption|demand|usage)|consumption",
-    "electricity usage": r"(?:electricity|power|energy) (?:consumption|demand|usage)|consumption",
-    "number of cash withdrawals": r"(?:cash )?withdrawals?(?: volumes?| rates?| activity| counts?| numbers?)?",
-    "CPU usage": r"(?:cpu|processor|system) (?:usage|utili[sz]ation|load)",
-    "road occupancy rates": r"(?:road )?occupancy(?: rates?| levels?)?",
-    "occupancy rate": r"occupancy(?: rates?| levels?)?",
-    "traffic": r"(?:visitor |foot )?traffic(?: volumes?| flows?| levels?)?|visitor (?:numbers|counts)",
-    "sales volume": r"sales(?: volumes?| figures| levels| performance)?",
-    "sales": r"sales(?: volumes?| figures| levels| performance)?",
-    "speed": r"(?:speed|velocity)(?: profile| trends?)?",
-    "temperature reading": r"temperatures?(?: readings?| levels?)?",
-    "Direct Normal Irradiance": r"(?:direct normal irradiance|dni)(?: levels| values)?",
-    "Diffuse Horizontal Irradiance": r"(?:diffuse horizontal irradiance|dhi)(?: levels| values)?",
-    "Global Horizontal Irradiance": r"(?:global horizontal irradiance|ghi)(?: levels| values)?",
-}
-_AHEAD = (r"(?:(?:is|are) (?:currently |now )?(?:expected|projected|predicted|forecast(?:ed)?|anticipated|likely) to|will)"
-          r"(?: likely| gradually| steadily)?(?: continue to| continue its| continue)?")
-_MOVES = {
-    "increase": r"(?:increase|rise|grow|climb|rising|increasing|growing|climbing|trend(?:ing)? (?:\w+ )?upwards?|"
-                r"(?:its |an? )?(?:steady )?upward (?:trajectory|trend|momentum))",
-    "decrease": r"(?:decrease|decline|drop|fall|dropping|falling|declining|decreasing|trend(?:ing)? (?:\w+ )?downwards?|"
-                r"(?:its |a )?(?:steady )?(?:downward (?:trajectory|trend)|decline))",
-    "stable": r"(?:(?:remain|stay|hold|maintain|level off and remain)(?: \w+){0,2} (?:stable|flat|constant|steady|unchanged|"
-              r"(?:at|near) (?:the |its |this |these |their )?current (?:\w+ )?levels?)|level off|plateau)",
-}
-_NOT = re.compile(r"\b(?:not|no longer|if|unless|when|while|once|until|as (?:external|temperatures?)|weekends?|weekdays?|"
-                  r"weekly|peaks?|overnight|night(?:time)?|morning|afternoon|evening|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|holidays?|"
-                  r"higher|lower|elevated|reduced|minim\w+|low|high|or|before|but|temporar\w+|then|initially|previously)\b|^during (?:this|these)\b", re.I)
-# "maintain a steady climb" is no stable series; "remain flat rather than declining" is
-_MOVING = re.compile(r"(?<!rather than )(?<!without )(?<!no )\b(?:climb|growth|upward|ascent|decline|downward|descent|above|below)\b", re.I)
 
 
 def latest_date(case: Case, cfg: dict, known: str) -> str | None:
@@ -87,39 +44,6 @@ def _series(case: Case) -> str:
     """The name of the series: what the question (questions.py) has before " of <entity> be from"."""
     name, cut, _ = case.question.partition(f" of {case.meta['entity']} be from ")
     return name.removeprefix("What will the ") if cut else ""
-
-
-def stated(sentence: str, series: str) -> str | None:
-    """The direction a sentence forecasts for the whole series, else None."""
-    if series not in NAMES or _NOT.search(sentence):
-        return None
-    said = set()
-    for way, move in _MOVES.items():
-        m = re.search(rf"\b(?:{NAMES[series]})(?: \w+){{0,5}} {_AHEAD} {move}\b", sentence, re.I)
-        if m and not (way == "stable" and _MOVING.search(sentence, m.start())):
-            said.add(way)
-    return said.pop() if len(said) == 1 else None
-
-
-def rules(case: Case, cfg: dict, docs: dict) -> Found:
-    series, name = _series(case), case.meta["entity"].lower()
-    out = []
-    for ref in case.docs:
-        doc = docs.get(ref.doc_id)
-        if doc is None or ref.role != "distractor" or name not in doc.text.lower():
-            continue
-        day = day_of(doc, case)
-        if day is None or day > case.question_start:
-            continue
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", doc.text):
-            way = stated(sentence, series)
-            if way:
-                out.append(Expectation(date=case.question_start, value=way, kind="forecast", doc_id=ref.doc_id,
-                                       quote=sentence.strip()))
-    said = {e.value for e in out}
-    if len(said) != 1:
-        return still_open(**({"forecasts_disagree": sorted(said)} if said else {}))
-    return found(out, records=True)
 
 
 def judge_question(case: Case) -> dict | None:
@@ -142,15 +66,15 @@ def recent_values(case: Case) -> int:
     return 24 if m and int(m.group(1)) * {"second": 1, "minute": 60, "hour": 3600}[m.group(2)] < 86400 else 30
 
 
-def direction(history: list[float], future: list[float], band_std: float, n_recent: int) -> str | None:
-    if len(history) < 2 or not future:
+def direction(history: list[float], future: list[float], min_change: float, n_recent: int) -> str | None:
+    """Where the mean of ``future`` is against that of the last ``n_recent`` values; ``min_change``: a share of the latter."""
+    if not history or not future:
         return None
-    recent = history[-n_recent:]
-    sd = statistics.pstdev(history)
-    if sd == 0:
+    level = statistics.fmean(history[-n_recent:])
+    change = statistics.fmean(future) - level
+    if abs(change) <= min_change * abs(level):
         return "stable"
-    z = (statistics.fmean(future) - statistics.fmean(recent)) / sd
-    return "increase" if z > band_std else "decrease" if z < -band_std else "stable"
+    return "increase" if change > 0 else "decrease"
 
 
 def outcome(case: Case, cfg: dict) -> str | None:
@@ -159,4 +83,4 @@ def outcome(case: Case, cfg: dict) -> str | None:
         history = [float(v) for v in case.meta.get("history_values") or []]
     except (ValueError, TypeError):
         return None
-    return direction(history, future, float(cfg.get("ts_band_std", 0.5)), recent_values(case))
+    return direction(history, future, float(cfg["ts_change"]), recent_values(case))

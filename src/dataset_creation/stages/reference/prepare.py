@@ -11,8 +11,7 @@ Rules: what the dataset's rules find, without an LLM. ``rules(case, cfg, docs)``
 datasets/<name>/reference.py (contract.py) says for each case: found (with dated expectations), impossible
 (with a reason) or open. A dataset without rules leaves every case open.
 
-The rules also say which cases need an LLM (``need_llm``): the open ones and, for a dataset that asks for a majority
-(``JUDGE_MAJORITY``: Dr-CiK), those found, when the dataset words a question for them. What an LLM found for a case in an earlier
+The rules also say which cases need an LLM (``need_llm``): the open ones, when the dataset words a question for them. What an LLM found for a case in an earlier
 run is kept as it is (``Work.saved``) unless this run has the same model: then its answers come from the cache and the case is worked on
 again, by the present code (or kept after all, when news of its days is not stored here: step passages, judge.py). So a run without an LLM, or with another model, neither loses such a result nor pays for it
 twice. It is not kept when the rules now decide the case, or when its y or the day its outcome was known is another one.
@@ -21,7 +20,7 @@ twice. It is not kept when the rules now decide the case, or when its y or the d
 from dataset_creation.external.expectations import check_fetched, matches
 from dataset_creation.pipeline.context import unfinished
 from dataset_creation.stages.reference import judge, report, values
-from dataset_creation.stages.reference.contract import FOUND, OPEN, Hooks
+from dataset_creation.stages.reference.contract import OPEN, Hooks
 from dataset_creation.stages.reference.work import State, Work
 
 
@@ -60,7 +59,7 @@ def need_llm(state: State) -> None:
     llm = ctx.cfg["llm"]
     model = judge.model_of(llm) if llm.get("backend") else None
     for w in state.todo:
-        if w.found.status != OPEN and not (w.found.status == FOUND and state.hooks.JUDGE_MAJORITY):
+        if w.found.status != OPEN:
             continue
         w.asked = judge.question_of(state, w)
         if w.asked is None:

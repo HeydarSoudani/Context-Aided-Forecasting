@@ -42,13 +42,6 @@ def judged_before(state: State) -> dict[str, dict]:
     return {row["case_id"]: row for row in iter_jsonl(file)} if file.is_file() else {}
 
 
-def rules_vs_judge(works: list[Work]) -> dict | None:
-    """The measure of the judge, on the cases the rules found and it also read, with a T0 or not: do its statements give the
-    expectation of the rules (agree, disagree, no_view: they have no favourite; select.py)?"""
-    seen = Counter(w.vs_rules if w.judged is None else w.judged.get("vs_rules") for w in works)
-    return {k: seen[k] for k in ("agree", "disagree", "no_view")} if set(seen) - {None} else None
-
-
 def row(case: Case) -> dict:
     """The row of a case: what the stage decided about it. What is empty is not written, nor what the case already holds:
 
@@ -87,7 +80,6 @@ def judge_row(case: Case, w: Work, passages: list) -> dict | None:
     it read nothing of it. What is empty is not written.
 
         exact_reason   why the case is not kept, when its saved reason stands for several (schema.MERGED)
-        vs_rules       of a case the rules found (Dr-CiK): do the judge's statements give their expectation (agree | disagree | no_view)?
         grades         its documents by their best grade
         failed         how many passages were not read: their calls failed
         passages       those with a grade of 2 or 3, by date: ``place`` (the document, and which part of it: shared/passages.py
@@ -101,7 +93,7 @@ def judge_row(case: Case, w: Work, passages: list) -> dict | None:
     if w.judge is None:
         return None
     shown = sorted((p for p in passages if p.answer is not None and p.answer.grade >= TO_READ), key=lambda p: p.date or "")
-    return filled({"case_id": case.case_id, "exact_reason": reason if saved_reason(reason) != reason else "", "vs_rules": w.vs_rules,
+    return filled({"case_id": case.case_id, "exact_reason": reason if saved_reason(reason) != reason else "",
                    "grades": w.judge.info["grades"], "failed": w.judge.info.get("failed"), "passages": [p.shown() for p in shown]})
 
 
@@ -109,16 +101,13 @@ def sections(state: State) -> dict:
     """The stage's blocks of funnel.json, without their empty parts:
 
         steps    the counts of the steps that took cases out (by the exact reason) or read them with an LLM; the run prints those
-                 of every step (``state.steps``; what they are: the step's module). Of the judge also ``vs_rules``,
-                 its measure (``rules_vs_judge``)
+                 of every step (``state.steps``; what they are: the step's module).
         result   the cases with a y_hat: how many, by its kind; days from T0 to T1, and its support (quartiles)
         llm      the calls and tokens (when the judge ran)
     """
     kept = state.kept
     read = ("passages", "judge") if state.calls else ()
     steps = {name: dict(counts) for name, counts in state.steps.items() if name in read or PENDING in counts or EXCLUDED in counts}
-    if state.judged:
-        steps["judge"]["vs_rules"] = rules_vs_judge(state.todo)
     return prune({
         "steps": steps,
         "result": {
