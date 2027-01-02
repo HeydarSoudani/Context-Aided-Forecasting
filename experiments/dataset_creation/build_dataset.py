@@ -17,7 +17,7 @@ every question, and the missing text of the datasets' own documents; index adds 
 Run both again after new questions: they add their days. Questions and collect need internet; both stages work on several datasets at
 once; --dataset is for the later stages;
 reference keeps those whose y_hat and T0 are certain, by rule from these dated records; for a case no rule covers, an LLM looks for y_hat in the news (--llm-backend none: it waits for one);
-causes, relevance: why the outcome came about, and which documents from before T0 report it; release lists all documents of each case from before its T0.
+causes, relevance: why the outcome came about, and which documents from before T0 report it; release says which documents from before its T0 are the corpus of each case.
 data_build/ has one folder per stage, numbered in run order (0_questions, 1_corpus, 2_reference, ...).
 --days-before and --days-after say which days of a case every stage reads (dataset_creation/windows.py). The stages
 after corpus can read fewer days than that stage ran with, never more. Of the usable articles of these days
@@ -159,6 +159,7 @@ if __name__ == "__main__":
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset forecast_dojo --llm-backend none   # rules decide every case
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset reform        --llm-backend none   # rules, the others wait for the LLM
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset worldreasoner --llm-backend none   # rules, the others wait for the LLM
+#   python experiments/dataset_creation/build_dataset.py --stage reference --dataset all           --llm-backend none
 #   ----
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset drcik         --llm-backend api --limit 1  # every case waits for the LLM
 #   python experiments/dataset_creation/build_dataset.py --stage reference --dataset openforesight --llm-backend api --limit 1  # every case waits for the LLM

@@ -97,7 +97,7 @@ Another retriever is one file here, one in `indexing/` and its name in `factory.
 
 The core of Task 2 are the questions that are markets themselves (`polymarket`, `forecast_dojo`): a market says every day what was expected. The other datasets add other kinds of questions; most of their cases leave Task 2 in `reference`, because only a certain ŷ and T0 count.
 
-`questions` and `corpus` run on several datasets at once because the outside records, the articles and their index are shared. "Corpus" has two meanings: stage `corpus` holds all articles, for every case; the corpus D_c of a case is its part of them, the days before its T0, and stage `release` lists it. Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
+`questions` and `corpus` run on several datasets at once because the outside records, the articles and their index are shared. "Corpus" has two meanings: stage `corpus` holds all articles, for every case; the corpus D_c of a case is its part of them, the days before its T0, and stage `release` says which (its days, and what is left out of them). Each stage's spec is the docstring of its package in `src/dataset_creation/stages/`: its steps, its exclusion reasons, its metrics and what its sample shows. The one list of the stages is `STAGE_INFO` in `src/dataset_creation/registry.py`; `--help` prints it.
 
 ### Which documents a stage reads
 
@@ -401,11 +401,11 @@ A development without a gold document is dropped. A case without any gold docume
 | # | Step | What it does | Code |
 |---|---|---|---|
 | 1 | collect | per case, all its documents of the days `relevance` worked on, copies once; checks that those judged (from `judge.jsonl` of `relevance`) are among them, and the gold ones among those judged | `stages/release/collect.py` |
-| 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article), `funnel.json` | `stages/release/report.py` |
+| 2 | write | `release.jsonl` (per case which documents are in its corpus), `documents.jsonl` (the dataset's own documents of all corpora, in the row format of an article; no file when there is none), `funnel.json` | `stages/release/report.py` |
 
-The articles are not copied: they stay in `data_build/1_corpus/news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
+The articles are not copied: they stay in `data_build/1_corpus/news/`, each once for all cases. A row of `release.jsonl` has the `days` of the case, and every article of these days is in its corpus except those in `left_out` (copies); `articles` is how many that are. Beside them `own`, `gold` and `judged`, the ids of these documents. `stages/release/read.py` puts the whole corpus of a case together, with the texts. To give the dataset to others, the store goes with it.
 
-A case is searched in its own corpus only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. `info.judged` says how many were judged. The stage takes no case out: one on which too many calls of `relevance` failed waits there. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
+A case is searched in its own corpus only: a document of another case has no label for it and may be from after its T0. The articles from after the outcome, which `causes` read, are never in it, and of the copies of a document one is kept. The stage takes no case out: one on which too many calls of `relevance` failed waits there. A case without a target has a corpus of which nothing was judged. Cases that are in Task 1 only have no corpus yet; that is to be decided with `export`.
 
 ### The steps of `human`
 
@@ -512,7 +512,8 @@ src/dataset_creation/annotations/questions/question_checks/      the questions d
 src/dataset_creation/annotations/questions/article_dates/        publication dates corrected by hand
 src/dataset_creation/annotations/reference/earnings_dates/       the day each company published its results
 src/dataset_creation/annotations/human/                          the answers of people in stage human, one file per person
-data_build/<n>_<stage>/<dataset>/           the same files for 3_causes, 4_relevance and 5_release (no LLM: no judge.jsonl, no cache);
+data_build/<n>_<stage>/<dataset>/           the same files for 3_causes, 4_relevance and 5_release (no LLM: no judge.jsonl, no cache; but
+                                            documents.jsonl, the own documents in a corpus);
                                             6_human: see its steps
 ```
 

@@ -11,30 +11,27 @@ from utils.io import write_jsonl
 
 
 def row(state: State, case: Case) -> dict:
-    """The corpus by reference (work.py ``Corpus``; read.py puts it together), the gold and the judged documents in it, and the counts."""
+    """The corpus by reference (work.py ``Corpus``; read.py puts it together), and the gold and the judged documents in it."""
     c = state.corpora[case.case_id]
-    return row_of(case, days=c.days and list(c.days), own=c.own, left_out=c.left_out,
-                  gold=case.gold_doc_ids, judged=c.judged,
-                  info={"documents": len(c.own) + c.articles, "own": len(c.own), "articles": c.articles, "gold": len(case.gold_doc_ids),
-                        "judged": len(c.judged), "first": c.first, "last": c.last})
+    return row_of(case, days=c.days and list(c.days), articles=c.articles, own=c.own, left_out=c.left_out, gold=case.gold_doc_ids, judged=c.judged)
 
 
 def apply(case: Case, row: dict) -> None:
     """The case as this stage left it, from its row."""
     case.outcome_of(row)
-    case.meta["release"] = row["info"]
 
 
 def write(state: State) -> StageResult:
     ctx, lookup = state.ctx, Lookup(state.docs)
-    write_jsonl(ctx.paths.docs_file(ctx.stage), (lookup.row(i) for i in sorted({i for c in state.corpora.values() for i in c.own})))
-    rows = [row(state, c) for c in state.eligible]
-    infos = [r["info"] for r in rows if r["info"]["documents"]]
-    return write_stage(state, rows, prune({
+    own, file = sorted({i for c in state.corpora.values() for i in c.own}), ctx.paths.docs_file(ctx.stage)
+    if own:
+        write_jsonl(file, map(lookup.row, own))
+    else:   # of an earlier run
+        file.unlink(missing_ok=True)
+    found = [(case, c) for case in state.eligible if (c := state.corpora[case.case_id]).own or c.articles]
+    return write_stage(state, (row(state, c) for c in state.eligible), prune({
         "steps": state.steps,
-        "result": {"cases_with_corpus": len(infos), "documents": state.documents,
-                   "documents_of_several_cases": state.of_several,
-                   "documents_per_case": quartiles([i["documents"] for i in infos]),
+        "result": {"documents_per_case": quartiles([len(c.own) + c.articles for _, c in found]),
                    "only_gold_is_y_hat": sum(bool(c.reference) and set(c.gold_doc_ids) == {c.reference.doc_id} for c in state.eligible),
-                   "judged_per_case": quartiles([i["judged"] for i in infos]),
-                   "gold_per_case": quartiles([i["gold"] for i in infos])}}), llm=False)
+                   "judged_per_case": quartiles([len(c.judged) for _, c in found]),
+                   "gold_per_case": quartiles([len(case.gold_doc_ids) for case, _ in found])}}), llm=False)

@@ -7,12 +7,13 @@ search and no LLM: it collects.
 Files, in data_build/5_release/<dataset>/:
   release.jsonl     one row per kept case. The articles are not listed or copied, a case has tens of thousands; they stay in the store
                     (data_build/1_corpus/news/), and the row says which they are:
-                      days       the first and the last day: every stored article of these days is in the corpus (null: a dataset without news) ...
+                      days       the first and the last day: every stored article of these days is in the corpus (not there: a dataset without news) ...
                       left_out   ... but these: the copies of one that is in it, or of a document that reports the outcome
+                      articles   how many articles are in it, so without these (read.py checks it against the store)
                       own        the dataset's own documents in it
                       gold, judged   those of its documents that are gold, and that an LLM judged (not one whose call failed)
-                      info       the counts
-  documents.jsonl   the dataset's own documents of all corpora, once, with their text, in the format of an article (shared/pool/store.py)
+  documents.jsonl   the dataset's own documents of all corpora, once, with their text, in the format of an article (shared/pool/store.py);
+                    no file when no corpus has one
 
 ``read.corpus(row, own)`` gives the whole corpus of a case, with the texts. So the store belongs to the release: a stage corpus that changes
 the articles of its days makes it old (``read.corpus`` raises when their number is another one).

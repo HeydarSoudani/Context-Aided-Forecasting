@@ -15,6 +15,7 @@ The files of the stages reference, causes, relevance and release are the same, i
     pending.jsonl     one row per case that waits (for an LLM, a person, another run), with the reason; no file when there is none
     judge.jsonl       one row per case an LLM read: what it said. A passage is named by its ``place`` (shared/passages.py), its text is
                       not repeated. Not of release, which has no LLM
+    documents.jsonl   of release only: the dataset's own documents in a corpus, with their text; no file when there is none
     funnel.json       the counts, the config, the progress (pipeline/funnel.py)
 and no results but kept for the next run: search.jsonl (what the search chose) and llm_cache.jsonl.
 What is empty is not written.

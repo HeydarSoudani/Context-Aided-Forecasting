@@ -70,7 +70,7 @@ class DatasetPaths:
 
     def docs_file(self, stage: str = "questions") -> Path:
         """The documents a stage wrote (stage questions: the dataset's own; stage corpus: those of them whose text it
-        recovered)."""
+        recovered; stage release: those in a corpus, no file when there is none)."""
         return self.stage_dir(stage) / "documents.jsonl"
 
     def judge_file(self, stage: str) -> Path:

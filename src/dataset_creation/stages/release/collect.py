@@ -36,9 +36,8 @@ def judged_of(ctx, cases: list[Case]) -> dict[str, list[str]]:
 def corpus_of(documents: list[Document], judged: list[str], pool: Pool, days: tuple[str, str]) -> Corpus:
     """What to save of the documents of a case: enough to put them together again from the store (read.py)."""
     own, taken = [d.doc_id for d in documents if d.source == "own"], {d.doc_id for d in documents if d.source != "own"}
-    dates = [day for d in documents if (day := pool.docs[d.doc_id].available if d.source == "own" else d.date)]
     return Corpus(days if pool.news else None, own, [e.doc_id for e in pool.articles(*days) if e.doc_id not in taken],
-                  len(documents) - len(own), min(dates, default=None), max(dates, default=None), judged)
+                  len(documents) - len(own), judged)
 
 
 def run(ctx) -> State:
@@ -59,12 +58,11 @@ def run(ctx) -> State:
         once |= ids
         bar.update(1)
     bar.close()
-    state.documents, state.of_several = len(once), len(several)
     corpora = state.corpora.values()
     state.steps["collect"] = {
         "cases": len(cases), "on_the_way_to_task2": len(state.eligible), "with_corpus": sum(bool(c.own or c.articles) for c in corpora),
         "without_target": sum(c.meta["relevance"]["pre_t0"] == "no_target" for c in state.eligible),
-        "documents": state.documents, "case_document_pairs": sum(len(c.own) + c.articles for c in corpora),
+        "documents": len(once), "documents_of_several_cases": len(several), "case_document_pairs": sum(len(c.own) + c.articles for c in corpora),
         "judged_case_document_pairs": sum(len(c.judged) for c in corpora),
         "days_before": ran_with["days_before"], "buffer_days": ran_with["buffer_days"]}
     return state

@@ -11,7 +11,7 @@ one row per case (<stage>.jsonl), and the case is put together again when it is 
     reference  reference, t0, meta["reference"] (y, outcome_known_date)
     causes     causes, with their developments
     relevance  gold_copies, the gold_doc_ids of every target (a cause, a development) and of the case
-    release    meta["release"]: the counts of its corpus. Which documents are in it: stages/release/read.py
+    release    nothing in the case: its rows say which documents are in the corpus (stages/release/read.py)
     human      nothing: it only measures
 
 Every case is a Task-1 case. ``status`` says where it is on the way to Task 2: ``kept`` (still on it), ``pending``

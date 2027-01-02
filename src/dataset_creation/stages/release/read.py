@@ -15,8 +15,9 @@ from utils.io import iter_jsonl
 
 
 def own_documents(paths: DatasetPaths) -> dict[str, dict]:
-    """doc_id -> the dataset's own document, of all corpora of the dataset."""
-    return {d["id"]: d for d in iter_jsonl(paths.docs_file("release"))}
+    """doc_id -> the dataset's own document, of all corpora of the dataset; empty when none has one (there is no file then)."""
+    file = paths.docs_file("release")
+    return {d["id"]: d for d in iter_jsonl(file)} if file.is_file() else {}
 
 
 def corpus(row: dict, own: dict[str, dict]) -> Iterator[dict]:
@@ -24,8 +25,8 @@ def corpus(row: dict, own: dict[str, dict]) -> Iterator[dict]:
     the store has another number of articles for its days than when the stage ran."""
     left_out, counts = set(row.get("left_out", ())), {day: store.n_articles(day) for day in (days_between(*row["days"]) if "days" in row else ())}
     n = sum(counts.values()) - len(left_out)
-    if n != row["info"]["articles"]:
-        raise RuntimeError(f"{row['case_id']}: {n:,} articles in the store, {row['info']['articles']:,} when stage release ran: run it again")
+    if n != row["articles"]:
+        raise RuntimeError(f"{row['case_id']}: {n:,} articles in the store, {row['articles']:,} when stage release ran: run it again")
     yield from (own[i] for i in row.get("own", ()))
     for day in (d for d, k in counts.items() if k):
         yield from (article for article in iter_jsonl(store.text_file(day)) if article["id"] not in left_out)
