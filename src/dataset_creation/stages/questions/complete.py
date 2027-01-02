@@ -1,6 +1,6 @@
 """Stage questions, step complete: what a release withholds of its questions, fetched again, for a dataset with a ``complete.py``
 (contract.py): worldreasoner: the wording and the daily prices of its Polymarket questions; forecast_dojo: the daily prices of its
-markets; drcik: a date for every document, nothing fetched. The text of documents is not fetched here but by stage corpus (step
+markets. The text of documents is not fetched here but by stage corpus (step
 texts), for the cases that have a T0.
 
 What was recovered so far goes into the loaded cases whether or not anything could be fetched. How the step runs, and its time

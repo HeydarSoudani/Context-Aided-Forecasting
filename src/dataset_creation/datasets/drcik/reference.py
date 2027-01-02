@@ -2,8 +2,8 @@
 
 What is settled. Dr-CiK has no news and no documents after the forecast: the outcome is the future
 series itself. So, unlike the other datasets:
-  - its documents are the case's own only (no forecast-news selection), dated at most the forecast
-    date (``question_start``, the end of the history; stage questions dates them);
+  - its documents are the case's own only (no forecast-news selection), all with the forecast
+    date (``question_start``, the end of the history; questions.py);
   - T0 is the forecast date (``fixed_t0``);
   - y and y_hat are directions (``framing``, ``outcome``): is the mean of the series over the forecast
     window above, about the same as, or below its level just before the window (what the judge is asked
@@ -14,7 +14,7 @@ series itself. So, unlike the other datasets:
 y_hat is an in-world forecast its distractor documents state (``reference.own_roles`` of the config). There are no rules: the judge
 (stages/reference/judge.py, prompts/judge/drcik.txt) reads these documents of every case, asked where the series of the entity is
 heading over the forecast window (``judge_question``), and its answer counts when it is one of the three directions
-(``judge_value``). Step select then works as for every dataset, on the one day T0 is: the statements of the last ``view_days``, its share and its
+(``judge_value``). Step select then works as for every dataset, on the one day T0 is, where every statement counts: its share and its
 number of documents. The distractors are written to mislead, so a deviation is likely by construction: report Dr-CiK apart (a
 synthetic in-world expectation).
 """

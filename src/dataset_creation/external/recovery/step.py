@@ -1,9 +1,8 @@
 """One step that fetches what a release withholds, for a dataset that has a module for it: step complete of stage questions
-(datasets/<name>/complete.py: wording, prices, dates) and step texts of stage corpus (texts.py: the text of documents named by
+(datasets/<name>/complete.py: wording, prices) and step texts of stage corpus (texts.py: the text of documents named by
 URL only). Such a module has the parts ``PARTS``:
 
     DEFAULTS                                     its options (the config goes over them); ``enabled`` is one
-    FETCHES = False                              optional: nothing is fetched, only ``apply`` runs
     WAYBACK = False                              optional: it fetches, but not from the Wayback Machine
     fetch(cases, docs, opts, budget, online) -> dict   everything that needs the network; resumable (every result is saved as it
                                                  comes); its metrics, with ``finished``: false means run the stage again
@@ -55,9 +54,7 @@ def run(dataset: str, stage: str, module: ModuleType, opts: dict, cases: list, d
     """``fetch``, then ``apply`` (also when nothing could be fetched); returns (the step's metrics, the line to print)."""
     metrics: dict = {"enabled": bool(opts["enabled"])}
     text = ""
-    if not getattr(module, "FETCHES", True):   # nothing to fetch (drcik): only apply
-        metrics["finished"] = True
-    elif opts["enabled"]:
+    if opts["enabled"]:
         left = budget.left()
         console.line(dataset, "fetching what the release withholds"
                      + (f" (at most {left:g} h, the step's time left)" if left is not None else "") + " ...")

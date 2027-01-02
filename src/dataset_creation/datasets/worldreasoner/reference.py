@@ -29,7 +29,7 @@ A market says what traders expected each day, so its prices are the expectations
                                             miss (stage questions already takes the market's answer)
 
 Step select then takes the wrong day the market gave y the lowest price as T0 and its favourite as
-y_hat; a market that was never wrong is ``expectation_right_throughout``. The favourite is by definition
+y_hat; a market that was never wrong is ``expectation_right``. The favourite is by definition
 the prevailing view. WorldReasoner's own question date (``question_start``) does not bound T0: it is the
 release's evaluation setting, not ours.
 """

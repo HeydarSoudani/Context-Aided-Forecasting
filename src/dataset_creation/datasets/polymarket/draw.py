@@ -45,7 +45,7 @@ assert set(ORDER) == {*TAGS, "other", SPORTS_DECISIONS} - {"sports"}   # the res
 
 
 #: The reasons an event is not drawn that come after those of step select (``markets.missed``), in the order of the rules.
-REASONS = ("no_price_of_the_outcome", "known_outside_the_period", "market_opened_too_late", "no_valid_t0", "no_prevailing_view", "expectation_right_throughout",
+REASONS = ("no_price_of_the_outcome", "known_outside_the_period", "market_opened_too_late", "no_valid_t0", "no_prevailing_view", "expectation_right",
            "wrong_too_briefly", "t0_too_early", "weak_favourite", "not_traded_before_t0", "favourite_not_named", "nearly_right")
 
 

@@ -188,7 +188,9 @@ def passages(state: State) -> None:
     bar.close()
     search.save()
     state.passages = [p for _, ps in state.asked for p in ps]
-    counts.update(search=search.report(), without_passage=sum(not w.documents["passages"] for w in now), passages=n.pop("passages", 0), documents=dict(n),
+    if pool.news:   # else the judge reads the case's own documents: no search, no articles to count
+        counts["search"] = search.report()
+    counts.update(without_passage=sum(not w.documents["passages"] for w in now), passages=n.pop("passages", 0), documents=dict(n if pool.news else +n),
                   documents_per_case=quartiles([w.documents["own"] + w.documents["articles"] for w in now]))
     if no_news:
         counts["news_missing"] = f"{no_news} cases: not every day of their news is stored, so no LLM reads them. Run this stage with internet first"
@@ -200,8 +202,8 @@ def passages(state: State) -> None:
     if not state.asked:
         return
     state.calls = LLMCalls(state.ctx, llm)
-    counts["llm"] = {"model": state.calls.model, "cases": len(state.asked), **({"over_the_limit": len(waiting) - len(now)} if len(now) < len(waiting) else {}),
-                     "calls_at_most": len(state.passages)}
+    if len(now) < len(waiting):
+        counts["over_the_limit"] = len(waiting) - len(now)
 
 
 def by_grade(answers) -> dict[str, int]:
@@ -242,16 +244,15 @@ def settle(state: State, w: Work, passages: list[Passage]) -> None:
 
 
 def run(state: State) -> None:
-    """The step's counts (``state.steps["judge"]``): ``read``, whether it ran, or why not; the cases (those open after the
-    rules); the passages; once it ran, the grades, what came of the passages (``used``), the
+    """The step's counts (``state.steps["judge"]``): ``read``, why it did not run; once it ran, the cases it read, the grades, what came of the passages (``used``), the
     open cases it found and, of those still open, the near misses (hints, nothing stated), and the cases with failed calls."""
-    counts = state.steps["judge"] = {"read": "yes"}
+    counts = state.steps["judge"] = {}
     if state.calls is None:
         counts["read"] = "no: no case to read" if state.ctx.cfg["llm"].get("backend") or not state.steps["passages"]["cases"] else "no: --llm-backend none"
         return
     asked = state.asked
     passages = [p for _, ps in asked for p in ps]
-    counts.update(cases=len(asked), passages=len(passages))
+    counts["cases"] = len(asked)
     case_of = [(w, ps) for w, ps in asked for _ in ps]   # by passage
     left = {w.case.case_id: len(ps) for w, ps in asked}
     grades: Counter = Counter()

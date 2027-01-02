@@ -106,7 +106,6 @@ class LLMCalls:
         self._gen = None
         self._lock = threading.Lock()
         self.workers = max(0, int(llm_cfg.get("workers") or 0))   # 0: auto, set at the first run that calls the model
-        self.workers_note = "set by --llm-workers" if self.workers else ""
         self.store = cache_of.store if cache_of else Cache(ctx.paths.llm_cache(ctx.stage))
         self.file, self.cache = self.store.file, self.store.answers
         self.counts = {"cached": 0, "called": 0, "failed": 0}
@@ -180,8 +179,8 @@ class LLMCalls:
             if all(self.key(step, messages_of(item), schema) in self.cache for item in items):
                 workers = API_AUTO_WORKERS
             else:
-                self.workers, self.workers_note = auto_workers(self.gen)
-                self.say(f"{self.workers} calls at once: {self.workers_note}")
+                self.workers, note = auto_workers(self.gen)
+                self.say(f"{self.workers} calls at once: {note}")
                 workers = self.workers
         else:
             workers = self.workers
@@ -231,5 +230,4 @@ class LLMCalls:
             self.tokens = {k: had.get(k, 0) + n - self._meter.get(k, 0) for k, n in now.items()}
 
     def report(self) -> dict:
-        return {"model": self.model, "workers": self.workers or None, "workers_chosen": self.workers_note or None,
-                **self.counts, "errors": self.errors, "tokens": self.tokens}
+        return {"model": self.model, **self.counts, "errors": self.errors, "tokens": self.tokens}

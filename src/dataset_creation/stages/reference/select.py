@@ -36,7 +36,7 @@ Reasons when there is none:
   no_valid_t0                   no expectation is dated ``min_gap_days`` before the outcome was known, or in the last ``view_days`` of a fixed T0
   too_few_documents             on no day did ``MIN_DOCUMENTS`` documents say what was expected
   no_prevailing_view            no day has a favourite
-  expectation_right_throughout  the favourite was y on every day that has one
+  expectation_right             the favourite was y on every day that has one
   name_unclear                  it was another name than y only on days its name may be y's
   wrong_too_briefly             it was never wrong for ``wrong_days_in_a_row`` days in a row
   t0_too_early                  it was wrong only on days more than ``days_before`` before the outcome was known: too long before to
@@ -168,7 +168,7 @@ def pick(found: Found, y: str, answer: str, answer_type: str, options: list[str]
             return None, days, "name_unclear"
         against = clear
     if not against:
-        return None, days, "expectation_right_throughout"
+        return None, days, "expectation_right"
     if fixed is None:
         against = held(against, int(cfg["wrong_days_in_a_row"]))
         if not against:

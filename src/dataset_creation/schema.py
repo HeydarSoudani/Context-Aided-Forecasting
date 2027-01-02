@@ -48,7 +48,6 @@ UNFINISHED = ("waiting_for_llm", "judge_failed", "y_hat_not_confirmed", "not_che
 MERGED = {
     "bad_question": ("no_question", "binary_answer_not_yes_no", "answer_not_in_options", "multi_answer_unparseable", "numeric_answer_unparseable",
                      "time_series_answer_unparseable", "no_resolution_date", "question_start_after_t1"),
-    "expectation_right": ("expectation_right_throughout",),
     "no_expectation": ("open", "no_market_prices", "no_daily_prices", "market_opened_too_late", "no_valid_t0", "too_few_documents",
                        "no_prevailing_view", "weak_favourite"),
     "not_comparable": ("answer_not_comparable", "value_not_comparable", "name_unclear", "several_answers", "answer_not_in_market",

@@ -11,7 +11,7 @@ and ``duplicate`` are saved as ``bad_question`` (schema.MERGED):
     With another T1 it is another question under the same title (Forecast-Dojo: "Will Nvidia beat quarterly earnings?",
     asked every quarter).
 A good question that cannot be a Task-2 case; it stays available for Task 1 (``unusable`` of the dataset, contract.py):
-  - a market that never had a clear favourite that was wrong (``expectation_right_throughout``, ``no_prevailing_view``: the
+  - a market that never had a clear favourite that was wrong (``expectation_right``, ``no_prevailing_view``: the
     reasons of stage reference). Whether it was wrong long enough, and when, stage reference decides;
   - a question drawn from Polymarket that a person left out (``not_explainable``, ``same_event_as_another``) or has not looked at
     yet (``not_checked_yet``: pending): shared/question_checks.py.

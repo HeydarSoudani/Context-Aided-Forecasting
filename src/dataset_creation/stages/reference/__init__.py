@@ -43,12 +43,11 @@ A case that is not kept has a ``reason`` ("reference/<reason>"). Not finished (p
   y_hat_not_confirmed     a person has not looked at it yet (confirm.py)
 For good (excluded.jsonl), with the exact reasons a saved one stands for (schema.MERGED); the exact one is in the
 counts of the steps and, of a case an LLM read, in judge.jsonl:
-  expectation_right       expectation_right_throughout
   no_expectation          open (no rule covers the case, and the judge found nothing or is not asked), no_market_prices, no_daily_prices,
                           market_opened_too_late, no_valid_t0, too_few_documents, no_prevailing_view, weak_favourite
   not_comparable          answer_not_comparable, value_not_comparable, name_unclear, several_answers, answer_not_in_market,
                           answer_disagrees_with_market, conversion_does_not_give_y
-  wrong_too_briefly, t0_too_early, y_hat_rejected       saved as they are
+  expectation_right, wrong_too_briefly, t0_too_early, y_hat_rejected       saved as they are
 A case that breaks a rule of step check stops the run: it is an error in the code (check.py).
 After each step the run prints its counts, with the cases it excluded by reason. What happened to one case is not
 printed: it is in its row, and in that of judge.jsonl. In funnel.json (``report.sections``):
@@ -79,6 +78,8 @@ def printed_only(state, step: str) -> dict:
     if step == "prepare":
         p = state.ctx.progress or {}
         return {"progress": {"done_before": p.get("done", 0), "new": p.get("new", 0), "left": p.get("left", 0)}}
+    if step == "passages" and state.calls:   # before the calls are made
+        return {"llm": {"model": state.calls.model, "cases": len(state.asked), "calls_at_most": len(state.passages)}}
     if step == "judge" and state.calls:
         llm = state.calls.report()
         tokens = llm["tokens"] or {}

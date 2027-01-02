@@ -41,10 +41,11 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
         t = read_json(path)
         tid, series, show, tm = t["benchmark_id"], t["series"], t.get("showcase") or {}, t.get("task_metadata") or {}
         future = series.get("future_timestamps") or []
+        forecast = day((series.get("history_timestamps") or [None])[-1])
         refs = []
         for d in t.get("documents") or []:
             doc_id = f"drcik/{d['document_id']}"
-            docs[doc_id] = Doc(doc_id=doc_id, text=(d.get("content") or "").strip(), available_by_design=True)
+            docs[doc_id] = Doc(doc_id=doc_id, text=(d.get("content") or "").strip(), published=forecast, available_by_design=True)
             refs.append(DocRef(doc_id, role=d["role"]))
         split = split_of.get(tid, t.get("split") or "")
         cases.append(Case(
@@ -58,7 +59,7 @@ def load(cfg: dict) -> tuple[list[Case], list[Doc]]:
             answer_type="time_series",
             background=(tm.get("target_description") or "").strip(),
             t1=day(future[-1]) if future else None,
-            question_start=day((series.get("history_timestamps") or [None])[-1]),
+            question_start=forecast,
             docs=refs,
             intermediate={"gt_evidence": [e["evidence"] for e in (t.get("annotations") or {}).get("gt_evidence") or []]},
             meta={"entity": (show.get("entity") or {}).get("name"), "history_values": series.get("history_values")},
